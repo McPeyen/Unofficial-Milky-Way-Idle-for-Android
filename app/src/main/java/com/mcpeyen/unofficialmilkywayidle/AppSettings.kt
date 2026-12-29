@@ -1,0 +1,59 @@
+package com.mcpeyen.unofficialmilkywayidle
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import org.json.JSONObject
+
+/** The app's own switches. Scripts keep their settings in the page; these belong to the shell around it. */
+class AppSettings(context: Context) {
+    val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+
+    /** Thumb-reach navigation along the bottom instead of the game's side rail (narrow screens only) */
+    var bottomNav: Boolean
+        get() = prefs.getBoolean(KEY_BOTTOM_NAV, true)
+        set(value) = prefs.edit { putBoolean(KEY_BOTTOM_NAV, value) }
+
+    /** Full-screen effects for level-ups and rare drops */
+    var celebrations: Boolean
+        get() = prefs.getBoolean(KEY_CELEBRATIONS, true)
+        set(value) = prefs.edit { putBoolean(KEY_CELEBRATIONS, value) }
+
+    var haptics: Boolean
+        get() = prefs.getBoolean(KEY_HAPTICS, true)
+        set(value) = prefs.edit { putBoolean(KEY_HAPTICS, value) }
+
+    /** Keeps the game connected in the background with a permanent notification. Strictly opt-in. */
+    var backgroundMode: Boolean
+        get() = prefs.getBoolean(KEY_BACKGROUND, false)
+        set(value) = prefs.edit { putBoolean(KEY_BACKGROUND, value) }
+
+    var theme: Theme
+        get() = Theme.entries.firstOrNull { it.id == prefs.getString(KEY_THEME, null) } ?: Theme.GAME
+        set(value) = prefs.edit { putString(KEY_THEME, value.id) }
+
+    /** What the in-page modules read at document start */
+    fun toPageConfig(): JSONObject = JSONObject()
+        .put("bottomNav", bottomNav)
+        .put("celebrations", celebrations)
+        .put("haptics", haptics)
+        .put("theme", theme.id)
+
+    /** [bar] colours the system bars so they run into the page; ids match assets/mods/theme.js */
+    enum class Theme(val id: String, val bar: Int) {
+        GAME("game", 0xFF131C37.toInt()),
+        AMOLED("amoled", 0xFF000000.toInt()),
+        NEBULA("nebula", 0xFF1D1030.toInt()),
+        EMBER("ember", 0xFF24120F.toInt()),
+        JADE("jade", 0xFF0B2320.toInt()),
+    }
+
+    companion object {
+        const val KEY_BOTTOM_NAV = "bottom_nav"
+        const val KEY_CELEBRATIONS = "celebrations"
+        const val KEY_HAPTICS = "haptics"
+        const val KEY_BACKGROUND = "background_mode"
+        const val KEY_THEME = "theme"
+    }
+}
