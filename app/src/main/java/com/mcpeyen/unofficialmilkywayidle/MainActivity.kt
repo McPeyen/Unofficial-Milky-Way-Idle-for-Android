@@ -1,384 +1,511 @@
 package com.mcpeyen.unofficialmilkywayidle
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.Uri
+import android.net.http.SslError
 import android.os.Bundle
+import android.os.Message
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.Base64
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.ProgressBar
-import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.getSystemService
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import at.pardus.android.webview.gm.run.WebViewGmApi
-import at.pardus.android.webview.gm.store.ScriptStoreSQLite
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Job
-import java.util.UUID
+import org.json.JSONException
+import org.json.JSONObject
 
+/** Hosts the game page: loads it, keeps it alive, and gives its scripts what a phone can do. */
 class MainActivity : AppCompatActivity() {
-    private lateinit var webView: WebView
-    private lateinit var loadingOverlay: FrameLayout
-    private lateinit var userScriptManager: UserScriptManager
-    private lateinit var systemScriptManager: SystemScriptManager
-    private lateinit var scriptStore: ScriptStoreSQLite
-    private lateinit var scriptSyncManager: ScriptSyncManager
-    private lateinit var gmScriptInjector: GmScriptInjector
-    private var pageFinishedLoading = false
-    private var currentUrl: String = "https://www.milkywayidle.com/"
-    private var resumeCount = 0
+    private lateinit var settings: AppSettings
+    private lateinit var scripts: ScriptRepository
+    private lateinit var alerts: ShellAlerts
+    private lateinit var overlay: ShellOverlay
+    private lateinit var root: FrameLayout
+    private lateinit var container: FrameLayout
 
-    // Tracks if this is the very first load or an explicit user-triggered refresh
-    private var isInitialOrRefresh = true
+    private var webView: WebView? = null
+    private var engine: ScriptEngine? = null
+    private val handlers = mutableListOf<ScriptHandler>()
+    /** Only for WebViews too old to register scripts ahead of the page */
+    private var lateSources = emptyList<String>()
 
-    // Tracks the current script sync job
-    private var scriptSyncJob: Job? = null
+    private var loadJob: Job? = null
+    private var slowJob: Job? = null
+    private var loadedRevision = -1
+    private var withoutScripts = false
+    private var pageFailed = false
+    private var waitingForNetwork = false
+    private var lastCrash = 0L
+    private var pendingFiles: ValueCallback<Array<Uri>>? = null
+    private var pendingSave: ByteArray? = null
 
-    // Keeps track of registered document-start scripts so we can remove them when disabled
-    private val registeredScriptHandlers = mutableListOf<ScriptHandler>()
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { reportPermission() }
+    private val openFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        pendingFiles?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+        pendingFiles = null
+    }
+    private val createFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val bytes = pendingSave
+        val target = result.data?.data
+        pendingSave = null
+        if (result.resultCode == Activity.RESULT_OK && bytes != null && target != null) writeFile(target, bytes)
+    }
+    private val openScripts = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.data?.getBooleanExtra(ScriptManagerActivity.EXTRA_RELOAD, false) == true) load(reload = true)
+    }
 
-    private val jsBridgeName = "WebViewGM"
-    private val secret = UUID.randomUUID().toString()
+    // A field, because the preferences only hold on to it weakly
+    private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            AppSettings.KEY_BACKGROUND -> applyBackgroundMode()
+            else -> {
+                applyBars()
+                js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
+            }
+        }
+    }
+    private val onNetwork = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = runOnUiThread { if (waitingForNetwork) load(reload = true) }
+    }
 
-    enum class StageState { PENDING, ACTIVE, DONE }
-
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+        val clear = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(clear, clear)
         setContentView(R.layout.activity_main)
 
-        webView = findViewById(R.id.webview)
-        loadingOverlay = findViewById(R.id.loading_overlay)
+        settings = AppSettings(this)
+        scripts = ScriptRepository.get(this)
+        alerts = ShellAlerts(this)
+        root = findViewById(R.id.root)
+        container = findViewById(R.id.web_container)
+        overlay = ShellOverlay(findViewById(R.id.shell_overlay))
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
-        setupWebViewSettings()
+        fitSystemBars()
+        applyBars()
+        settings.prefs.registerOnSharedPreferenceChangeListener(onSetting)
+        getSystemService<ConnectivityManager>()?.registerDefaultNetworkCallback(onNetwork)
+        onBackPressedDispatcher.addCallback(this, onBack)
+        publishShortcuts()
 
-        scriptStore = ScriptStoreSQLite(this)
-        userScriptManager = UserScriptManager(this, lifecycleScope)
-        scriptSyncManager = ScriptSyncManager(userScriptManager, scriptStore)
-        gmScriptInjector = GmScriptInjector(scriptStore, jsBridgeName, secret)
-
-        systemScriptManager = SystemScriptManager(this, webView)
-
-        webView.addJavascriptInterface(
-            WebViewGmApi(webView, scriptStore, secret),
-            jsBridgeName
-        )
-        webView.addJavascriptInterface(WebAppInterface(), "Android")
-
-        webView.webChromeClient = setupWebChromeClient()
-        webView.webViewClient = setupWebViewClient()
-
-        // Initial sync and load
-        scriptSyncJob = lifecycleScope.launch(Dispatchers.IO) {
-            scriptStore.open()
-            val updateJob = userScriptManager.updateEnabledScripts {
-                scriptSyncManager.syncScripts()
-            }
-            updateJob.join()
-
-            withContext(Dispatchers.Main) {
-                isInitialOrRefresh = true
-                applyDocumentStartScripts()
-                webView.loadUrl("https://www.milkywayidle.com/")
-            }
-        }
-
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    finish()
-                }
-            }
-        })
+        withoutScripts = intent.action == ACTION_WITHOUT_SCRIPTS
+        createWebView()
+        load(reload = false)
     }
 
-    override fun onResume() {
-        super.onResume()
-        resumeCount++
-        if (resumeCount <= 1) return
-        
-        scriptSyncJob = lifecycleScope.launch(Dispatchers.IO) {
-            val updateJob = userScriptManager.updateEnabledScripts {
-                scriptSyncManager.syncScripts()
-            }
-            updateJob.join()
-            
-            withContext(Dispatchers.Main) {
-                // IMPORTANT: When returning from the manager, we clear all previous registrations
-                // and re-apply only the currently enabled ones.
-                applyDocumentStartScripts()
-            }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_WITHOUT_SCRIPTS) {
+            withoutScripts = true
+            load(reload = true)
         }
+        val note = intent.getIntExtra(ShellAlerts.EXTRA_NOTE, 0)
+        if (note != 0) js("window.__mwiApp&&window.__mwiApp.notifyClicked($note)")
     }
 
-    private fun applyDocumentStartScripts() {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            // 1. Clear any previously registered document-start scripts
-            registeredScriptHandlers.forEach { it.remove() }
-            registeredScriptHandlers.clear()
-
-            // 2. Fetch and register only the currently enabled scripts
-            val scripts = gmScriptInjector.getDocumentStartScripts("https://www.milkywayidle.com/")
-            for (scriptJs in scripts) {
-                val handler = WebViewCompat.addDocumentStartJavaScript(
-                    webView,
-                    scriptJs,
-                    setOf("https://www.milkywayidle.com", "https://*.milkywayidle.com")
-                )
-                registeredScriptHandlers.add(handler)
-            }
-            Log.i("MainActivity", "Cleaned and re-registered ${scripts.size} document-start scripts")
+    override fun onStart() {
+        super.onStart()
+        applyBackgroundMode()
+        if (webView == null) { // its process was killed while nobody was looking
+            createWebView()
+            load(reload = false)
+        } else if (loadedRevision >= 0 && scripts.revision.value != loadedRevision) {
+            lifecycleScope.launch { registerScripts() } // ready for the next reload, whoever starts it
         }
     }
 
     override fun onDestroy() {
+        settings.prefs.unregisterOnSharedPreferenceChangeListener(onSetting)
+        getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(onNetwork)
+        if (isFinishing) ConnectionService.sync(this, false)
+        pendingFiles?.onReceiveValue(null)
+        destroyWebView()
         super.onDestroy()
-        try {
-            scriptStore.close()
-        } catch (_: Exception) {}
     }
+
+    // ── loading ──
+
+    private fun load(reload: Boolean) {
+        val view = webView ?: return
+        pageFailed = false
+        waitingForNetwork = false
+        overlay.loading(R.string.shell_loading_scripts)
+        loadJob?.cancel()
+        loadJob = lifecycleScope.launch {
+            registerScripts()
+            overlay.loading(R.string.shell_connecting)
+            watchForSlowness()
+            if (reload && GameSite.isGame(view.url?.let(Uri::parse))) view.reload() else view.loadUrl(GameSite.HOME)
+        }
+    }
+
+    private suspend fun registerScripts() {
+        val revision = scripts.revision.value
+        val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, settings, alerts.permission()) }
+        val own = if (withoutScripts) emptyList() else engine?.documentStartScripts().orEmpty()
+        val view = webView ?: return
+        handlers.forEach { it.remove() }
+        handlers.clear()
+        val sources = listOf(mods) + own
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            sources.mapTo(handlers) { WebViewCompat.addDocumentStartJavaScript(view, it, GameSite.ORIGINS) }
+        } else {
+            lateSources = sources
+        }
+        loadedRevision = revision
+    }
+
+    private fun watchForSlowness() {
+        slowJob?.cancel()
+        slowJob = lifecycleScope.launch {
+            delay(SLOW_AFTER)
+            if (!overlay.isShowing || pageFailed) return@launch
+            overlay.problem(
+                getString(R.string.shell_slow),
+                R.string.shell_show_page to { overlay.hide() },
+                R.string.shell_without_scripts to ::startWithoutScripts,
+                busy = true,
+            )
+        }
+    }
+
+    private fun startWithoutScripts() {
+        withoutScripts = true
+        if (webView == null) createWebView()
+        load(reload = true)
+    }
+
+    private fun fail(text: String, offline: Boolean = false) {
+        pageFailed = true
+        waitingForNetwork = offline
+        slowJob?.cancel()
+        overlay.problem(text, R.string.shell_retry to { load(reload = true) }, R.string.shell_scripts to ::showScripts)
+    }
+
+    private fun isOnline(): Boolean = getSystemService<ConnectivityManager>()?.activeNetwork != null
+
+    // ── the page ──
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun setupWebViewSettings() {
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-        webView.settings.apply {
+    private fun createWebView() {
+        val view = WebView(this)
+        webView = view
+        view.setBackgroundColor(Color.TRANSPARENT)
+        container.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
-            cacheMode = WebSettings.LOAD_DEFAULT
-            allowFileAccess = true
-            allowContentAccess = true
-            allowUniversalAccessFromFileURLs = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            mediaPlaybackRequiresUserGesture = false
+            setSupportMultipleWindows(true) // so window.open reaches onCreateWindow
+            textZoom = 100 // the game lays itself out in fixed proportions
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+        view.isHapticFeedbackEnabled = true
+        view.webViewClient = PageClient()
+        view.webChromeClient = PageChrome()
+        view.setDownloadListener { url, _, _, _, _ -> openOutside(Uri.parse(url)) }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(view, "MwiNative", GameSite.ORIGINS) { _, message, _, mainFrame, _ ->
+                if (mainFrame) message.data?.let(::onPageMessage)
+            }
+        }
+        engine = ScriptEngine.create(this).also { it.attach(view) }
+        applyRendererPriority()
+    }
+
+    private fun destroyWebView() {
+        loadJob?.cancel()
+        slowJob?.cancel()
+        engine?.detach()
+        engine = null
+        handlers.clear()
+        webView?.let {
+            container.removeView(it)
+            it.destroy()
+        }
+        webView = null
+    }
+
+    private fun js(code: String) { webView?.evaluateJavascript(code, null) }
+
+    private fun onPageMessage(raw: String) {
+        val message = try { JSONObject(raw) } catch (e: JSONException) { return }
+        when (message.optString("type")) {
+            "stage" -> { slowJob?.cancel(); if (!pageFailed) overlay.hide() }
+            "scripts" -> showScripts()
+            "settings" -> openScripts.launch(Intent(this, AppSettingsActivity::class.java))
+            "reload" -> { withoutScripts = false; load(reload = true) }
+            "haptic" -> haptic(message.optString("kind"))
+            "notify" -> alerts.show(message.optInt("id"), message.optString("title"), message.optString("body"), message.optString("tag"))
+            "unnotify" -> alerts.cancel(message.optInt("id"))
+            "askNotify" -> if (alerts.needsPrompt()) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else reportPermission()
+            "save" -> saveFile(message.optString("name"), message.optString("mime"), message.optString("data"))
         }
     }
 
-    private fun setupWebChromeClient(): WebChromeClient {
-        return object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                super.onProgressChanged(view, newProgress)
+    private fun reportPermission() {
+        val state = if (alerts.permission() == "granted") "granted" else "denied"
+        js("window.__mwiApp&&window.__mwiApp.notifyPermission('$state')")
+    }
+
+    private inner class PageClient : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (!request.isForMainFrame || GameSite.isGame(request.url)) return false
+            openOutside(request.url)
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            if (GameSite.isGame(url?.let(Uri::parse))) lateSources.forEach { view.evaluateJavascript(it, null) }
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            if (overlay.isShowing && !pageFailed && slowJob?.isActive == true) overlay.loading(R.string.shell_starting)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            Log.w(TAG, "Page failed to load: ${error.errorCode} ${error.description}")
+            if (isOnline()) fail(getString(R.string.shell_unreachable)) else fail(getString(R.string.shell_offline), offline = true)
+        }
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (request.isForMainFrame && response.statusCode >= 500) fail(getString(R.string.shell_server_error, response.statusCode))
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            handler.cancel()
+            if (error.url == view.url || overlay.isShowing) fail(getString(R.string.shell_insecure))
+        }
+
+        /** Android killed the page's process, for memory or because it crashed. Without this the whole app dies. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view !== webView) return true
+            Log.w(TAG, "Page process gone, crashed: ${detail.didCrash()}")
+            destroyWebView()
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return true
+            val now = SystemClock.elapsedRealtime()
+            val again = lastCrash != 0L && now - lastCrash < CRASH_WINDOW
+            lastCrash = now
+            createWebView()
+            if (again) {
+                pageFailed = true
+                overlay.problem(
+                    getString(R.string.shell_crashed),
+                    R.string.shell_without_scripts to ::startWithoutScripts,
+                    R.string.shell_retry to { load(reload = false) },
+                )
+            } else {
+                load(reload = false)
             }
+            return true
         }
     }
 
-    private fun setupWebViewClient(): WebViewClient {
-        return object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
-                return false
-            }
-
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                super.onPageStarted(view, url, favicon)
-
-                if (url?.startsWith("https://www.milkywayidle.com") == true) {
-                    currentUrl = url
-                    
-                    if (isInitialOrRefresh) {
-                        showLoadingScreen()
-                    }
-                    
-                    pageFinishedLoading = false
-                    
-                    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                        injectDocumentStartScriptsLegacy(url)
-                    }
+    private inner class PageChrome : WebChromeClient() {
+        /** Everything the game opens in a new window lives elsewhere: wiki, Discord, checkout */
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            if (!isUserGesture) return false
+            val catcher = WebView(this@MainActivity)
+            catcher.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(popup: WebView, request: WebResourceRequest): Boolean {
+                    openOutside(request.url)
+                    popup.post { popup.destroy() }
+                    return true
                 }
             }
+            (resultMsg.obj as WebView.WebViewTransport).webView = catcher
+            resultMsg.sendToTarget()
+            return true
+        }
 
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                val isMwi = url?.startsWith("https://www.milkywayidle.com") == true
-
-                if (isMwi && !pageFinishedLoading) {
-                    currentUrl = url ?: currentUrl
-                    
-                    if (isInitialOrRefresh) {
-                        injectDocumentEndScripts(currentUrl)
-                    } else {
-                        performSilentInjection(currentUrl)
-                    }
-                    
-                    pageFinishedLoading = true
-                    isInitialOrRefresh = false
-                } else if (!isMwi) {
-                    hideLoadingScreen()
-                }
+        override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            pendingFiles?.onReceiveValue(null)
+            pendingFiles = callback
+            return try {
+                openFiles.launch(params.createIntent())
+                true
+            } catch (e: ActivityNotFoundException) {
+                pendingFiles = null
+                false
             }
         }
     }
 
-    private fun injectDocumentStartScriptsLegacy(url: String) {
-        lifecycleScope.launch {
-            systemScriptManager.injectLZString()
-            scriptSyncJob?.join()
-            withContext(Dispatchers.Main) {
-                gmScriptInjector.injectScripts(webView, url, false)
+    // ── back ──
+
+    private val onBack = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            val view = webView
+            if (view == null || overlay.isShowing) { moveTaskToBack(true); return }
+            var answered = false
+            val leave = Runnable {
+                if (answered) return@Runnable
+                answered = true
+                leavePage(view)
+            }
+            view.postDelayed(leave, BACK_TIMEOUT) // a page that is stuck must not take the Back button with it
+            view.evaluateJavascript("!!(window.__mwiApp&&window.__mwiApp.back())") { closed ->
+                view.removeCallbacks(leave)
+                if (closed == "true") answered = true else leave.run()
             }
         }
     }
 
-    private fun performSilentInjection(url: String) {
-        lifecycleScope.launch {
-            scriptSyncJob?.join()
-            withContext(Dispatchers.Main) {
-                gmScriptInjector.injectScripts(webView, url, true)
-                systemScriptManager.injectProfileButtons()
-                systemScriptManager.injectSettings()
-                systemScriptManager.disableLongClick()
-            }
-        }
+    /** Nothing left to close: side pages like the rules go back to the game, the game itself goes to the background */
+    private fun leavePage(view: WebView) {
+        val path = view.url?.let { Uri.parse(it).path }.orEmpty()
+        if (path !in MAIN_PATHS && view.canGoBack()) view.goBack() else moveTaskToBack(true)
     }
 
-    private fun injectDocumentEndScripts(url: String) {
-        lifecycleScope.launch {
-            delay(1000L)
+    // ── what a phone can do ──
 
-            runOnUiThread {
-                setStageState(1, StageState.DONE)
-                setStageState(2, StageState.ACTIVE)
-            }
-
-            val enabledCount = userScriptManager.getEnabledScriptCount()
-            if (enabledCount > 0) {
-                runOnUiThread {
-                    findViewById<TextView>(R.id.stage2_text).text =
-                        "Preparing $enabledCount script(s)..."
-                }
-            }
-
-            scriptSyncJob?.join()
-
-            withContext(Dispatchers.Main) {
-                gmScriptInjector.injectScripts(webView, url, true)
-            }
-
-            runOnUiThread {
-                setStageState(2, StageState.DONE)
-                setStageState(3, StageState.ACTIVE)
-            }
-
-            systemScriptManager.injectProfileButtons()
-            systemScriptManager.injectSettings()
-            systemScriptManager.disableLongClick()
-
-            delay(1500L)
-
-            runOnUiThread {
-                setStageState(3, StageState.DONE)
-            }
-
-            delay(300L)
-
-            runOnUiThread {
-                hideLoadingScreen()
-            }
-        }
-    }
-
-    private fun setStageState(stage: Int, state: StageState) {
-        val spinnerId: Int
-        val iconId: Int
-        val textId: Int
-
-        when (stage) {
-            1 -> { spinnerId = R.id.stage1_spinner; iconId = R.id.stage1_icon; textId = R.id.stage1_text }
-            2 -> { spinnerId = R.id.stage2_spinner; iconId = R.id.stage2_icon; textId = R.id.stage2_text }
-            3 -> { spinnerId = R.id.stage3_spinner; iconId = R.id.stage3_icon; textId = R.id.stage3_text }
+    private fun haptic(kind: String) {
+        if (!settings.haptics) return
+        val view = webView ?: return
+        val pattern = when (kind) {
+            "tap" -> { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); return }
+            "pin" -> { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); return }
+            "level" -> longArrayOf(0, 30, 60, 45)
+            "drop" -> longArrayOf(0, 20, 40, 20, 40, 60)
+            "big" -> longArrayOf(0, 40, 50, 40, 50, 140)
             else -> return
         }
+        getSystemService<Vibrator>()?.takeIf { it.hasVibrator() }?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+    }
 
-        val spinner = findViewById<ProgressBar>(spinnerId)
-        val icon = findViewById<ImageView>(iconId)
-        val text = findViewById<TextView>(textId)
-
-        when (state) {
-            StageState.PENDING -> {
-                spinner.visibility = View.GONE
-                icon.visibility = View.VISIBLE
-                icon.setImageResource(R.drawable.ic_stage_pending)
-                text.alpha = 0.5f
-            }
-            StageState.ACTIVE -> {
-                spinner.visibility = View.VISIBLE
-                icon.visibility = View.GONE
-                text.alpha = 1.0f
-            }
-            StageState.DONE -> {
-                if (stage == 3) {
-                    spinner.visibility = View.VISIBLE
-                    icon.visibility = View.GONE
-                } else {
-                    spinner.visibility = View.GONE
-                    icon.visibility = View.VISIBLE
-                    icon.setImageResource(R.drawable.ic_stage_done)
-                }
-                text.alpha = 1.0f
-            }
+    private fun openOutside(uri: Uri) {
+        if (uri.scheme !in OUTSIDE_SCHEMES) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (e: ActivityNotFoundException) {
+            toast(R.string.shell_no_app)
         }
     }
 
-    private fun showLoadingScreen() {
-        loadingOverlay.alpha = 1f
-        loadingOverlay.visibility = View.VISIBLE
-        setStageState(1, StageState.ACTIVE)
-        setStageState(2, StageState.PENDING)
-        setStageState(3, StageState.PENDING)
-        findViewById<TextView>(R.id.stage2_text).text = "Preparing scripts..."
+    private fun saveFile(name: String, mime: String, data: String) {
+        pendingSave = try { Base64.decode(data, Base64.DEFAULT) } catch (e: IllegalArgumentException) { return }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime.substringBefore(';').ifBlank { "application/octet-stream" })
+            .putExtra(Intent.EXTRA_TITLE, name)
+        try { createFile.launch(intent) } catch (e: ActivityNotFoundException) { toast(R.string.shell_save_failed) }
     }
 
-    private fun hideLoadingScreen() {
-        loadingOverlay.animate()
-            .alpha(0f)
-            .setDuration(400)
-            .withEndAction {
-                loadingOverlay.visibility = View.GONE
+    private fun writeFile(target: Uri, bytes: ByteArray) {
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { contentResolver.openOutputStream(target, "wt")!!.use { it.write(bytes) } }.isSuccess
             }
-            .start()
-    }
-
-    private fun openScriptManager() {
-        val intent = Intent(this, ScriptManagerActivity::class.java)
-        startActivity(intent)
-    }
-
-    @JavascriptInterface
-    fun refreshPage() {
-        runOnUiThread {
-            isInitialOrRefresh = true
-            webView.loadUrl("https://www.milkywayidle.com/characterSelect")
+            toast(if (saved) R.string.shell_saved else R.string.shell_save_failed)
         }
     }
 
-    private inner class WebAppInterface {
-        @JavascriptInterface
-        fun openScriptManager() {
-            this@MainActivity.openScriptManager()
-        }
+    private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
-        @JavascriptInterface
-        fun refreshPage() {
-            this@MainActivity.refreshPage()
+    private fun showScripts() = openScripts.launch(Intent(this, ScriptManagerActivity::class.java))
+
+    // ── window ──
+
+    /** The page fills what the bars, the notch and the keyboard leave free; the splash runs behind all of them */
+    private fun fitSystemBars() {
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+            container.updatePadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+            findViewById<View>(R.id.shell_version).translationY = -bars.bottom.toFloat()
+            js("window.__mwiApp&&window.__mwiApp.keyboard(${insets.isVisible(WindowInsetsCompat.Type.ime())})")
+            WindowInsetsCompat.CONSUMED
         }
+    }
+
+    private fun applyBars() = root.setBackgroundColor(settings.theme.bar)
+
+    private fun applyBackgroundMode() {
+        ConnectionService.sync(this, settings.backgroundMode)
+        applyRendererPriority()
+    }
+
+    private fun applyRendererPriority() {
+        webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, !settings.backgroundMode)
+    }
+
+    /** On the launcher icon, so a script that breaks the game can always be switched off */
+    private fun publishShortcuts() {
+        fun shortcut(id: String, label: Int, intent: Intent) = ShortcutInfoCompat.Builder(this, id)
+            .setShortLabel(getString(label))
+            .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(intent)
+            .build()
+        ShortcutManagerCompat.setDynamicShortcuts(
+            this,
+            listOf(
+                shortcut("scripts", R.string.shell_scripts, Intent(this, ScriptManagerActivity::class.java).setAction(Intent.ACTION_VIEW)),
+                shortcut("without_scripts", R.string.shell_without_scripts, Intent(this, MainActivity::class.java).setAction(ACTION_WITHOUT_SCRIPTS)),
+            )
+        )
+    }
+
+    private companion object {
+        const val TAG = "MainActivity"
+        const val ACTION_WITHOUT_SCRIPTS = "com.mcpeyen.unofficialmilkywayidle.WITHOUT_SCRIPTS"
+        const val SLOW_AFTER = 15_000L
+        const val CRASH_WINDOW = 90_000L
+        const val BACK_TIMEOUT = 400L
+        val MAIN_PATHS = setOf("", "/", "/game", "/characterSelect")
+        val OUTSIDE_SCHEMES = setOf("https", "http", "mailto", "discord", "steam")
     }
 }

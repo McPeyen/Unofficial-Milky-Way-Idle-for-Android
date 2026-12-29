@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="shell_navy">#131C37</color>
+
+    <style name="ShellSplash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/shell_navy</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
+
+    <string name="shell_title">Milky Way Idle</string>
+    <string name="shell_version">Unofficial app, version %1$s</string>
+    <string name="shell_loading_scripts">Getting your scripts ready</string>
+    <string name="shell_connecting">Connecting to the game</string>
+    <string name="shell_starting">Almost there</string>
+    <string name="shell_slow">This is taking longer than usual.</string>
+    <string name="shell_offline">You\'re offline. The game will load as soon as you\'re connected again.</string>
+    <string name="shell_unreachable">The game can\'t be reached right now.</string>
+    <string name="shell_server_error">The game\'s server has a problem (error %1$d). It is often back within a few minutes.</string>
+    <string name="shell_insecure">The connection to the game isn\'t secure, so it was stopped. Check the date on your phone, or try another network.</string>
+    <string name="shell_crashed">The game page stopped twice in a row. One of your scripts may be the cause.</string>
+    <string name="shell_retry">Try again</string>
+    <string name="shell_show_page">Show the page anyway</string>
+    <string name="shell_without_scripts">Start without scripts</string>
+    <string name="shell_scripts">Scripts</string>
+    <string name="shell_no_app">No app on this phone can open that link.</string>
+    <string name="shell_saved">File saved</string>
+    <string name="shell_save_failed">The file couldn\'t be saved.</string>
+    <string name="shell_channel_alerts">Game alerts</string>
+    <string name="shell_channel_connection">Background connection</string>
+    <string name="shell_connected_title">Connected to Milky Way Idle</string>
+    <string name="shell_connected_text">Staying connected so alerts reach you</string>
+    <string name="shell_connected_stop">Disconnect</string>
+</resources>

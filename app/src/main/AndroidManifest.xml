@@ -1,26 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.mcpeyen.unofficialmilkywayidle">
-
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only used when "Stay connected in the background" is switched on -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
+        android:name=".McMilkyWayIdle"
         android:allowBackup="true"
+        android:appCategory="game"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="Milky Way Idle"
+        android:isGame="true"
+        android:label="@string/shell_title"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
-        android:name=".McMilkyWayIdle"
-        android:isGame="true"
-        android:appCategory="game">
+        android:usesCleartextTraffic="false">
 
         <activity
-            android:name="com.mcpeyen.unofficialmilkywayidle.MainActivity"
-            android:configChanges="orientation|screenSize"
-            android:exported="true">
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|locale|layoutDirection|touchscreen"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/ShellSplash"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -28,11 +38,30 @@
         </activity>
 
         <activity
-            android:name="com.mcpeyen.unofficialmilkywayidle.ScriptManagerActivity"
+            android:name=".ScriptManagerActivity"
             android:exported="false"
-            android:label="Script Manager"
-            android:parentActivityName="com.mcpeyen.unofficialmilkywayidle.MainActivity" />
+            android:label="@string/scripts_title"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".ScriptEditorActivity"
+            android:exported="false"
+            android:label="@string/editor_edit"
+            android:parentActivityName=".ScriptManagerActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".AppSettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_title"
+            android:parentActivityName=".MainActivity" />
 
+        <service
+            android:name=".ConnectionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the player's game connection open so alerts arrive, only when they switch it on" />
+        </service>
     </application>
 
 </manifest>
