@@ -1,9 +1,11 @@
 package com.mcpeyen.unofficialmilkywayidle
 
 import android.app.Application
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Shared by the script list and its two sheets */
 class ScriptManagerViewModel(application: Application) : AndroidViewModel(application) {
@@ -156,6 +159,44 @@ class ScriptManagerViewModel(application: Application) : AndroidViewModel(applic
                     _addState.value = AddState.Done
                 }
             }
+        }
+    }
+
+    /** Adds the file as a new script, or puts its code in place of [replacing] and keeps that script's name and settings */
+    fun useFile(uri: Uri, replacing: ScriptInfo? = null) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val outcome = withContext(Dispatchers.IO + NonCancellable) {
+                try {
+                    val file = app.readScriptFile(uri) ?: return@withContext R.string.error_file_not_a_script
+                    val result = if (replacing != null) {
+                        repository.replaceWithContent(replacing.filename, replacing.name, file.code)
+                    } else {
+                        val ownName = runCatching { ScriptMetadata.parse(file.code).name }.getOrNull()
+                        repository.addCustom(file.name.takeIf { ownName.isNullOrBlank() }, file.code)
+                    }
+                    when {
+                        result is ScriptResult.Ok -> result
+                        result is ScriptResult.Failed && result.reason == ScriptResult.Reason.NOT_A_SCRIPT ->
+                            R.string.error_file_not_a_script
+                        else -> (result as ScriptResult.Failed).explanation()
+                    }
+                } catch (e: IOException) {
+                    R.string.error_file_unreadable
+                } catch (e: SecurityException) {
+                    R.string.error_file_unreadable
+                }
+            }
+            refresh()
+            showMessage(
+                when {
+                    outcome !is ScriptResult.Ok ->
+                        text(R.string.message_file_failed, app.fileName(uri), text(outcome as Int))
+                    replacing == null -> text(R.string.message_added, outcome.script.name)
+                    outcome.changed -> text(R.string.message_updated, outcome.script.name)
+                    else -> text(R.string.message_up_to_date, outcome.script.name)
+                }
+            )
         }
     }
 

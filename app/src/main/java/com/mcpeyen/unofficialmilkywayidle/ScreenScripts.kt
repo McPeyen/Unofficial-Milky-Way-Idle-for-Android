@@ -4,10 +4,15 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
+import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
 import java.util.Date
+
+private const val MAX_FILE_SIZE = 16 * 1024 * 1024
 
 private val GREASYFORK_PAGE = Regex(
     """https://(?:www\.)?greasyfork\.org/(?:[\w-]+/)?scripts/(\d+[^/?#]*)(?:/code)?/?(?:[?#].*)?""",
@@ -69,6 +74,35 @@ private fun Context.timeSince(time: Long): String {
         age < 30 * DateUtils.DAY_IN_MILLIS -> count(R.plurals.time_days, DateUtils.DAY_IN_MILLIS)
         else -> DateFormat.getMediumDateFormat(this).format(Date(time))
     }
+}
+
+/** A script file the user picked. [name] is what to call it when the script does not name itself. */
+class ScriptFile(val name: String, val code: String)
+
+/** Null when the file is too big or is not text. Throws an IOException when it cannot be opened. */
+fun Context.readScriptFile(uri: Uri): ScriptFile? {
+    val bytes = contentResolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(chunk)
+            if (count < 0) break
+            buffer.write(chunk, 0, count)
+            if (buffer.size() > MAX_FILE_SIZE) return null
+        }
+        buffer.toByteArray()
+    } ?: throw FileNotFoundException(uri.toString())
+    if (bytes.any { it == 0.toByte() }) return null
+    return ScriptFile(fileName(uri).removeSuffix(".js").removeSuffix(".user"), bytes.toString(Charsets.UTF_8))
+}
+
+fun Context.fileName(uri: Uri): String {
+    val name = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { row ->
+            if (row.moveToFirst()) row.getString(0) else null
+        }
+    }.getOrNull()
+    return name ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
 }
 
 /** False when nothing on the phone can open the link */

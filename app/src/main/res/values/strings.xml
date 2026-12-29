@@ -23,7 +23,7 @@
     <string name="status_updating">Updating…</string>
     <string name="status_bundled">Built into the app</string>
     <string name="status_own_script">Your own script</string>
-    <string name="status_not_downloaded">Not updated yet</string>
+    <string name="status_not_downloaded">Downloads when you switch it on</string>
     <string name="status_version">Version %1$s</string>
     <string name="status_updated">Updated %1$s</string>
     <string name="status_version_updated">Version %1$s, updated %2$s</string>
@@ -45,6 +45,7 @@
     <string name="action_update">Update</string>
     <string name="action_edit">Edit</string>
     <string name="action_view_code">View code</string>
+    <string name="action_replace_file">Replace from a .js file</string>
     <string name="action_copy_link">Copy link</string>
     <string name="action_move_up">Move up</string>
     <string name="action_move_down">Move down</string>
@@ -53,6 +54,7 @@
     <!-- Results -->
     <string name="message_added">%1$s added.</string>
     <string name="message_removed">%1$s removed.</string>
+    <string name="message_file_failed">Couldn\'t use %1$s. %2$s</string>
     <string name="message_remove_failed">Couldn\'t remove the script. Try again.</string>
     <string name="message_link_copied">Link copied.</string>
     <string name="message_updated">%1$s updated.</string>
@@ -74,6 +76,9 @@
     <string name="error_offline">Check your internet connection and try again.</string>
     <string name="error_server">The website had a problem or doesn\'t have the script. Check the link, or try again later.</string>
     <string name="error_not_a_script">The link doesn\'t lead to a script.</string>
+    <string name="error_file_not_a_script">It isn\'t a working script.</string>
+    <string name="error_file_unreadable">The file couldn\'t be opened.</string>
+    <string name="error_no_file_picker">No app on this phone can choose files.</string>
     <string name="error_code_not_a_script">This code isn\'t a working script. Check that you copied all of it.</string>
     <string name="error_dependency">A library this script needs couldn\'t be downloaded. Try again later.</string>
     <string name="error_storage">The script couldn\'t be saved. Your phone may be out of space.</string>
@@ -87,6 +92,7 @@
     <string name="paste_link">Paste link</string>
     <string name="script_name_optional">Name (optional)</string>
     <string name="adding">Adding…</string>
+    <string name="add_file">Choose a .js file</string>
     <string name="add_write_code">Write or paste code</string>
     <string name="add_find">Find scripts</string>
 
@@ -99,6 +105,7 @@
     <string name="editor_note_new">Leave the name empty to use the one in the script.</string>
     <string name="editor_note_link">The code comes from the link and is replaced with every update, so it can\'t be edited here.</string>
     <string name="editor_note_bundled">This script is built into the app and can\'t be changed.</string>
+    <string name="editor_note_cut">It is long, so only the first part is shown.</string>
     <string name="editor_note_missing">This script is no longer installed.</string>
     <string name="save">Save</string>
     <string name="discard_title">Discard changes?</string>

@@ -87,6 +87,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/add_confirm"
+                style="@style/Widget.App.Button"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="24dp"
@@ -100,6 +101,12 @@
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="8dp"
                 android:background="@color/outline" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/add_file"
+                style="@style/Widget.App.Row"
+                android:text="@string/add_file"
+                app:icon="@drawable/ic_file" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/add_write_code"

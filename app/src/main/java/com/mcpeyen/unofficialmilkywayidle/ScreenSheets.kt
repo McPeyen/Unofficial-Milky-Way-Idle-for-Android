@@ -1,18 +1,24 @@
 package com.mcpeyen.unofficialmilkywayidle
 
 import android.app.Dialog
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.LayoutRes
 import androidx.core.content.getSystemService
 import androidx.core.os.bundleOf
@@ -34,6 +40,16 @@ import kotlinx.coroutines.launch
 
 private const val FIND_SCRIPTS_URL = "https://greasyfork.org/scripts/by-site/milkywayidle.com"
 private const val MAX_LINK_LENGTH = 4000
+
+/** The phone's file picker, opened in Downloads because that is where browsers put scripts */
+private class PickScriptFile : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(DOWNLOADS))
+
+    private companion object {
+        const val DOWNLOADS = "content://com.android.externalstorage.documents/document/primary%3ADownload"
+    }
+}
 
 /** A bottom sheet of the script list. Being a fragment, it comes back after rotation with its text. */
 abstract class ScriptSheet(@LayoutRes private val layout: Int) : BottomSheetDialogFragment() {
@@ -64,6 +80,16 @@ abstract class ScriptSheet(@LayoutRes private val layout: Int) : BottomSheetDial
         view.applySafeArea(bottom = true, sides = false)
     }
 
+    /** Opens the phone's file picker. Any type is allowed, because apps label .js files in many ways. */
+    protected fun ActivityResultLauncher<Array<String>>.chooseFile() {
+        try {
+            launch(arrayOf("*/*"))
+        } catch (_: ActivityNotFoundException) {
+            viewModel.showMessage(getString(R.string.error_no_file_picker))
+            dismiss()
+        }
+    }
+
     protected fun <T> Flow<T>.collectWhileStarted(action: (T) -> Unit) {
         val owner = viewLifecycleOwner
         owner.lifecycleScope.launch {
@@ -74,6 +100,15 @@ abstract class ScriptSheet(@LayoutRes private val layout: Int) : BottomSheetDial
 
 /** What can be done with one script */
 class ScriptActionsSheet : ScriptSheet(R.layout.sheet_script_actions) {
+    private val pickReplacement = registerForActivityResult(PickScriptFile()) { uri ->
+        val filename = requireArguments().getString(ARG_FILENAME)
+        val script = viewModel.scripts.value.orEmpty().find { it.filename == filename }
+        if (uri != null && script != null) {
+            viewModel.useFile(uri, replacing = script)
+            dismiss()
+        }
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val filename = requireArguments().getString(ARG_FILENAME)
@@ -93,6 +128,10 @@ class ScriptActionsSheet : ScriptSheet(R.layout.sheet_script_actions) {
 
         view.onAction(R.id.action_update, isVisible = script.canUpdate) { viewModel.update(script) }
         view.onAction(R.id.action_edit) { startActivity(ScriptEditorActivity.intent(requireContext(), script.filename)) }
+        view.findViewById<View>(R.id.action_replace_file).apply {
+            isVisible = script.isCustom && !script.isBundled
+            setOnClickListener { pickReplacement.chooseFile() } // The sheet has to stay to receive the file
+        }
         view.onAction(R.id.action_copy_link, isVisible = script.url.isNotEmpty()) { copyLink(script) }
         view.onAction(R.id.action_move_up, isEnabled = canMoveUp) { viewModel.move(script.filename, -1) }
         view.onAction(R.id.action_move_down, isEnabled = canMoveDown) { viewModel.move(script.filename, 1) }
@@ -132,6 +171,13 @@ class ScriptActionsSheet : ScriptSheet(R.layout.sheet_script_actions) {
 }
 
 class AddScriptSheet : ScriptSheet(R.layout.sheet_add_script) {
+    private val pickFile = registerForActivityResult(PickScriptFile()) { uri ->
+        if (uri != null) {
+            viewModel.useFile(uri)
+            close()
+        }
+    }
+
     private lateinit var linkLayout: TextInputLayout
     private lateinit var linkField: EditText
     private lateinit var nameLayout: TextInputLayout
@@ -154,6 +200,7 @@ class AddScriptSheet : ScriptSheet(R.layout.sheet_add_script) {
             actionId == EditorInfo.IME_ACTION_DONE
         }
         addButton.setOnClickListener { add() }
+        view.findViewById<View>(R.id.add_file).setOnClickListener { pickFile.chooseFile() }
         view.findViewById<View>(R.id.add_write_code).setOnClickListener {
             startActivity(Intent(requireContext(), ScriptEditorActivity::class.java))
             close()

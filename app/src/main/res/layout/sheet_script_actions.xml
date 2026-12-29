@@ -59,6 +59,12 @@
                 app:icon="@drawable/ic_edit" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/action_replace_file"
+                style="@style/Widget.App.Row"
+                android:text="@string/action_replace_file"
+                app:icon="@drawable/ic_file" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/action_copy_link"
                 style="@style/Widget.App.Row"
                 android:text="@string/action_copy_link"

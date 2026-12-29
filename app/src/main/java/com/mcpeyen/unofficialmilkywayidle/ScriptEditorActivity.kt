@@ -134,16 +134,19 @@ class ScriptEditorActivity : AppCompatActivity() {
             Mode.BUNDLED -> R.string.editor_note_bundled
             Mode.MISSING -> R.string.editor_note_missing
         }
+        // Laying out a script of several hundred kilobytes would freeze the screen for seconds
+        val isReadOnly = mode != Mode.NEW && mode != Mode.CODE
+        val isCut = isReadOnly && viewModel.form.code.length > MAX_SHOWN_LENGTH
         findViewById<TextView>(R.id.editor_note).apply {
             isVisible = note != null
-            if (note != null) setText(note)
+            text = listOfNotNull(note, if (isCut) R.string.editor_note_cut else null).joinToString(" ") { getString(it) }
         }
 
         if (mode == Mode.NEW) nameLayout.setHint(R.string.script_name_optional)
         nameLayout.isVisible = mode != Mode.MISSING
         linkLayout.isVisible = mode == Mode.LINK
         codeField.isVisible = mode != Mode.MISSING
-        if (mode != Mode.NEW && mode != Mode.CODE) {
+        if (isReadOnly) {
             codeField.hint = null
             codeField.keyListener = null
             codeField.setTextIsSelectable(true)
@@ -151,7 +154,9 @@ class ScriptEditorActivity : AppCompatActivity() {
 
         nameField.setText(viewModel.form.name)
         linkField.setText(viewModel.form.link)
-        codeField.setText(viewModel.form.code)
+        codeField.setText(
+            if (isCut) viewModel.form.code.take(MAX_SHOWN_LENGTH).substringBeforeLast('\n') else viewModel.form.code
+        )
         codeField.setSelection(viewModel.cursor.coerceIn(0, codeField.length()))
 
         nameField.doAfterTextChanged { onEdited() }
@@ -219,6 +224,7 @@ class ScriptEditorActivity : AppCompatActivity() {
         private const val KEY_NAME = "name"
         private const val KEY_LINK = "link"
         private const val MAX_SAVED_LENGTH = 4000
+        private const val MAX_SHOWN_LENGTH = 40_000
 
         fun intent(context: Context, filename: String): Intent =
             Intent(context, ScriptEditorActivity::class.java).putExtra(EXTRA_FILENAME, filename)
