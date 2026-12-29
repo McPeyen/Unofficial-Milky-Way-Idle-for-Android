@@ -1,510 +1,229 @@
 package com.mcpeyen.unofficialmilkywayidle
 
-import android.app.AlertDialog
-import android.content.DialogInterface
+import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.appcompat.widget.Toolbar
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import kotlinx.coroutines.Dispatchers
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Collections
-import java.util.Date
 
-class ScriptManagerActivity : AppCompatActivity() {
-    private lateinit var userScriptManager: UserScriptManager
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var adapter: ScriptAdapter
-    private val scripts: MutableList<UserScriptManager.ScriptInfo> = ArrayList()
+class ScriptManagerActivity : AppCompatActivity(), ScriptAdapter.Listener {
+    private val viewModel: ScriptManagerViewModel by viewModels()
+    private val adapter = ScriptAdapter(this)
+    private val dragHelper = ItemTouchHelper(DragCallback())
+
+    private lateinit var scriptList: RecyclerView
+    private lateinit var emptyState: View
+    private lateinit var addButton: View
+    private lateinit var reloadBar: View
+
+    private var openedRevision = 0
+    private var shownMessage: ScriptManagerViewModel.Message? = null
+
+    // Rows that arrive during a drag wait here, or they would pull the card from under the finger
+    private var isDragging = false
+    private var waitingRows: List<ScriptRow>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableDarkEdgeToEdge()
         super.onCreate(savedInstanceState)
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         setContentView(R.layout.activity_script_manager)
+        openedRevision = savedInstanceState?.getInt(KEY_REVISION) ?: viewModel.revision.value
 
-        val toolbar: Toolbar = findViewById(R.id.toolbar)
-        setSupportActionBar(toolbar)
-        supportActionBar!!.setDisplayHomeAsUpEnabled(true)
-        supportActionBar!!.title = "Script Manager"
+        scriptList = findViewById(R.id.script_list)
+        emptyState = findViewById(R.id.empty_state)
+        addButton = findViewById(R.id.add_button)
+        reloadBar = findViewById(R.id.reload_bar)
 
-        userScriptManager = UserScriptManager(this, lifecycleScope)
+        setUpToolbar()
+        scriptList.layoutManager = LinearLayoutManager(this)
+        scriptList.adapter = adapter
+        dragHelper.attachToRecyclerView(scriptList)
 
-        recyclerView = findViewById(R.id.recycler_view)
-        recyclerView.layoutManager = LinearLayoutManager(this)
-
-        adapter = ScriptAdapter()
-        recyclerView.adapter = adapter
-
-        val itemTouchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0
-        ) {
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean {
-                val fromPos = viewHolder.adapterPosition
-                val toPos = target.adapterPosition
-
-                Collections.swap(scripts, fromPos, toPos)
-                adapter.notifyItemMoved(fromPos, toPos)
-                return true
-            }
-
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-            }
-
-            override fun clearView(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder
-            ) {
-                super.clearView(recyclerView, viewHolder)
-                lifecycleScope.launch {
-                    userScriptManager.saveScriptOrder(scripts)
-                }
-            }
-        })
-        itemTouchHelper.attachToRecyclerView(recyclerView)
-
-        val addUrlButton: Button = findViewById(R.id.add_url_button)
-        val addCustomButton: Button = findViewById(R.id.add_custom_button)
-
-        addUrlButton.setOnClickListener { showAddUrlDialog() }
-        addCustomButton.setOnClickListener { showAddCustomDialog() }
-
-        lifecycleScope.launch {
-            userScriptManager.updateEnabledScripts {
-                loadScripts()
-            }
-        }
-    }
-
-    private fun formatTimestamp(timestamp: Long): String {
-        if (timestamp <= 0L) {
-            return "Last updated: Never"
-        }
-        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm")
-        return "Last updated: " + sdf.format(Date(timestamp))
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
+        addButton.setOnClickListener { AddScriptSheet().showOnce(supportFragmentManager) }
+        findViewById<View>(R.id.reload_button).setOnClickListener {
+            setReloadResult(true)
             finish()
-            return true
         }
-        return super.onOptionsItemSelected(item)
+
+        setUpInsets()
+        observe()
     }
 
-    private suspend fun loadScripts() {
-        scripts.clear()
-        scripts.addAll(userScriptManager.getAllScripts())
-        adapter.notifyDataSetChanged()
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_REVISION, openedRevision)
     }
 
-    private fun showAddUrlDialog() {
-        val builder = AlertDialog.Builder(this)
-        val view: View = layoutInflater.inflate(R.layout.dialog_add_script_url, null)
-
-        val nameInput = view.findViewById<EditText>(R.id.script_name)
-        val urlInput = view.findViewById<EditText>(R.id.script_url)
-        val enabledCheckbox = view.findViewById<CheckBox>(R.id.script_enabled)
-
-        builder.setView(view)
-            .setTitle("Add Script from URL")
-            .setPositiveButton("Add", null)
-            .setNegativeButton(
-                "Cancel"
-            ) { dialog: DialogInterface, id: Int -> dialog.dismiss() }
-
-        val dialog = builder.create()
-        dialog.show()
-
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { v: View? ->
-            val name = nameInput.text.toString().trim { it <= ' ' }
-            val url = urlInput.text.toString().trim { it <= ' ' }
-            val enabled = enabledCheckbox.isChecked
-
-            val baseUrlPattern =
-                """https://greasyfork\.org/[^/]+/scripts/\d+(?:-[^/]+)?$""".toRegex()
-
-            val codeUrlPattern =
-                """https://greasyfork\.org/[^/]+/scripts/\d+(?:-[^/]+)?/code$""".toRegex()
-
-            val modifiedUrl = when {
-                baseUrlPattern.matches(url) -> "$url/code/script.user.js"
-                codeUrlPattern.matches(url) -> "$url/script.user.js"
-                else -> url
+    private fun setUpToolbar() {
+        val toolbar: MaterialToolbar = findViewById(R.id.toolbar)
+        toolbar.setNavigationOnClickListener { finish() }
+        toolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.menu_check_updates -> viewModel.updateAll()
+                R.id.menu_app_settings -> startActivity(
+                    Intent(this, AppSettingsActivity::class.java)
+                        .putExtra(AppSettingsActivity.EXTRA_FROM_SCRIPTS, true)
+                )
             }
+            true
+        }
+    }
 
-            if (!modifiedUrl.endsWith(".js")) {
-                urlInput.error = "URL must end with .js"
-                return@setOnClickListener
-            }
+    private fun setUpInsets() {
+        findViewById<View>(R.id.top_bar).applySafeArea(top = true)
+        findViewById<View>(R.id.content).applySafeArea()
 
-            if (name.isEmpty() || modifiedUrl.isEmpty()) {
-                Toast.makeText(
-                    this@ScriptManagerActivity,
-                    "Name and URL are required",
-                    Toast.LENGTH_SHORT
-                ).show()
-                return@setOnClickListener
-            }
-
-            Toast.makeText(
-                this@ScriptManagerActivity,
-                "Downloading script...",
-                Toast.LENGTH_SHORT
-            ).show()
-            lifecycleScope.launch {
-                val success = userScriptManager.addScriptFromUrl(name, modifiedUrl, enabled)
-
-                withContext(Dispatchers.Main) {
-                    if (success) {
-                        Toast.makeText(
-                            this@ScriptManagerActivity,
-                            "Script added successfully",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        lifecycleScope.launch {
-                            loadScripts()
-                        }
-                        dialog.dismiss()
-                    } else {
-                        Toast.makeText(
-                            this@ScriptManagerActivity,
-                            "Failed to add script",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
+        // The list scrolls behind the navigation bar, but its last card can always clear the buttons
+        val bottomArea = findViewById<View>(R.id.bottom_area)
+        bottomArea.applySafeArea(bottom = true)
+        bottomArea.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            if (scriptList.paddingBottom != view.height) {
+                scriptList.post { scriptList.updatePadding(bottom = view.height) }
             }
         }
     }
 
-    private fun showAddCustomDialog() {
-        val builder = AlertDialog.Builder(this)
-        val view: View = layoutInflater.inflate(R.layout.dialog_add_custom_script, null)
-
-        val nameInput = view.findViewById<EditText>(R.id.script_name)
-        val contentInput = view.findViewById<EditText>(R.id.script_content)
-        val enabledCheckbox = view.findViewById<CheckBox>(R.id.script_enabled)
-
-        builder.setView(view)
-            .setTitle("Add Custom Script")
-            .setPositiveButton("Add", null)
-            .setNegativeButton(
-                "Cancel"
-            ) { dialog: DialogInterface, id: Int -> dialog.dismiss() }
-
-        val dialog = builder.create()
-        dialog.show()
-
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { v: View? ->
-            val name = nameInput.text.toString().trim { it <= ' ' }
-            val content = contentInput.text.toString().trim { it <= ' ' }
-            val enabled = enabledCheckbox.isChecked
-
-            if (name.isEmpty() || content.isEmpty()) {
-                Toast.makeText(
-                    this@ScriptManagerActivity,
-                    "Name and script content are required",
-                    Toast.LENGTH_SHORT
-                ).show()
-                return@setOnClickListener
-            }
-
-            lifecycleScope.launch {
-                val success = userScriptManager.addCustomScript(name, content, enabled)
-
-                if (success) {
-                    Toast.makeText(
-                        this@ScriptManagerActivity,
-                        "Script added successfully",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    loadScripts()
-                    dialog.dismiss()
-                } else {
-                    Toast.makeText(
-                        this@ScriptManagerActivity,
-                        "Failed to add script",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-    }
-
-    private fun showEditScriptDialog(script: UserScriptManager.ScriptInfo) {
-        if (script.isCustom) {
-            showEditCustomScriptDialog(script)
-        } else {
-            showEditUrlScriptDialog(script)
-        }
-    }
-
-    private fun showEditUrlScriptDialog(script: UserScriptManager.ScriptInfo) {
-        val builder = AlertDialog.Builder(this)
-        val view: View = layoutInflater.inflate(R.layout.dialog_add_script_url, null)
-
-        val nameInput = view.findViewById<EditText>(R.id.script_name)
-        val urlInput = view.findViewById<EditText>(R.id.script_url)
-        val enabledCheckbox = view.findViewById<CheckBox>(R.id.script_enabled)
-
-        nameInput.setText(script.name)
-        urlInput.setText(script.url)
-        enabledCheckbox.isChecked = script.isEnabled
-
-        builder.setView(view)
-            .setTitle("Edit Script")
-            .setPositiveButton("Save", null)
-            .setNegativeButton(
-                "Cancel"
-            ) { dialog: DialogInterface, id: Int -> dialog.dismiss() }
-            .setNeutralButton(
-                "Delete"
-            ) { dialog: DialogInterface?, id: Int ->
-                AlertDialog.Builder(this@ScriptManagerActivity)
-                    .setTitle("Confirm Delete")
-                    .setMessage("Are you sure you want to delete this script?")
-                    .setPositiveButton("Yes") { d: DialogInterface?, which: Int ->
-                        // Launch coroutine to call suspend functions
-                        lifecycleScope.launch {
-                            userScriptManager.removeScript(script.filename)
-                            loadScripts()
-
-                            Toast.makeText(
-                                this@ScriptManagerActivity,
-                                "Script deleted",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    .setNegativeButton("No", null)
-                    .show()
-            }
-
-        val dialog = builder.create()
-        dialog.show()
-
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { v: View? ->
-            val name = nameInput.text.toString().trim { it <= ' ' }
-            val url = urlInput.text.toString().trim { it <= ' ' }
-            val enabled = enabledCheckbox.isChecked
-
-            if (name.isEmpty() || url.isEmpty()) {
-                Toast.makeText(
-                    this@ScriptManagerActivity,
-                    "Name and URL are required",
-                    Toast.LENGTH_SHORT
-                ).show()
-                return@setOnClickListener
-            }
-
-            lifecycleScope.launch {
-                userScriptManager.removeScript(script.filename)
-
-                val success = userScriptManager.addScriptFromUrl(name, url, enabled)
-                if (success) {
-                    Toast.makeText(
-                        this@ScriptManagerActivity,
-                        "Script updated successfully",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    loadScripts()
-                    dialog.dismiss()
-                } else {
-                    Toast.makeText(
-                        this@ScriptManagerActivity,
-                        "Failed to update script",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-    }
-
-    private fun showEditCustomScriptDialog(script: UserScriptManager.ScriptInfo) {
-        val builder = AlertDialog.Builder(this)
-        val view: View = layoutInflater.inflate(R.layout.dialog_add_custom_script, null)
-
-        val nameInput = view.findViewById<EditText>(R.id.script_name)
-        val contentInput = view.findViewById<EditText>(R.id.script_content)
-        val enabledCheckbox = view.findViewById<CheckBox>(R.id.script_enabled)
-
-        nameInput.setText(script.name)
+    private fun observe() {
         lifecycleScope.launch {
-            contentInput.setText(userScriptManager.loadScriptContent(script.filename))
-        }
-        enabledCheckbox.isChecked = script.isEnabled
-
-        builder.setView(view)
-            .setTitle("Edit Custom Script")
-            .setPositiveButton("Save", null)
-            .setNegativeButton(
-                "Cancel"
-            ) { dialog: DialogInterface, id: Int -> dialog.dismiss() }
-            .setNeutralButton(
-                "Delete"
-            ) { dialog: DialogInterface?, id: Int ->
-                AlertDialog.Builder(this@ScriptManagerActivity)
-                    .setTitle("Confirm Delete")
-                    .setMessage("Are you sure you want to delete this script?")
-                    .setPositiveButton("Yes") { d: DialogInterface?, which: Int ->
-                        lifecycleScope.launch {
-                            userScriptManager.removeScript(script.filename)
-                            loadScripts()
-                            Toast.makeText(
-                                this@ScriptManagerActivity,
-                                "Script deleted",
-                                Toast.LENGTH_SHORT
-                            ).show()
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    combine(viewModel.scripts, viewModel.updating) { scripts, updating ->
+                        scripts?.mapIndexed { index, script ->
+                            ScriptRow(
+                                script,
+                                isUpdating = script.filename in updating,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < scripts.lastIndex
+                            )
                         }
-                    }
-                    .setNegativeButton("No", null)
-                    .show()
-            }
-
-        val dialog = builder.create()
-        dialog.show()
-
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { v: View? ->
-            val name = nameInput.text.toString().trim { it <= ' ' }
-            val content = contentInput.text.toString().trim { it <= ' ' }
-            val enabled = enabledCheckbox.isChecked
-
-            if (name.isEmpty() || content.isEmpty()) {
-                Toast.makeText(
-                    this@ScriptManagerActivity,
-                    "Name and script content are required",
-                    Toast.LENGTH_SHORT
-                ).show()
-                return@setOnClickListener
-            }
-
-            lifecycleScope.launch {
-                userScriptManager.removeScript(script.filename)
-
-                val success = userScriptManager.addCustomScript(name, content, enabled)
-                if (success) {
-                    Toast.makeText(
-                        this@ScriptManagerActivity,
-                        "Script updated successfully",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    loadScripts()
-                    dialog.dismiss()
-                } else {
-                    Toast.makeText(
-                        this@ScriptManagerActivity,
-                        "Failed to update script",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    }.collect { rows -> if (rows != null) showRows(rows) }
                 }
+                launch {
+                    // Also emits on every return to this screen, which picks up a rename made in the editor
+                    viewModel.revision.collect { revision ->
+                        viewModel.refresh()
+                        showReloadBar(revision != openedRevision)
+                    }
+                }
+                launch { viewModel.message.collect { showMessage(it) } }
             }
         }
     }
 
-    private fun performUpdate(script: UserScriptManager.ScriptInfo) {
-        if (script.isCustom || script.url.isEmpty()) {
-            Toast.makeText(this, "Cannot update custom scripts", Toast.LENGTH_SHORT).show()
+    private fun showRows(rows: List<ScriptRow>) {
+        if (isDragging) {
+            waitingRows = rows
             return
         }
+        adapter.submit(rows)
+        emptyState.isVisible = rows.isEmpty()
+    }
 
-        val index = scripts.indexOf(script)
-        if (index == -1) return
+    private fun showReloadBar(isDue: Boolean) {
+        reloadBar.isVisible = isDue
+        // The answer for leaving any other way than the Reload button
+        if (isDue) setReloadResult(false)
+    }
 
-        Toast.makeText(this, "Updating ${script.name}...", Toast.LENGTH_SHORT).show()
+    private fun setReloadResult(reload: Boolean) {
+        setResult(RESULT_OK, Intent().putExtra(EXTRA_RELOAD, reload))
+    }
 
-        lifecycleScope.launch {
-            val success = userScriptManager.updateScriptContentFromUrl(script, index)
+    private fun showMessage(message: ScriptManagerViewModel.Message?) {
+        if (message == null || message === shownMessage) return
+        shownMessage = message
 
-            withContext(Dispatchers.Main) {
-                if (success) {
-                    Toast.makeText(this@ScriptManagerActivity, "Updated successfully", Toast.LENGTH_SHORT).show()
-                    loadScripts()
-                } else {
-                    Toast.makeText(this@ScriptManagerActivity, "Update failed", Toast.LENGTH_SHORT).show()
-                }
+        val duration = if (message.removed != null) UNDO_DURATION_MS else Snackbar.LENGTH_LONG
+        val snackbar = Snackbar.make(findViewById<View>(R.id.root), message.text, duration)
+        snackbar.setAnchorView(addButton)
+        snackbar.view.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.maxLines = 5
+        message.removed?.let { removed ->
+            snackbar.setAction(R.string.undo) { viewModel.restore(removed) }
+        }
+        snackbar.addCallback(object : Snackbar.Callback() {
+            override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                // After a rotation the new screen shows the message again, so Undo stays available
+                if (!isChangingConfigurations) viewModel.messageShown(message)
             }
+        })
+        snackbar.show()
+    }
+
+    override fun onOpen(script: ScriptInfo) {
+        ScriptActionsSheet.create(script.filename).showOnce(supportFragmentManager)
+    }
+
+    override fun onToggle(script: ScriptInfo, enabled: Boolean) {
+        viewModel.setEnabled(script.filename, enabled)
+    }
+
+    override fun onMove(script: ScriptInfo, offset: Int) {
+        viewModel.move(script.filename, offset)
+    }
+
+    override fun onDragStart(holder: RecyclerView.ViewHolder) {
+        dragHelper.startDrag(holder)
+    }
+
+    private fun finishDrag() {
+        isDragging = false
+        val rows = waitingRows
+        waitingRows = null
+
+        val isMoved = viewModel.reorder(adapter.rows.map { it.script.filename })
+        if (!isMoved && rows != null) showRows(rows)
+    }
+
+    private inner class DragCallback : ItemTouchHelper.SimpleCallback(
+        ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0
+    ) {
+        override fun isLongPressDragEnabled(): Boolean = false
+
+        override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+            super.onSelectedChanged(viewHolder, actionState)
+            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) isDragging = true
+        }
+
+        override fun onMove(
+            recyclerView: RecyclerView,
+            viewHolder: RecyclerView.ViewHolder,
+            target: RecyclerView.ViewHolder
+        ): Boolean {
+            val from = viewHolder.bindingAdapterPosition
+            val to = target.bindingAdapterPosition
+            if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+            adapter.move(from, to)
+            return true
+        }
+
+        override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+        }
+
+        override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+            super.clearView(recyclerView, viewHolder)
+            // This can run during a layout pass, when the list must not change
+            recyclerView.post { finishDrag() }
         }
     }
 
-    private inner class ScriptAdapter : RecyclerView.Adapter<ScriptAdapter.ViewHolder>() {
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_script, parent, false)
-            return ViewHolder(view)
-        }
+    companion object {
+        /** Result extra: true when the user asked for the game to be reloaded */
+        const val EXTRA_RELOAD = "reload"
 
-        override fun getItemCount(): Int = scripts.size
-
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            val script = scripts[position]
-
-            holder.nameText.text = script.name
-            holder.typeText.text = if (script.isCustom) "Custom Script" else "URL Script"
-            holder.lastUpdatedText.text = formatTimestamp(script.lastUpdated)
-
-            if (script.version.isNotEmpty()) {
-                holder.versionText.visibility = View.VISIBLE
-                holder.versionText.text = "v${script.version}"
-            } else {
-                holder.versionText.visibility = View.GONE
-            }
-
-            if (script.isCustom) {
-                holder.urlText.visibility = View.GONE
-                holder.updateButton.visibility = View.GONE
-            } else {
-                holder.urlText.visibility = View.VISIBLE
-                holder.urlText.text = script.url
-                holder.updateButton.visibility = View.VISIBLE
-            }
-
-            holder.enabledSwitch.setOnCheckedChangeListener(null) // Clear listener to prevent recycling bugs
-            holder.enabledSwitch.isChecked = script.isEnabled
-            holder.enabledSwitch.setOnCheckedChangeListener { _, isChecked ->
-                lifecycleScope.launch {
-                    userScriptManager.setScriptEnabled(script.filename, isChecked)
-                    script.isEnabled = isChecked
-                }
-            }
-
-            holder.updateButton.setOnClickListener {
-                performUpdate(script)
-            }
-
-            holder.itemView.setOnClickListener {
-                showEditScriptDialog(script)
-            }
-        }
-
-        inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-            val nameText: TextView = view.findViewById(R.id.script_name)
-            val versionText: TextView = view.findViewById(R.id.script_version)
-            val typeText: TextView = view.findViewById(R.id.script_type)
-            val urlText: TextView = view.findViewById(R.id.script_url)
-            val lastUpdatedText: TextView = view.findViewById(R.id.script_last_updated)
-            val enabledSwitch: Switch = view.findViewById(R.id.script_enabled)
-            val updateButton: ImageButton = view.findViewById(R.id.script_update_button)
-        }
+        private const val KEY_REVISION = "opened_revision"
+        private const val UNDO_DURATION_MS = 8000
     }
 }

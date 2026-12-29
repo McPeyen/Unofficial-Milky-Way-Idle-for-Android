@@ -1,0 +1,231 @@
+package com.mcpeyen.unofficialmilkywayidle
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.RadioButton
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.ColorRes
+import androidx.annotation.StringRes
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.text.buildSpannedString
+import androidx.core.text.inSpans
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.snackbar.Snackbar
+import com.mcpeyen.unofficialmilkywayidle.AppSettings.Theme
+
+class AppSettingsActivity : AppCompatActivity() {
+    private lateinit var settings: AppSettings
+    private val themeViews = mutableMapOf<Theme, View>()
+
+    private val askForNotifications =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { showAlertsState() }
+
+    // Whoever opened the settings is the one who can reload the game
+    private val openScripts =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val data = result.data ?: return@registerForActivityResult
+            setResult(RESULT_OK, data)
+            if (data.getBooleanExtra(ScriptManagerActivity.EXTRA_RELOAD, false)) finish()
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableDarkEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_app_settings)
+        settings = AppSettings(this)
+
+        findViewById<View>(R.id.top_bar).applySafeArea(top = true)
+        findViewById<View>(R.id.settings_scroll).applySafeArea(bottom = true)
+        findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
+
+        setUpThemePicker(findViewById(R.id.theme_picker))
+        setUpSwitch(R.id.bottom_nav_switch, R.string.bottom_nav, R.string.bottom_nav_summary, settings.bottomNav) {
+            settings.bottomNav = it
+        }
+        setUpSwitch(
+            R.id.celebrations_switch, R.string.celebrations, R.string.celebrations_summary, settings.celebrations
+        ) { settings.celebrations = it }
+        setUpSwitch(R.id.vibration_switch, R.string.vibration, R.string.vibration_summary, settings.haptics) {
+            settings.haptics = it
+        }
+        setUpSwitch(
+            R.id.background_switch, R.string.background_mode, R.string.background_mode_summary, settings.backgroundMode
+        ) { settings.backgroundMode = it }
+
+        findViewById<View>(R.id.alerts_button).setOnClickListener {
+            if (canAskForNotifications()) requestNotifications() else openNotificationSettings()
+        }
+        findViewById<View>(R.id.scripts_button).setOnClickListener {
+            if (intent.getBooleanExtra(EXTRA_FROM_SCRIPTS, false)) {
+                finish()
+            } else {
+                openScripts.launch(Intent(this, ScriptManagerActivity::class.java))
+            }
+        }
+
+        findViewById<TextView>(R.id.about_version).text =
+            getString(R.string.about_version, BuildConfig.VERSION_NAME)
+        findViewById<View>(R.id.about_project).setOnClickListener { view ->
+            if (!openLink(PROJECT_URL)) Snackbar.make(view, R.string.error_no_browser, Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showAlertsState() // The user may be coming back from the system's notification settings
+    }
+
+    private fun setUpSwitch(
+        id: Int,
+        @StringRes title: Int,
+        @StringRes summary: Int,
+        isOn: Boolean,
+        onChange: (Boolean) -> Unit
+    ) {
+        val switch: MaterialSwitch = findViewById(id)
+        val summaryColor = ContextCompat.getColor(this, R.color.text_secondary)
+        switch.text = buildSpannedString {
+            append(getString(title))
+            append("\n")
+            inSpans(RelativeSizeSpan(SUMMARY_SCALE), ForegroundColorSpan(summaryColor)) {
+                append(getString(summary))
+            }
+        }
+        switch.isChecked = isOn
+        switch.setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
+    }
+
+    private fun setUpThemePicker(picker: ViewGroup) {
+        for (theme in Theme.entries) {
+            val view = layoutInflater.inflate(R.layout.item_theme, picker, false)
+            view.findViewById<TextView>(R.id.theme_name).setText(theme.label)
+            view.setOnClickListener {
+                settings.theme = theme
+                showSelectedTheme()
+            }
+            ViewCompat.setAccessibilityDelegate(view, RadioButtonDelegate)
+            picker.addView(view)
+            themeViews[theme] = view
+        }
+        showSelectedTheme()
+    }
+
+    private fun showSelectedTheme() {
+        val selected = settings.theme
+        val density = resources.displayMetrics.density
+        for ((theme, view) in themeViews) {
+            val isSelected = theme == selected
+            val accent = ContextCompat.getColor(this, theme.accent)
+            view.isSelected = isSelected
+            view.findViewById<ImageView>(R.id.theme_swatch).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(theme.bar)
+                    setStroke(
+                        ((if (isSelected) 3 else 1) * density).toInt(),
+                        if (isSelected) accent else ContextCompat.getColor(context, R.color.control_outline)
+                    )
+                }
+                setImageResource(if (isSelected) R.drawable.ic_check else R.drawable.ic_dot)
+                imageTintList = ColorStateList.valueOf(accent)
+            }
+            view.findViewById<TextView>(R.id.theme_name).setTextColor(
+                ContextCompat.getColor(this, if (isSelected) R.color.text_primary else R.color.text_secondary)
+            )
+        }
+    }
+
+    private fun showAlertsState() {
+        val isAllowed = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        findViewById<TextView>(R.id.alerts_state).apply {
+            setText(if (isAllowed) R.string.alerts_allowed else R.string.alerts_not_allowed)
+            setTextColor(ContextCompat.getColor(context, if (isAllowed) R.color.jade else R.color.warning))
+        }
+        findViewById<MaterialButton>(R.id.alerts_button).setText(
+            if (canAskForNotifications()) R.string.alerts_allow else R.string.alerts_open_settings
+        )
+    }
+
+    /** After the user has said no for good, Android ignores the request and only its settings can help */
+    private fun canAskForNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return false
+        return shouldShowRequestPermissionRationale(permission) ||
+            !getPreferences(MODE_PRIVATE).getBoolean(KEY_ASKED, false)
+    }
+
+    private fun requestNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        getPreferences(MODE_PRIVATE).edit { putBoolean(KEY_ASKED, true) }
+        askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun openNotificationSettings() {
+        startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        )
+    }
+
+    @get:StringRes
+    private val Theme.label: Int
+        get() = when (this) {
+            Theme.GAME -> R.string.theme_game
+            Theme.AMOLED -> R.string.theme_black
+            Theme.NEBULA -> R.string.theme_nebula
+            Theme.EMBER -> R.string.theme_ember
+            Theme.JADE -> R.string.theme_jade
+        }
+
+    /** The bar colours alone are too dark to tell apart */
+    @get:ColorRes
+    private val Theme.accent: Int
+        get() = when (this) {
+            Theme.GAME -> R.color.accent
+            Theme.AMOLED -> R.color.text_primary
+            Theme.NEBULA -> R.color.violet
+            Theme.EMBER -> R.color.warning
+            Theme.JADE -> R.color.jade
+        }
+
+    /** Makes screen readers announce a swatch as one choice out of several */
+    private object RadioButtonDelegate : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = RadioButton::class.java.name
+            info.isCheckable = true
+            info.isChecked = host.isSelected
+            info.isSelected = false
+        }
+    }
+
+    companion object {
+        /** Set when the script list opened this screen, so that its Scripts row goes back instead of stacking */
+        const val EXTRA_FROM_SCRIPTS = "from_scripts"
+
+        private const val PROJECT_URL = "https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android"
+        private const val KEY_ASKED = "asked_for_notifications"
+        private const val SUMMARY_SCALE = 0.875f
+    }
+}

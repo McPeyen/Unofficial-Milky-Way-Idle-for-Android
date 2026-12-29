@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
+
+            <View
+                android:layout_width="32dp"
+                android:layout_height="4dp"
+                android:layout_gravity="center_horizontal"
+                android:background="@drawable/bg_sheet_handle" />
+
+            <TextView
+                android:id="@+id/sheet_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="24dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="24dp"
+                android:accessibilityHeading="true"
+                android:textAppearance="?attr/textAppearanceTitleLarge"
+                android:textColor="@color/text_primary"
+                tools:text="MWI Tools" />
+
+            <TextView
+                android:id="@+id/sheet_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="24dp"
+                android:layout_marginTop="2dp"
+                android:layout_marginEnd="24dp"
+                android:layout_marginBottom="12dp"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/text_secondary"
+                tools:text="Version 1.2, updated 3 hours ago" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/action_update"
+                style="@style/Widget.App.Row"
+                android:text="@string/action_update"
+                app:icon="@drawable/ic_update" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/action_edit"
+                style="@style/Widget.App.Row"
+                android:text="@string/action_edit"
+                app:icon="@drawable/ic_edit" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/action_copy_link"
+                style="@style/Widget.App.Row"
+                android:text="@string/action_copy_link"
+                app:icon="@drawable/ic_link" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/action_move_up"
+                style="@style/Widget.App.Row"
+                android:text="@string/action_move_up"
+                app:icon="@drawable/ic_arrow_up" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/action_move_down"
+                style="@style/Widget.App.Row"
+                android:text="@string/action_move_down"
+                app:icon="@drawable/ic_arrow_down" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/action_remove"
+                style="@style/Widget.App.Row.Danger"
+                android:text="@string/action_remove"
+                app:icon="@drawable/ic_delete" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</FrameLayout>

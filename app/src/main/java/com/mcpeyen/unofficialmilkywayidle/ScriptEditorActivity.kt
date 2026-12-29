@@ -1,0 +1,237 @@
+package com.mcpeyen.unofficialmilkywayidle
+
+import android.app.Dialog
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.widget.EditText
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
+import androidx.core.widget.NestedScrollView
+import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.DialogFragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputLayout
+import com.mcpeyen.unofficialmilkywayidle.ScriptEditorViewModel.Field
+import com.mcpeyen.unofficialmilkywayidle.ScriptEditorViewModel.Mode
+import com.mcpeyen.unofficialmilkywayidle.ScriptEditorViewModel.SaveState
+import kotlinx.coroutines.launch
+
+class ScriptEditorActivity : AppCompatActivity() {
+    private val viewModel: ScriptEditorViewModel by viewModels()
+
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var saveButton: View
+    private lateinit var progress: View
+    private lateinit var scroll: NestedScrollView
+    private lateinit var nameLayout: TextInputLayout
+    private lateinit var nameField: EditText
+    private lateinit var linkLayout: TextInputLayout
+    private lateinit var linkField: EditText
+    private lateinit var errorText: TextView
+    private lateinit var codeField: EditText
+
+    /** Until the loaded script is on screen, the empty fields must not be mistaken for the user's text */
+    private var isFilled = false
+    private var isCodeEdited = false
+
+    private val confirmDiscard = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            readFields()
+            if (viewModel.isDirty) {
+                DiscardChangesDialog().show(supportFragmentManager, null)
+            } else {
+                finish()
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableDarkEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_script_editor)
+        findViewById<View>(R.id.root).applySafeArea(top = true, bottom = true)
+
+        toolbar = findViewById(R.id.toolbar)
+        saveButton = findViewById(R.id.save_button)
+        progress = findViewById(R.id.editor_progress)
+        scroll = findViewById(R.id.editor_scroll)
+        nameLayout = findViewById(R.id.name_layout)
+        nameField = findViewById(R.id.name_field)
+        linkLayout = findViewById(R.id.link_layout)
+        linkField = findViewById(R.id.link_field)
+        errorText = findViewById(R.id.editor_error)
+        codeField = findViewById(R.id.code_field)
+
+        onBackPressedDispatcher.addCallback(this, confirmDiscard)
+        toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        saveButton.setOnClickListener {
+            readFields()
+            viewModel.save()
+        }
+        keepCursorAboveKeyboard()
+
+        val restored = savedInstanceState?.getString(KEY_NAME)?.let { name ->
+            ScriptEditorViewModel.Form(name, savedInstanceState.getString(KEY_LINK).orEmpty())
+        }
+        viewModel.load(intent.getStringExtra(EXTRA_FILENAME), restored)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.mode.collect { mode ->
+                        if (mode != null && !isFilled) fill(mode)
+                    }
+                }
+                launch {
+                    viewModel.saveState.collect { state ->
+                        if (state == SaveState.Done) finish() else render(state)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        readFields()
+        if (!isFinishing && !isChangingConfigurations) viewModel.saveDraft()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!isFilled) return
+        outState.putString(KEY_NAME, viewModel.form.name.take(MAX_SAVED_LENGTH))
+        outState.putString(KEY_LINK, viewModel.form.link.take(MAX_SAVED_LENGTH))
+    }
+
+    fun discardChanges() {
+        viewModel.deleteDraft()
+        finish()
+    }
+
+    private fun fill(mode: Mode) {
+        toolbar.setTitle(
+            when (mode) {
+                Mode.NEW -> R.string.editor_new
+                Mode.CODE, Mode.LINK -> R.string.editor_edit
+                Mode.BUNDLED, Mode.MISSING -> R.string.editor_view
+            }
+        )
+        val note = when (mode) {
+            Mode.NEW -> R.string.editor_note_new
+            Mode.CODE -> null
+            Mode.LINK -> R.string.editor_note_link
+            Mode.BUNDLED -> R.string.editor_note_bundled
+            Mode.MISSING -> R.string.editor_note_missing
+        }
+        findViewById<TextView>(R.id.editor_note).apply {
+            isVisible = note != null
+            if (note != null) setText(note)
+        }
+
+        if (mode == Mode.NEW) nameLayout.setHint(R.string.script_name_optional)
+        nameLayout.isVisible = mode != Mode.MISSING
+        linkLayout.isVisible = mode == Mode.LINK
+        codeField.isVisible = mode != Mode.MISSING
+        if (mode != Mode.NEW && mode != Mode.CODE) {
+            codeField.hint = null
+            codeField.keyListener = null
+            codeField.setTextIsSelectable(true)
+        }
+
+        nameField.setText(viewModel.form.name)
+        linkField.setText(viewModel.form.link)
+        codeField.setText(viewModel.form.code)
+        codeField.setSelection(viewModel.cursor.coerceIn(0, codeField.length()))
+
+        nameField.doAfterTextChanged { onEdited() }
+        linkField.doAfterTextChanged { onEdited() }
+        codeField.doAfterTextChanged {
+            isCodeEdited = true
+            onEdited()
+        }
+
+        isFilled = true
+        confirmDiscard.isEnabled = viewModel.isDirty
+        findViewById<View>(R.id.editor_body).isVisible = true
+        render(viewModel.saveState.value)
+    }
+
+    private fun onEdited() {
+        confirmDiscard.isEnabled = true
+        viewModel.clearError()
+    }
+
+    private fun render(state: SaveState) {
+        val isSaving = state == SaveState.Saving
+        val canEdit = viewModel.mode.value?.canSave == true && !isSaving
+        progress.isInvisible = isFilled && !isSaving
+        saveButton.isVisible = viewModel.mode.value?.canSave == true
+        saveButton.isEnabled = canEdit
+        nameLayout.isEnabled = canEdit
+        linkLayout.isEnabled = canEdit
+        codeField.isEnabled = !isSaving
+
+        val failure = state as? SaveState.Failed
+        nameLayout.error = failure.textFor(Field.NAME)
+        linkLayout.error = failure.textFor(Field.LINK)
+        errorText.text = failure.textFor(Field.CODE)
+        errorText.isVisible = failure?.field == Field.CODE
+        if (failure != null) scroll.smoothScrollTo(0, 0)
+    }
+
+    private fun SaveState.Failed?.textFor(field: Field): String? =
+        if (this != null && this.field == field) getString(text) else null
+
+    /** Copies what is on screen to the view model. Reading all the code on every keystroke would be slow. */
+    private fun readFields() {
+        if (!isFilled) return
+        viewModel.form = viewModel.form.copy(
+            name = nameField.text.toString(),
+            link = linkField.text.toString(),
+            code = if (isCodeEdited) codeField.text.toString() else viewModel.form.code
+        )
+        viewModel.cursor = codeField.selectionStart.coerceAtLeast(0)
+    }
+
+    private fun keepCursorAboveKeyboard() {
+        scroll.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top < oldBottom - oldTop && codeField.isFocused) {
+                codeField.post { codeField.bringPointIntoView(codeField.selectionEnd.coerceAtLeast(0)) }
+            }
+        }
+    }
+
+    companion object {
+        /** The script to edit. Without it the editor starts a new one. */
+        const val EXTRA_FILENAME = "filename"
+
+        private const val KEY_NAME = "name"
+        private const val KEY_LINK = "link"
+        private const val MAX_SAVED_LENGTH = 4000
+
+        fun intent(context: Context, filename: String): Intent =
+            Intent(context, ScriptEditorActivity::class.java).putExtra(EXTRA_FILENAME, filename)
+    }
+}
+
+/** A fragment so that it survives rotation without leaking its window */
+class DiscardChangesDialog : DialogFragment() {
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.discard_title)
+            .setMessage(R.string.discard_body)
+            .setPositiveButton(R.string.discard) { _, _ -> (activity as? ScriptEditorActivity)?.discardChanges() }
+            .setNegativeButton(R.string.keep_editing, null)
+            .create()
+}

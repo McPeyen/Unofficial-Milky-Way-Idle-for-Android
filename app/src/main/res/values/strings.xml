@@ -1,3 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">McMilkyWayIdle</string>
+
+    <!-- Shared -->
+    <string name="back">Back</string>
+    <string name="undo">Undo</string>
+    <string name="error_no_browser">No app on this phone can open links.</string>
+
+    <!-- Script list -->
+    <string name="scripts_title">Scripts</string>
+    <string name="menu_check_updates">Check for updates</string>
+    <string name="menu_app_settings">App settings</string>
+    <string name="scripts_empty_title">No scripts yet</string>
+    <string name="scripts_empty_body">Scripts add extra features to the game, like timers and price info. Add one to get started.</string>
+    <string name="add_script">Add script</string>
+    <string name="reload_message">Reload the game to apply changes</string>
+    <string name="reload">Reload</string>
+    <string name="switch_description">Run %1$s</string>
+    <string name="show_options">show options</string>
+
+    <!-- Status line on a script card -->
+    <string name="status_updating">Updating…</string>
+    <string name="status_bundled">Built into the app</string>
+    <string name="status_own_script">Your own script</string>
+    <string name="status_not_downloaded">Not updated yet</string>
+    <string name="status_version">Version %1$s</string>
+    <string name="status_updated">Updated %1$s</string>
+    <string name="status_version_updated">Version %1$s, updated %2$s</string>
+    <string name="time_just_now">just now</string>
+    <plurals name="time_minutes">
+        <item quantity="one">%1$d minute ago</item>
+        <item quantity="other">%1$d minutes ago</item>
+    </plurals>
+    <plurals name="time_hours">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <plurals name="time_days">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+
+    <!-- Actions for one script -->
+    <string name="action_update">Update</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_view_code">View code</string>
+    <string name="action_copy_link">Copy link</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <string name="action_remove">Remove</string>
+
+    <!-- Results -->
+    <string name="message_added">%1$s added.</string>
+    <string name="message_removed">%1$s removed.</string>
+    <string name="message_remove_failed">Couldn\'t remove the script. Try again.</string>
+    <string name="message_link_copied">Link copied.</string>
+    <string name="message_updated">%1$s updated.</string>
+    <string name="message_up_to_date">%1$s is already up to date.</string>
+    <string name="message_update_failed">Couldn\'t update %1$s. %2$s</string>
+    <string name="message_nothing_to_update">None of your scripts came from a link, so there is nothing to check.</string>
+    <string name="message_all_up_to_date">All scripts are up to date.</string>
+    <string name="message_see_cards">The reason is shown on each one.</string>
+    <plurals name="message_updated_count">
+        <item quantity="one">%1$d script updated.</item>
+        <item quantity="other">%1$d scripts updated.</item>
+    </plurals>
+    <plurals name="message_failed_count">
+        <item quantity="one">Couldn\'t update %1$d script.</item>
+        <item quantity="other">Couldn\'t update %1$d scripts.</item>
+    </plurals>
+
+    <!-- Why something failed -->
+    <string name="error_offline">Check your internet connection and try again.</string>
+    <string name="error_server">The website had a problem or doesn\'t have the script. Check the link, or try again later.</string>
+    <string name="error_not_a_script">The link doesn\'t lead to a script.</string>
+    <string name="error_code_not_a_script">This code isn\'t a working script. Check that you copied all of it.</string>
+    <string name="error_dependency">A library this script needs couldn\'t be downloaded. Try again later.</string>
+    <string name="error_storage">The script couldn\'t be saved. Your phone may be out of space.</string>
+    <string name="error_link">Enter a full link that starts with https://</string>
+    <string name="error_name">Enter a name</string>
+    <string name="error_code_empty">Write or paste some code first.</string>
+
+    <!-- Add script sheet -->
+    <string name="add_from_link">From a link</string>
+    <string name="script_link">Link to the script</string>
+    <string name="paste_link">Paste link</string>
+    <string name="script_name_optional">Name (optional)</string>
+    <string name="adding">Adding…</string>
+    <string name="add_write_code">Write or paste code</string>
+    <string name="add_find">Find scripts</string>
+
+    <!-- Editor -->
+    <string name="editor_new">New script</string>
+    <string name="editor_edit">Edit script</string>
+    <string name="editor_view">Script code</string>
+    <string name="editor_name">Name</string>
+    <string name="editor_code_hint">Write or paste your script here</string>
+    <string name="editor_note_new">Leave the name empty to use the one in the script.</string>
+    <string name="editor_note_link">The code comes from the link and is replaced with every update, so it can\'t be edited here.</string>
+    <string name="editor_note_bundled">This script is built into the app and can\'t be changed.</string>
+    <string name="editor_note_missing">This script is no longer installed.</string>
+    <string name="save">Save</string>
+    <string name="discard_title">Discard changes?</string>
+    <string name="discard_body">Your changes haven\'t been saved.</string>
+    <string name="discard">Discard</string>
+    <string name="keep_editing">Keep editing</string>
+
+    <!-- App settings -->
+    <string name="settings_title">App settings</string>
+    <string name="section_look">Look</string>
+    <string name="theme">Theme</string>
+    <string name="theme_game">Game</string>
+    <string name="theme_black">Black</string>
+    <string name="theme_nebula">Nebula</string>
+    <string name="theme_ember">Ember</string>
+    <string name="theme_jade">Jade</string>
+    <string name="bottom_nav">Bottom navigation</string>
+    <string name="bottom_nav_summary">Puts the game\'s menu at the bottom of the screen, within reach of your thumb.</string>
+    <string name="section_feedback">Feedback</string>
+    <string name="celebrations">Level-up and rare drop effects</string>
+    <string name="celebrations_summary">Shows a full-screen effect when something special happens.</string>
+    <string name="vibration">Vibration</string>
+    <string name="vibration_summary">Short vibrations when you tap and when something happens.</string>
+    <string name="section_alerts">Alerts</string>
+    <string name="alerts">Game alerts</string>
+    <string name="alerts_summary">Choose which alerts you get in the game, under Settings.</string>
+    <string name="alerts_allowed">Notifications are allowed</string>
+    <string name="alerts_not_allowed">Notifications are off, so alerts can\'t reach you</string>
+    <string name="alerts_allow">Allow notifications</string>
+    <string name="alerts_open_settings">Open notification settings</string>
+    <string name="background_mode">Stay connected in the background</string>
+    <string name="background_mode_summary">Keeps the game running after you leave the app. It shows a permanent notification and uses more battery.</string>
+    <string name="manage_scripts">Manage scripts</string>
+    <string name="section_about">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_notice">This is an unofficial app made by a fan. It isn\'t made or supported by the developers of Milky Way Idle.</string>
+    <string name="about_project">Project page on GitHub</string>
 </resources>

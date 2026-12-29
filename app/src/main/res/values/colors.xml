@@ -1,13 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#607D8B</color>
-    <color name="primary_dark">#455A64</color>
-    <color name="accent">#748CE7</color>
-    <color name="milky_blue">#34407A</color>
+    <!-- Surfaces -->
+    <color name="background_color">#131419</color>
+    <color name="background_end">#131C37</color>
+    <color name="card_background">#20212F</color>
+    <color name="raised">#26273A</color>
+    <color name="outline">#323450</color>
     <color name="bar_color">#26273A</color>
-    <color name="background_color">#FFFFFF</color>
-    <color name="card_background">#FFFFFF</color>
-    <color name="text_primary">#DE000000</color>
-    <color name="text_secondary">#99000000</color>
-    <color name="divider">#1F000000</color>
+
+    <!-- Accents -->
+    <color name="primary">#4357AF</color>
+    <color name="accent">#748CE7</color>
+    <color name="violet">#A272E4</color>
+    <color name="jade">#2FC4A7</color>
+    <color name="warning">#EE9A1D</color>
+    <color name="danger">#DB3333</color>
+
+    <!-- Lighter than the outline and danger colours so controls and small text stay readable on cards -->
+    <color name="control_outline">#7D80A3</color>
+    <color name="danger_text">#F26D6D</color>
+
+    <!-- Text -->
+    <color name="text_primary">#E7E7E7</color>
+    <color name="text_secondary">#A1A1A1</color>
 </resources>

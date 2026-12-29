@@ -1,16 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/primary</item>
-        <item name="colorPrimaryDark">@color/primary_dark</item>
-        <item name="colorAccent">@color/accent</item>
+    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/background_color</item>
+        <item name="colorPrimaryContainer">@color/primary</item>
+        <item name="colorOnPrimaryContainer">@color/text_primary</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorOnSecondary">@color/background_color</item>
+        <item name="colorSecondaryContainer">@color/outline</item>
+        <item name="colorOnSecondaryContainer">@color/text_primary</item>
+        <item name="colorTertiary">@color/violet</item>
+        <item name="colorOnTertiary">@color/background_color</item>
+        <item name="colorError">@color/danger_text</item>
+        <item name="colorOnError">@color/background_color</item>
 
-        <item name="android:windowBackground">@color/background_color</item>
+        <item name="android:colorBackground">@color/background_color</item>
+        <item name="colorOnBackground">@color/text_primary</item>
+        <item name="colorSurface">@color/background_color</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSurfaceVariant">@color/raised</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorSurfaceContainerLowest">@color/background_color</item>
+        <item name="colorSurfaceContainerLow">@color/card_background</item>
+        <item name="colorSurfaceContainer">@color/raised</item>
+        <item name="colorSurfaceContainerHigh">@color/raised</item>
+        <item name="colorSurfaceContainerHighest">@color/outline</item>
+        <item name="colorOutline">@color/control_outline</item>
+        <item name="colorOutlineVariant">@color/outline</item>
+        <!-- Snackbars use the inverse colours, which would otherwise be a light bar on a dark screen -->
+        <item name="colorSurfaceInverse">@color/raised</item>
+        <item name="colorOnSurfaceInverse">@color/text_primary</item>
+        <item name="colorPrimaryInverse">@color/accent</item>
+
+        <item name="android:windowBackground">@drawable/bg_page</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:navigationBarColor">@color/bar_color</item>
         <item name="android:statusBarColor">@color/bar_color</item>
 
+        <item name="materialButtonStyle">@style/Widget.App.Button</item>
+        <item name="materialCardViewStyle">@style/Widget.App.Card</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.App.BottomSheet</item>
+    </style>
+
+    <style name="ThemeOverlay.App.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="enableEdgeToEdge">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="bottomSheetStyle">@style/Widget.App.BottomSheet</item>
+    </style>
+
+    <style name="Widget.App.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/raised</item>
+        <!-- The sheets pad themselves, because they also have to clear the keyboard -->
+        <item name="paddingBottomSystemWindowInsets">false</item>
+    </style>
+
+    <style name="Widget.App.Button" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/button_background</item>
+        <item name="android:textColor">@color/button_text</item>
+    </style>
+
+    <style name="Widget.App.Card" parent="Widget.Material3.CardView.Outlined">
         <item name="cardBackgroundColor">@color/card_background</item>
+        <item name="cardCornerRadius">14dp</item>
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <!-- A full-width action with a leading icon -->
+    <style name="Widget.App.Row" parent="Widget.Material3.Button.TextButton.Icon">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:textAlignment">viewStart</item>
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+        <item name="android:textColor">@color/row_text</item>
+        <item name="iconTint">@color/row_icon</item>
+        <item name="iconGravity">start</item>
+        <item name="iconPadding">20dp</item>
+        <item name="iconSize">24dp</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
+    <style name="Widget.App.Row.Danger">
+        <item name="android:textColor">@color/danger_text</item>
+        <item name="iconTint">@color/danger</item>
+    </style>
+
+    <!-- The whole row is the switch, so the text is part of the touch target -->
+    <style name="Widget.App.SwitchRow" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="switchPadding">20dp</item>
+    </style>
+
+    <style name="Widget.App.SectionTitle" parent="android:Widget.TextView">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">4dp</item>
+        <item name="android:layout_marginTop">28dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:accessibilityHeading">true</item>
     </style>
 </resources>
