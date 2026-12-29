@@ -2,448 +2,348 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.content.Context
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONException
-import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-class UserScriptManager(
-    private val context: Context,
-    private val externalScope: CoroutineScope
-) {
+class UserScriptManager internal constructor(
+    root: File,
+    private val legacy: File,
+    private val bundled: () -> String?,
+    downloader: ScriptDownloader = ScriptHttp,
+) : ScriptRepository {
+    companion object {
+        private const val TOOLASHA = "toolasha.js"
+        private const val TOOLASHA_URL = "https://greasyfork.org/en/scripts/562662-toolasha/code/script.user.js"
+        private const val BUNDLE = "bundled-living-combat.js"
+        private val interval = TimeUnit.HOURS.toMillis(12)
+        private var instance: UserScriptManager? = null
 
-    private val configMutex = Mutex()
-
-    init {
-        externalScope.launch(Dispatchers.IO) {
-            initializeScriptsDirectory()
+        @Synchronized
+        fun get(context: Context): UserScriptManager {
+            val app = context.applicationContext
+            return instance ?: UserScriptManager(
+                app.filesDir, app.getDatabasePath("webviewgm"),
+                { app.assets.open("bundled/living-combat.user.js").bufferedReader().use { it.readText() } }
+            ).also { instance = it }
         }
     }
 
-    suspend fun getEnabledScriptCount(): Int = withContext(Dispatchers.IO) {
-        try {
-            val config = loadConfig()
-            val scripts = config.optJSONArray("scripts") ?: return@withContext 0
-            var count = 0
-            for (i in 0 until scripts.length()) {
-                if (scripts.getJSONObject(i).optBoolean("enabled")) {
-                    count++
-                }
-            }
-            count
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting enabled script count", e)
-            0
+    private val mutex = Mutex()
+    private val config = ScriptConfig(root)
+    private val files = ScriptFiles(root, downloader)
+    internal val values = GmValues(File(root, "gm-values.db"))
+    private val changes = MutableStateFlow(0)
+    override val revision = changes.asStateFlow()
+    private lateinit var entries: List<ScriptEntry>
+    private val removedEntries = mutableMapOf<String, ScriptEntry>()
+    private var asset: String? = null
+
+    private suspend fun <T> locked(block: () -> T): T = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (!::entries.isInitialized) seed()
+            block()
         }
     }
 
-    suspend fun updateEnabledScripts(onComplete: suspend () -> Unit): Job = externalScope.launch {
-        try {
-            configMutex.withLock { // 3. PROTECT READ-MODIFY-WRITE WITH MUTEX
-                val config = loadConfig()
-                val scripts = config.getJSONArray("scripts")
-                var configChanged = false
-
-                for (i in 0 until scripts.length()) {
-                    val script = scripts.getJSONObject(i)
-                    if (script.getBoolean("enabled")) {
-                        val lastUpdated = script.getLong("lastUpdated")
-                        val currentTime = System.currentTimeMillis()
-
-                        if (lastUpdated == 0L) {
-                            val url = script.getString("url")
-                            val filename = script.getString("filename")
-                            Log.d(TAG, "Updating script: $filename")
-                            if (downloadScript(url, filename)) {
-                                script.put("lastUpdated", currentTime)
-                                configChanged = true
-                            }
-                        }
-                    }
-                }
-                if (configChanged) saveConfig(config)
-            }
-
-            onComplete()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error updating scripts", e)
-        }
+    private fun read(info: ScriptInfo): String? {
+        if (info.isBundled) return asset
+        return files.script(info.filename).takeIf { it.isFile }?.readText()
     }
 
-    suspend fun addScriptFromUrl(name: String, url: String, enabled: Boolean): Boolean =
-        withContext(Dispatchers.IO) {
-            try {
-                val filename = generateFilename(name)
-                if (!downloadScript(url, filename)) return@withContext false
-
-                // Parse @version from downloaded content
-                val content = loadScriptContent(filename) ?: ""
-                val version = parseVersionFromContent(content)
-
-                configMutex.withLock {
-                    val config = loadConfig()
-                    val scripts = config.getJSONArray("scripts")
-                    val existingScript = findScriptByFilename(scripts, filename)
-
-                    if (existingScript != null) {
-                        existingScript.put("url", url)
-                        existingScript.put("enabled", enabled)
-                        existingScript.put("lastUpdated", System.currentTimeMillis())
-                        if (version.isNotEmpty()) existingScript.put("version", version)
-                    } else {
-                        val newScript = JSONObject().apply {
-                            put("name", name)
-                            put("url", url)
-                            put("filename", filename)
-                            put("enabled", enabled)
-                            put("lastUpdated", System.currentTimeMillis())
-                            if (version.isNotEmpty()) put("version", version)
-                        }
-                        scripts.put(newScript)
-                    }
-                    saveConfig(config)
-                }
-                true
-            } catch (e: Exception) {
-                Log.e(TAG, "Error adding script from URL", e)
-                false
-            }
-        }
-
-    suspend fun addCustomScript(name: String, content: String, enabled: Boolean): Boolean =
-        withContext(Dispatchers.IO) {
-            try {
-                val filename = generateFilename(name)
-                val file = File(File(context.filesDir, SCRIPTS_DIR), filename)
-                file.writeText(content) // Simpler way to write string to file
-
-                configMutex.withLock {
-                    val config = loadConfig()
-                    val scripts = config.getJSONArray("scripts")
-                    val existingScript = findScriptByFilename(scripts, filename)
-
-                    if (existingScript != null) {
-                        existingScript.put("enabled", enabled)
-                        existingScript.put("custom", true)
-                        existingScript.put("lastUpdated", System.currentTimeMillis())
-                    } else {
-                        val newScript = JSONObject().apply {
-                            put("name", name)
-                            put("filename", filename)
-                            put("enabled", enabled)
-                            put("custom", true)
-                            put("lastUpdated", System.currentTimeMillis())
-                        }
-                        scripts.put(newScript)
-                    }
-                    saveConfig(config)
-                }
-                true
-            } catch (e: Exception) {
-                Log.e(TAG, "Error adding custom script", e)
-                false
-            }
-        }
-
-
-    suspend fun loadScriptContent(filename: String): String? = withContext(Dispatchers.IO) {
-        val file = File(File(context.filesDir, SCRIPTS_DIR), filename)
-        if (!file.exists()) return@withContext null
-        try {
-            file.readText()
-        } catch (e: IOException) {
-            Log.e(TAG, "Error loading script content for $filename", e)
+    private fun seed() {
+        files.initialize()
+        val stored = try {
+            config.read()
+        } catch (e: JSONException) {
+            Log.e("Scripts", "The script list is damaged, rebuilding it", e)
+            config.setAside()
             null
         }
-    }
-
-    suspend fun setScriptEnabled(filename: String, enabled: Boolean) = withContext(Dispatchers.IO) {
-        try {
-            configMutex.withLock {
-                val config = loadConfig()
-                val scripts = config.getJSONArray("scripts")
-                findScriptByFilename(scripts, filename)?.put("enabled", enabled)
-                saveConfig(config)
+        val toolasha = ScriptEntry(ScriptInfo(TOOLASHA, "Toolasha", TOOLASHA_URL, "", false, false, false, 0, null))
+        val initial = stored ?: (listOf(toolasha) + files.installed().filter { it.name != TOOLASHA }.map(::recovered))
+        for (entry in initial) {
+            val backup = files.script(entry.id + ".previous")
+            if (backup.isFile) {
+                val target = files.script(entry.id)
+                if (target.isFile && digest(target.readBytes()) == entry.hash) backup.delete()
+                else backup.installAs(target)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error setting script enabled state", e)
         }
+        asset = try {
+            bundled()
+        } catch (_: IOException) {
+            null
+        }
+        val meta = asset?.let { runCatching { ScriptMetadata.parse(it) }.getOrNull() }
+        val old = initial.find { it.id == BUNDLE }
+        val bundle = ScriptEntry(
+            ScriptInfo(
+                BUNDLE, meta?.name.orEmpty().ifBlank { "Living Combat" }, "", meta?.version.orEmpty(),
+                old?.info?.isEnabled ?: true, false, true, 0,
+                if (asset == null) ScriptResult.Reason.STORAGE.name else null
+            ),
+            pins = old?.pins.orEmpty()
+        )
+        val seeded = if (old == null) initial + bundle else initial.map { if (it === old) bundle else it }
+        val imported = mutableMapOf<String, String>()
+        values.initialize(seeded.map { it.info }, legacy, ::read) { url, bytes ->
+            if (bytes.isNotEmpty()) imported[url] = files.cache(url, bytes)
+        }
+        val ready = if (imported.isEmpty()) seeded else seeded.map { entry ->
+            val urls = runCatching {
+                read(entry.info)?.let { ScriptMetadata.parse(it).dependencies(entry.info.url).values }
+            }.getOrNull().orEmpty()
+            entry.copy(pins = imported.filterKeys { it in urls } + entry.pins)
+        }
+        if (ready != stored) config.write(ready)
+        files.prune(ready.map { it.pins })
+        entries = ready
     }
 
-    suspend fun removeScript(filename: String) = withContext(Dispatchers.IO) {
-        try {
-            configMutex.withLock {
-                val file = File(File(context.filesDir, SCRIPTS_DIR), filename)
-                if (file.exists()) file.delete()
-
-                val config = loadConfig()
-                val scripts = config.getJSONArray("scripts")
-                val newScripts = JSONArray()
-                for (i in 0 until scripts.length()) {
-                    val script = scripts.getJSONObject(i)
-                    if (script.getString("filename") != filename) {
-                        newScripts.put(script)
-                    }
-                }
-                config.put("scripts", newScripts)
-                saveConfig(config)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error removing script", e)
-        }
+    /** Which scripts were switched on is lost with the list, so recovered ones start off. */
+    private fun recovered(file: File): ScriptEntry {
+        val meta = runCatching { ScriptMetadata.parse(file.readText()) }.getOrNull()
+        val url = (meta?.downloadUrl ?: meta?.updateUrl).orEmpty()
+        val name = meta?.name.orEmpty().ifBlank { file.name.removeSuffix(".js") }
+        return ScriptEntry(
+            ScriptInfo(file.name, name, url, meta?.version.orEmpty(), false, url.isEmpty(), false, file.lastModified(), null)
+        )
     }
 
-    suspend fun saveScriptOrder(scripts: List<ScriptInfo>) = withContext(Dispatchers.IO) {
-        try {
-            val config = loadConfig()
+    private fun find(id: String) = entries.find { it.id == id }
 
-            val jsonArray = JSONArray()
-            for (script in scripts) {
-                val scriptJson = JSONObject()
-                scriptJson.put("name", script.name)
-                scriptJson.put("filename", script.filename)
-                scriptJson.put("enabled", script.isEnabled)
-                scriptJson.put("custom", script.isCustom)
-                scriptJson.put("url", script.url)
-                scriptJson.put("lastUpdated", script.lastUpdated)
-                if (script.version.isNotEmpty()) scriptJson.put("version", script.version)
-                jsonArray.put(scriptJson)
-            }
+    private fun ScriptEntry.awaitingEnable() =
+        id == TOOLASHA && !info.isEnabled && !files.script(id).exists()
 
-            config.put("scripts", jsonArray)
-            saveConfig(config)
-        } catch (e: Exception) {
-            android.util.Log.e("UserScriptManager", "Error saving script order", e)
-        }
+    private fun save(next: List<ScriptEntry>, contentChanged: Boolean = false) {
+        val orderChanged = entries.filter { it.info.isEnabled }.map { it.id } !=
+            next.filter { it.info.isEnabled }.map { it.id }
+        config.write(next)
+        entries = next
+        if (orderChanged || contentChanged) changes.value++
     }
 
-    suspend fun getAllScripts(): List<ScriptInfo> = withContext(Dispatchers.IO) {
-        try {
-            val config = loadConfig()
-            val scripts = config.optJSONArray("scripts") ?: return@withContext emptyList()
-            List(scripts.length()) { i ->
-                val script = scripts.getJSONObject(i)
-                ScriptInfo(
-                    name = script.getString("name"),
-                    filename = script.getString("filename"),
-                    isEnabled = script.getBoolean("enabled"),
-                    isCustom = script.optBoolean("custom", false),
-                    url = script.optString("url", ""),
-                    lastUpdated = script.getLong("lastUpdated"),
-                    version = script.optString("version", "")
-                )
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting all scripts", e)
-            emptyList()
-        }
-    }
+    override suspend fun all() = locked { entries.map { it.info } }
 
-    private suspend fun initializeScriptsDirectory() {
-        val scriptsDir = File(context.filesDir, SCRIPTS_DIR)
-        if (!scriptsDir.exists()) {
-            scriptsDir.mkdir()
-        }
+    override suspend fun content(filename: String) = locked { find(filename)?.let { read(it.info) } }
 
-        val configFile = File(context.filesDir, SCRIPTS_CONFIG)
-        if (!configFile.exists()) {
+    internal suspend fun sources(): List<ScriptSource> = locked {
+        val result = mutableListOf<ScriptSource>()
+        val next = entries.map { entry ->
+            if (!entry.info.isEnabled) return@map entry
             try {
-                val scripts = JSONArray()
-
-                val toolasha = JSONObject()
-                toolasha.put("name", "Toolasha")
-                toolasha.put(
-                    "url",
-                    "https://greasyfork.org/en/scripts/562662-toolasha/code/script.user.js"
-                )
-                toolasha.put("filename", "toolasha.js")
-                toolasha.put("enabled", true)
-                toolasha.put("lastUpdated", 0)
-                scripts.put(toolasha)
-
-                val config = JSONObject()
-                config.put("scripts", scripts)
-
-                val fos = FileOutputStream(configFile)
-                fos.write(config.toString().toByteArray())
-                fos.close()
+                val body = read(entry.info) ?: throw IOException("Script unavailable")
+                result.add(files.prepare(entry.info, body, entry.pins))
+                entry
             } catch (e: Exception) {
-                Log.e(TAG, "Error creating initial config", e)
+                Log.w("Scripts", "Cannot load ${entry.info.name}", e)
+                val reason = (e as? ScriptFailure)?.reason ?: ScriptResult.Reason.NOT_A_SCRIPT
+                entry.copy(info = entry.info.copy(lastError = reason.name))
+            }
+        }
+        if (next != entries) runCatching { save(next) }.onFailure { Log.e("Scripts", "Saving load errors", it) }
+        result
+    }
+
+    override suspend fun addFromUrl(url: String, name: String?, enabled: Boolean) =
+        install(name = name, url = url, enabled = enabled)
+
+    override suspend fun addCustom(name: String?, content: String, enabled: Boolean) =
+        install(name = name, text = content, enabled = enabled)
+
+    override suspend fun replaceWithUrl(filename: String, name: String, url: String) =
+        install(filename, name, url = url)
+
+    override suspend fun replaceWithContent(filename: String, name: String, content: String) =
+        install(filename, name, text = content)
+
+    override suspend fun update(filename: String) = install(filename, updating = true)
+
+    override suspend fun updateAll(force: Boolean): Map<String, ScriptResult> {
+        val now = System.currentTimeMillis()
+        val due = locked {
+            entries.filter {
+                it.remote && !it.awaitingEnable() &&
+                    (force || it.checked == 0L || now < it.checked || now - it.checked >= interval)
+            }.map { it.id }
+        }
+        return due.associateWith { update(it) }
+    }
+
+    override suspend fun setEnabled(filename: String, enabled: Boolean) {
+        if (enabled) {
+            install(filename, enabled = true)
+        } else locked {
+            val entry = find(filename) ?: return@locked
+            if (entry.info.isEnabled) {
+                save(entries.map { if (it === entry) it.copy(info = it.info.copy(isEnabled = false)) else it })
             }
         }
     }
 
-    private suspend fun downloadScript(scriptUrl: String, filename: String): Boolean =
-        withContext(Dispatchers.IO) {
-            var connection: HttpURLConnection? = null
-
-            return@withContext try {
-                val file = File(File(context.filesDir, SCRIPTS_DIR), filename)
-
-                val url = URL(scriptUrl)
-                connection = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 15000
-                    readTimeout = 15000
-                    setRequestProperty("Accept", "*/*")
-                    instanceFollowRedirects = true
-                }
-
-                val responseCode = connection.responseCode
-                if (responseCode !in 200..299) {
-                    Log.e(
-                        TAG,
-                        "Failed to download script: HTTP $responseCode - ${connection.responseMessage}"
-                    )
-                    false
-                }
-
-                val contentLength = connection.contentLength
-                if (contentLength > 0) {
-                    Log.d(TAG, "Downloading script ($contentLength bytes): $filename")
-                } else {
-                    Log.d(TAG, "Downloading script (unknown size): $filename")
-                }
-
-                connection.inputStream.use { input ->
-                    FileOutputStream(file).use { output ->
-                        val buffer = ByteArray(8192)
-                        var bytesRead: Int
-                        var totalBytesRead = 0
-
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            output.write(buffer, 0, bytesRead)
-                            totalBytesRead += bytesRead
-                        }
-
-                        Log.d(
-                            TAG,
-                            "Successfully downloaded script ($totalBytesRead bytes): $filename"
-                        )
-                    }
-                }
-
-                true
-            } catch (e: IOException) {
-                Log.e(TAG, "Network error downloading script $filename: ${e.message}", e)
-                false
-            } catch (e: SecurityException) {
-                Log.e(TAG, "Security error downloading script $filename: ${e.message}", e)
-                false
-            } catch (e: Exception) {
-                Log.e(TAG, "Unexpected error downloading script $filename: ${e.message}", e)
-                false
-            } finally {
-                connection?.disconnect()
-            }
-        }
-
-    private fun findScriptByFilename(scripts: JSONArray, filename: String): JSONObject? {
-        for (i in 0 until scripts.length()) {
-            val script = scripts.getJSONObject(i)
-            if (script.getString("filename") == filename) {
-                return script
-            }
-        }
-        return null
-    }
-
-    private fun generateFilename(name: String): String {
-        return name.lowercase(Locale.getDefault())
-            .replace(Regex("[^a-z0-9]"), "_") + ".js"
-    }
-
-    @Throws(JSONException::class)
-    private fun loadConfig(): JSONObject {
-        val configFile = File(context.filesDir, SCRIPTS_CONFIG)
-        if (!configFile.exists()) {
-            Log.w(TAG, "Config file does not exist: ${configFile.absolutePath}")
-            return JSONObject()
-        }
-
-        return try {
-            val jsonString = configFile.bufferedReader().use { it.readText() }
-            JSONObject(jsonString)
-        } catch (e: IOException) {
-            Log.e(TAG, "Error reading config file", e)
-            JSONObject()
-        }
-    }
-
-    @Throws(IOException::class)
-    private fun saveConfig(config: JSONObject) {
-        val configFile = File(context.filesDir, SCRIPTS_CONFIG)
-        val fos = FileOutputStream(configFile)
-        fos.write(config.toString().toByteArray())
-        fos.close()
-    }
-
-    suspend fun updateScriptContentFromUrl(script: ScriptInfo, index: Int): Boolean = withContext(Dispatchers.IO) {
-        try {
-            downloadScript(script.url, script.filename)
-
-            // Re-parse @version from updated content
-            val content = loadScriptContent(script.filename) ?: ""
-            val version = parseVersionFromContent(content)
-
-            val config = loadConfig()
-            val scriptsArray = config.getJSONArray("scripts")
-            val scriptJson = scriptsArray.getJSONObject(index)
-
-            scriptJson.put("lastUpdated", System.currentTimeMillis())
-            if (version.isNotEmpty()) scriptJson.put("version", version)
-
-            scriptsArray.put(index, scriptJson)
-            config.put("scripts", scriptsArray)
-            saveConfig(config)
-
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to update script at index $index", e)
-            false
-        }
-    }
-
-    data class ScriptInfo(
-        var name: String,
-        var filename: String,
-        var isEnabled: Boolean,
-        var isCustom: Boolean,
-        var url: String,
-        var lastUpdated: Long,
-        var version: String = ""
+    private data class Snapshot(
+        val entry: ScriptEntry?,
+        val content: String?,
+        val available: Map<String, String>,
+        val missingDependency: Boolean,
     )
 
-    /**
-     * Parses @version from a UserScript metadata block.
-     */
-    private fun parseVersionFromContent(content: String): String {
-        val versionRegex = Regex("""//\s*@version\s+(\S+)""")
-        val metaStart = content.indexOf("// ==UserScript==")
-        val metaEnd = content.indexOf("// ==/UserScript==")
-        if (metaStart == -1 || metaEnd == -1) return ""
-        val metaBlock = content.substring(metaStart, metaEnd)
-        return versionRegex.find(metaBlock)?.groupValues?.get(1) ?: ""
+    private suspend fun install(
+        filename: String? = null,
+        name: String? = null,
+        url: String? = null,
+        text: String? = null,
+        enabled: Boolean? = null,
+        updating: Boolean = false,
+    ): ScriptResult = withContext(Dispatchers.IO) {
+        var snapshot: Snapshot? = null
+        var pending: File? = null
+        try {
+            val before = locked {
+                val entry = filename?.let { find(it) ?: throw IOException("Unknown script") }
+                if (updating && entry?.awaitingEnable() == true) throw IOException("Enable Toolasha first")
+                val available = mutableMapOf<String, String>()
+                entries.forEach { available.putAll(it.pins) }
+                val pins = entry?.pins.orEmpty()
+                Snapshot(entry, entry?.let { read(it.info) }, available + pins, files.missing(pins))
+            }
+            snapshot = before
+            val entry = before.entry
+            val old = entry?.info
+            val enabling = old != null && enabled == true
+            if (!enabling && old?.isBundled == true) throw IOException("Bundled script is read-only")
+            if (updating && entry?.remote != true) throw IOException("No update URL")
+            val base = when {
+                text != null -> ""
+                url != null -> ScriptUrls.normalize(url)
+                    ?: throw ScriptFailure(ScriptResult.Reason.HTTP_ERROR, "Invalid script URL")
+                else -> old?.url.orEmpty()
+            }
+            val temp = files.temporary()
+            pending = temp
+            val body = when {
+                text != null -> text.also { temp.writeText(it) }
+                url != null -> files.fetch(base, temp)
+                updating -> files.update(checkNotNull(old), before.content, temp)
+                before.content != null -> before.content
+                entry?.remote == true -> files.fetch(base, temp)
+                else -> throw IOException("Script unavailable")
+            }
+            ScriptMetadata.validate(body)
+            val meta = ScriptMetadata.parse(body)
+            val pins = files.fetchDependencies(meta, base, before.available)
+            val now = System.currentTimeMillis()
+            val id = filename ?: UUID.randomUUID().toString() + ".js"
+            val info = ScriptInfo(
+                id, name?.trim().orEmpty().ifBlank { old?.name ?: meta.name.ifBlank { "Untitled script" } },
+                base, meta.version, enabled ?: old?.isEnabled ?: true,
+                text != null || (url == null && old?.isCustom == true), old?.isBundled == true,
+                if (enabling && before.content != null) old?.lastUpdated ?: 0 else now, null
+            )
+            val changed = before.content != body || entry?.pins != pins || before.missingDependency
+            val next = ScriptEntry(info, if (enabling && before.content != null) entry?.checked ?: 0 else now,
+                pins, digest(body.toByteArray()))
+            // Downloads never hold the mutex. Only publish against the version we started with.
+            locked {
+                val current = find(id)
+                if (current != entry && (current == null || entry == null ||
+                        current.copy(info = current.info.copy(lastError = entry.info.lastError)) != entry)) {
+                    throw IOException("Script changed during download")
+                }
+                val list = if (current == null) entries + next else entries.map { if (it === current) next else it }
+                val effective = info.isEnabled && (changed || old == null || old.name != info.name || old.url != base)
+                if (before.content != body) replace(temp, files.script(id)) { save(list, effective) }
+                else save(list, effective)
+            }
+            ScriptResult.Ok(info, changed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val reason = (e as? ScriptFailure)?.reason ?: ScriptResult.Reason.STORAGE
+            val detail = e.message ?: reason.name
+            val entry = snapshot?.entry
+            if (entry != null) {
+                runCatching {
+                    locked {
+                        if (find(entry.id) === entry) {
+                            val failed = entry.copy(
+                                info = entry.info.copy(lastError = reason.name),
+                                checked = if (updating) System.currentTimeMillis() else entry.checked
+                            )
+                            save(entries.map { if (it === entry) failed else it })
+                        }
+                    }
+                }.onFailure { Log.e("Scripts", "Saving error", it) }
+            }
+            ScriptResult.Failed(reason, detail)
+        } finally {
+            pending?.delete()
+        }
     }
 
-    companion object {
-        private const val TAG = "ScriptManager"
-        private const val PREFS_NAME = "ScriptPrefs"
-        private const val SCRIPTS_CONFIG = "scripts_config.json"
-        private const val SCRIPTS_DIR = "scripts"
-        private val UPDATE_INTERVAL = TimeUnit.HOURS.toMillis(12)
+    private fun replace(temp: File, target: File, commit: () -> Unit) {
+        val backup = files.script(target.name + ".previous")
+        if (target.exists()) {
+            val copy = files.temporary()
+            try {
+                target.copyTo(copy, overwrite = true)
+                copy.installAs(backup)
+            } finally {
+                copy.delete()
+            }
+        }
+        try {
+            temp.installAs(target)
+            commit()
+        } catch (e: Exception) {
+            if (backup.exists()) backup.installAs(target) else target.delete()
+            throw e
+        }
+        backup.delete()
+    }
+
+    override suspend fun reorder(filenames: List<String>) = locked {
+        val byId = entries.associateBy { it.id }
+        val next = filenames.distinct().mapNotNull { byId[it] } + entries.filter { it.id !in filenames }
+        if (next != entries) save(next)
+    }
+
+    override suspend fun remove(filename: String): RemovedScript? = locked {
+        val entry = find(filename)?.takeUnless { it.info.isBundled } ?: return@locked null
+        val removed = RemovedScript(entry.info, read(entry.info).orEmpty(), entries.indexOf(entry))
+        save(entries - entry)
+        removedEntries[filename] = entry
+        files.script(filename).delete()
+        removed
+    }
+
+    override suspend fun restore(removed: RemovedScript) = locked {
+        val id = removed.info.filename
+        val entry = removedEntries[id] ?: return@locked
+        if (find(id) != null) return@locked
+        val next = entries.toMutableList().apply { add(removed.position.coerceIn(0, size), entry) }
+        if (removed.content.isEmpty()) {
+            save(next)
+        } else {
+            val temp = files.temporary()
+            try {
+                temp.writeText(removed.content)
+                replace(temp, files.script(id)) { save(next) }
+            } finally {
+                temp.delete()
+            }
+        }
+        removedEntries.remove(id)
+        Unit
     }
 }

@@ -52,7 +52,6 @@ dependencies {
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.webkit)
     implementation(libs.material)
-    implementation(project(":webview-gm-lib"))
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

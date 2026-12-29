@@ -1,0 +1,182 @@
+package com.mcpeyen.unofficialmilkywayidle
+
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.Base64
+
+internal fun interface ScriptDownloader {
+    fun download(url: String, destination: File): String?
+}
+
+internal object ScriptHttp : ScriptDownloader {
+    override fun download(url: String, destination: File): String? {
+        destination.outputStream().use { output ->
+            var connection: HttpURLConnection? = null
+            try {
+                val http = URL(url).openConnection() as HttpURLConnection
+                connection = http
+                http.connectTimeout = 15000
+                http.readTimeout = 15000
+                http.useCaches = false
+                val status = http.responseCode
+                if (status !in 200..299 || status == 206) {
+                    http.errorStream?.close()
+                    throw ScriptFailure(ScriptResult.Reason.HTTP_ERROR, "HTTP $status")
+                }
+                val length = http.contentLengthLong
+                http.inputStream.use { input ->
+                    val buffer = ByteArray(16384)
+                    var count = 0L
+                    while (true) {
+                        val size = input.read(buffer)
+                        if (size < 0) break
+                        count += size
+                        if (count > 32L * 1024 * 1024) {
+                            throw ScriptFailure(ScriptResult.Reason.HTTP_ERROR, "Download too large")
+                        }
+                        try {
+                            output.write(buffer, 0, size)
+                        } catch (e: IOException) {
+                            throw ScriptFailure(ScriptResult.Reason.STORAGE, e.message ?: "Write failed")
+                        }
+                    }
+                    if (length >= 0 && length != count) {
+                        throw ScriptFailure(ScriptResult.Reason.HTTP_ERROR, "Incomplete download")
+                    }
+                }
+                return http.contentType
+            } catch (e: IOException) {
+                throw ScriptFailure(ScriptResult.Reason.OFFLINE, e.message ?: "Network failure")
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+}
+
+internal data class ScriptSource(
+    val info: ScriptInfo,
+    val metadata: ScriptMetadata,
+    val content: String,
+    val libraries: List<String>,
+    val resources: Map<String, ByteArray>,
+)
+
+internal fun File.installAs(target: File) {
+    Files.move(toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+}
+
+internal fun digest(bytes: ByteArray): String =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+internal class ScriptFiles(root: File, private val downloader: ScriptDownloader) {
+    private val scripts = File(root, "scripts")
+    private val cache = File(root, "script_dependencies")
+
+    fun initialize() {
+        for (dir in listOf(scripts, cache)) {
+            if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create $dir")
+        }
+        // Left behind when the app is closed during a download.
+        scripts.listFiles { file -> file.name.startsWith("install-") && file.name.endsWith(".tmp") }?.forEach { it.delete() }
+    }
+
+    fun script(filename: String): File {
+        require(filename.isNotBlank() && filename !in listOf(".", "..") && File(filename).name == filename)
+        return File(scripts, filename)
+    }
+
+    /** Scripts on disk, for rebuilding the list when its file cannot be read. */
+    fun installed(): List<File> =
+        scripts.listFiles { file -> file.isFile && file.name.endsWith(".js") }.orEmpty().sortedBy { it.name }
+
+    fun temporary() = File.createTempFile("install-", ".tmp", scripts)
+
+    fun fetch(input: String, temp: File): String {
+        val url = ScriptUrls.normalize(input)
+            ?: throw ScriptFailure(ScriptResult.Reason.HTTP_ERROR, "Invalid script URL")
+        val mime = downloader.download(url, temp)
+        return temp.readText().also { ScriptMetadata.validate(it, mime) }
+    }
+
+    fun update(info: ScriptInfo, current: String?, temp: File): String {
+        val meta = current?.let { runCatching { ScriptMetadata.parse(it) }.getOrNull() }
+        val fallback = meta?.downloadUrl
+        val check = meta?.updateUrl ?: return fetch(fallback ?: info.url, temp)
+        val result = fetch(check, temp)
+        val latest = ScriptMetadata.parse(result)
+        val download = latest.downloadUrl ?: fallback
+        val headerOnly = !latest.raw && result.substringAfter(latest.header).isBlank()
+        if (download != null && download != check) return fetch(download, temp)
+        if (!headerOnly) return result
+        if (info.url != check) return fetch(info.url, temp)
+        throw ScriptFailure(ScriptResult.Reason.NOT_A_SCRIPT, "Update contained only metadata")
+    }
+
+    // Pin each URL to its exact bytes. A failed multi-file update cannot change a live library.
+    private fun cached(url: String, hash: String): File {
+        require(hash.length == 43 && hash.all { it.isLetterOrDigit() || it == '-' || it == '_' })
+        return File(cache, digest(url.toByteArray()) + "-" + hash)
+    }
+
+    fun cache(url: String, bytes: ByteArray): String {
+        if (!cache.isDirectory && !cache.mkdirs() && !cache.isDirectory) throw IOException("Cache unavailable")
+        val hash = digest(bytes)
+        val target = cached(url, hash)
+        if (target.length() != bytes.size.toLong() || !target.isFile) {
+            val temp = File.createTempFile("dependency-", ".tmp", cache)
+            try {
+                temp.writeBytes(bytes)
+                temp.installAs(target)
+            } finally {
+                temp.delete()
+            }
+        }
+        return hash
+    }
+
+    fun missing(pins: Map<String, String>) = pins.any { (url, hash) -> cached(url, hash).length() == 0L }
+
+    fun prune(pins: List<Map<String, String>>) {
+        val keep = pins.flatMap { it.map { (url, hash) -> cached(url, hash) } }.toHashSet()
+        cache.listFiles()?.forEach { if (it !in keep) it.delete() }
+    }
+
+    fun fetchDependencies(meta: ScriptMetadata, base: String, previous: Map<String, String>): Map<String, String> {
+        val urls = meta.dependencies(base)
+        val libraries = meta.requires.map { urls.getValue(it) }.toSet()
+        return urls.values.distinct().associateWith { url ->
+            val temp = temporary()
+            try {
+                val mime = downloader.download(url, temp)
+                if (url in libraries) ScriptMetadata.validate(temp.readText(), mime)
+                if (temp.length() == 0L) throw IOException("Empty response")
+                cache(url, temp.readBytes())
+            } catch (e: Exception) {
+                previous[url]?.takeIf { cached(url, it).length() > 0 }
+                    ?: throw ScriptFailure(ScriptResult.Reason.DEPENDENCY, "Dependency $url failed: " + e.message)
+            } finally {
+                temp.delete()
+            }
+        }
+    }
+
+    fun prepare(info: ScriptInfo, source: String, pins: Map<String, String>): ScriptSource {
+        ScriptMetadata.validate(source)
+        val meta = ScriptMetadata.parse(source)
+        val urls = meta.dependencies(info.url)
+        fun read(value: String): File {
+            val url = urls.getValue(value)
+            return pins[url]?.let { cached(url, it) }?.takeIf { it.length() > 0 }
+                ?: throw ScriptFailure(ScriptResult.Reason.DEPENDENCY, "Missing dependency $url")
+        }
+        val libraries = meta.requires.map { read(it).readText().also { js -> ScriptMetadata.validate(js) } }
+        val resources = meta.resources.mapValues { read(it.value).readBytes() }
+        return ScriptSource(info, meta, source, libraries, resources)
+    }
+}
