@@ -35,6 +35,18 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_BACKGROUND, false)
         set(value) = prefs.edit { putBoolean(KEY_BACKGROUND, value) }
 
+    var queueAlert: Boolean
+        get() = prefs.getBoolean(KEY_QUEUE_ALERT, true)
+        set(value) = prefs.edit { putBoolean(KEY_QUEUE_ALERT, value) }
+
+    var offlineAlert: Boolean
+        get() = prefs.getBoolean(KEY_OFFLINE_ALERT, true)
+        set(value) = prefs.edit { putBoolean(KEY_OFFLINE_ALERT, value) }
+
+    var offlineLead: Int
+        get() = prefs.getInt(KEY_OFFLINE_LEAD, 0).takeIf { it == 15 || it == 60 } ?: 0
+        set(value) = prefs.edit { putInt(KEY_OFFLINE_LEAD, value) }
+
     /** The character that was playing, so the app opens straight into the game. The game itself checks the sign-in. */
     var lastGame: String?
         get() = prefs.getString(KEY_LAST_GAME, null)
@@ -92,6 +104,9 @@ class AppSettings(context: Context) {
         const val KEY_CELEBRATIONS = "celebrations"
         const val KEY_HAPTICS = "haptics"
         const val KEY_BACKGROUND = "background_mode"
+        const val KEY_QUEUE_ALERT = "queue_alert"
+        const val KEY_OFFLINE_ALERT = "offline_alert"
+        const val KEY_OFFLINE_LEAD = "offline_lead"
         const val KEY_THEME = "theme"
         const val KEY_LAST_GAME = "last_game"
         const val KEY_ASKED = "asked_for_notifications"

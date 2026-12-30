@@ -178,6 +178,33 @@
                         style="@style/Widget.App.SwitchRow"
                         android:saveEnabled="false"
                         tools:text="@string/background_mode" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/queue_switch"
+                        style="@style/Widget.App.SwitchRow"
+                        android:saveEnabled="false"
+                        tools:text="@string/queue_finished" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/offline_switch"
+                        style="@style/Widget.App.SwitchRow"
+                        android:saveEnabled="false"
+                        tools:text="@string/offline_ends" />
+
+                    <TextView
+                        android:id="@+id/offline_lead_picker"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:drawableEnd="@drawable/ic_chevron"
+                        android:drawablePadding="20dp"
+                        android:gravity="center_vertical"
+                        android:minHeight="56dp"
+                        android:paddingHorizontal="20dp"
+                        android:paddingVertical="10dp"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:textColor="@color/text_primary"
+                        tools:text="@string/offline_lead" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

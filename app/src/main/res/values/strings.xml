@@ -160,7 +160,22 @@
     <string name="alerts_allow">Allow notifications</string>
     <string name="alerts_open_settings">Open notification settings</string>
     <string name="background_mode">Stay connected in the background</string>
-    <string name="background_mode_summary">Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running, with a permanent notification and more battery use.</string>
+    <string name="background_mode_summary">Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running, with a permanent notification and more battery use. The two reminders below take a break meanwhile.</string>
+    <string name="queue_channel">Queue and offline limit</string>
+    <string name="queue_finished">Your queue is finished</string>
+    <string name="queue_summary">A reminder when your character runs out of work while the app is closed.</string>
+    <string name="offline_ends">Offline progress ends</string>
+    <string name="offline_summary">A reminder when your character reaches the offline limit and stops.</string>
+    <string name="offline_lead">Offline reminder time</string>
+    <string-array name="offline_leads">
+        <item>At the limit</item>
+        <item>15 minutes before</item>
+        <item>1 hour before</item>
+    </string-array>
+    <string name="queue_body">%1$s has work until %2$s.</string>
+    <string name="queue_body_about">%1$s has work until about %2$s.</string>
+    <string name="offline_body">%1$s works on %3$s until %2$s.</string>
+    <string name="offline_body_about">%1$s works on %3$s until about %2$s, or until something runs out.</string>
     <string name="manage_scripts">Manage scripts</string>
     <string name="section_about">About</string>
     <string name="about_version">Version %1$s</string>

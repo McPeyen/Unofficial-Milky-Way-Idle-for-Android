@@ -69,6 +69,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
     private lateinit var scripts: ScriptRepository
     private lateinit var alerts: ShellAlerts
+    private val queues by lazy { QueueSnapshots(this) }
+    private val queueAlarms by lazy { QueueAlarms(this) }
+    private var queueCharacter: Long? = null
     private lateinit var overlay: ShellOverlay
     private lateinit var root: FrameLayout
     private lateinit var container: FrameLayout
@@ -100,7 +103,11 @@ class MainActivity : AppCompatActivity() {
     // A field, because the preferences only hold on to it weakly
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            AppSettings.KEY_BACKGROUND -> applyBackgroundMode()
+            AppSettings.KEY_BACKGROUND -> {
+                applyBackgroundMode()
+                queueAlarms.refresh()
+            }
+            AppSettings.KEY_QUEUE_ALERT, AppSettings.KEY_OFFLINE_ALERT, AppSettings.KEY_OFFLINE_LEAD -> queueAlarms.refresh()
             AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED -> Unit
             else -> {
                 applyBars()
@@ -150,6 +157,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        queueAlarms.cancel()
         applyBackgroundMode()
         if (webView == null) { // its process was killed while nobody was looking
             createWebView()
@@ -158,6 +166,11 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope.launch { registerScripts() } // ready for the next reload, whoever starts it
         }
         if (loadedRevision >= 0 && !overlay.isShowing) updateScripts()
+    }
+
+    override fun onStop() {
+        queueAlarms.stopped(queueCharacter)
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -356,6 +369,13 @@ class MainActivity : AppCompatActivity() {
             "settings" -> openScripts.launch(Intent(this, AppSettingsActivity::class.java))
             "reload" -> { withoutScripts = false; load(reload = true) }
             "haptic" -> haptic(message.optString("kind"))
+            "queue" -> {
+                val snapshot = QueueSnapshot.parse(message, System.currentTimeMillis()) ?: return
+                if (queues.save(snapshot)) {
+                    queueCharacter = snapshot.characterId
+                    queueAlarms.updated(snapshot.characterId)
+                }
+            }
             "notify" -> alerts.show(message.optInt("id"), message.optString("title"), message.optString("body"), message.optString("tag"))
             "unnotify" -> alerts.cancel(message.optInt("id"), message.optString("tag"))
             "askNotify" -> if (alerts.needsPrompt()) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else reportPermission()
@@ -364,7 +384,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun offerNotifications() {
-        if (!alerts.needsPrompt() || settings.askedForNotifications || settings.alerts.isEmpty()) return
+        if (!alerts.needsPrompt() || settings.askedForNotifications) return
+        if (settings.alerts.isEmpty() && !settings.queueAlert && !settings.offlineAlert) return
         settings.askedForNotifications = true
         askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }

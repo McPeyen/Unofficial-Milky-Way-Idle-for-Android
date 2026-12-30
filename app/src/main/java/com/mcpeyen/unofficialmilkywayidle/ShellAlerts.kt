@@ -9,11 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import java.util.Date
 
-/** Android notifications on behalf of the page. The game decides when; see assets/mods/notify.js. */
+/** Android notifications for the game and its local reminders. */
 class ShellAlerts(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
     private val cancelled = mutableSetOf<Pair<String, Int>>() // Android still lists them for a moment
@@ -22,6 +24,7 @@ class ShellAlerts(private val context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannels(
             listOf(
                 NotificationChannel(ALERTS, context.getString(R.string.shell_channel_alerts), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(QUEUE, context.getString(R.string.queue_channel), NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CONNECTION, context.getString(R.string.shell_channel_connection), NotificationManager.IMPORTANCE_LOW)
                     .apply { setShowBadge(false) },
             )
@@ -71,6 +74,31 @@ class ShellAlerts(private val context: Context) {
         }
     }
 
+    fun queue(snapshot: QueueSnapshot, alarm: QueueAlarm) {
+        if (!manager.areNotificationsEnabled()) return
+        val title = if (alarm.offline) R.string.offline_ends else R.string.queue_finished
+        val text = when {
+            alarm.offline -> if (snapshot.about) R.string.offline_body_about else R.string.offline_body
+            else -> if (snapshot.about) R.string.queue_body_about else R.string.queue_body
+        }
+        val time = DateFormat.getTimeFormat(context).format(Date(alarm.eventAt))
+        val body = context.getString(text, snapshot.name, time, snapshot.action)
+        val notification = NotificationCompat.Builder(context, QUEUE)
+            .setSmallIcon(R.drawable.shell_ic_alert)
+            .setColor(ACCENT)
+            .setContentTitle(context.getString(title))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setContentIntent(open(0))
+            .build()
+        try {
+            manager.notify(QUEUE, QUEUE_ID, notification)
+        } catch (_: SecurityException) {
+            // Permission was withdrawn between the check and the call
+        }
+    }
+
     fun cancel(id: Int, tag: String) {
         val number = if (tag.isEmpty()) id else 0
         manager.cancel(PAGE + tag, number)
@@ -105,7 +133,9 @@ class ShellAlerts(private val context: Context) {
         private const val PAGE = "page:"
         const val CONNECTION_ID = 1_000_000
         private const val SUMMARY_ID = 1_000_001
+        private const val QUEUE_ID = 1_000_002
         private const val ALERTS = "alerts"
+        private const val QUEUE = "queue"
         private const val CONNECTION = "connection"
         private const val ACCENT = 0xFF4357AF.toInt()
     }
