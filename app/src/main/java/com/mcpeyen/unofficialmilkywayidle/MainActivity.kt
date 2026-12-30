@@ -138,7 +138,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private val onNetwork = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = runOnUiThread { if (waitingForNetwork) load(reload = true) }
+        override fun onAvailable(network: Network) = runOnUiThread {
+            if (waitingForNetwork && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) load(reload = true)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,7 +165,6 @@ class MainActivity : AppCompatActivity() {
         fitSystemBars()
         applyBars()
         settings.prefs.registerOnSharedPreferenceChangeListener(onSetting)
-        getSystemService<ConnectivityManager>()?.registerDefaultNetworkCallback(onNetwork)
         onBackPressedDispatcher.addCallback(this, onBack)
         publishShortcuts()
 
@@ -189,7 +190,16 @@ class MainActivity : AppCompatActivity() {
         } else if (loadedRevision >= 0 && scripts.revision.value != loadedRevision) {
             lifecycleScope.launch { registerScripts() } // ready for the next reload, whoever starts it
         }
-        if (loadedRevision >= 0 && !overlay.isShowing) updateScripts()
+        if (!overlay.isShowing) updateScripts()
+        else if (!pageFailed) watchForSlowness() // it was left while it loaded
+        getSystemService<ConnectivityManager>()?.registerDefaultNetworkCallback(onNetwork) // it tells right away if there is one
+    }
+
+    /** The page itself is stopped by McMilkyWayIdle */
+    override fun onStop() {
+        getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(onNetwork)
+        slowJob?.cancel()
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -244,7 +254,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         settings.prefs.unregisterOnSharedPreferenceChangeListener(onSetting)
-        getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(onNetwork)
         files.answer(null)
         destroyWebView()
         super.onDestroy()
@@ -375,6 +384,7 @@ class MainActivity : AppCompatActivity() {
     private fun createWebView() {
         val view = WebView(this)
         webView = view
+        (application as McMilkyWayIdle).pages.add(view)
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateFloating() }
         view.setBackgroundColor(Color.TRANSPARENT)
         container.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -414,6 +424,7 @@ class MainActivity : AppCompatActivity() {
         onBack.forget()
         webView?.let {
             container.removeView(it)
+            (application as McMilkyWayIdle).pages.remove(it)
             it.destroy()
         }
         webView = null

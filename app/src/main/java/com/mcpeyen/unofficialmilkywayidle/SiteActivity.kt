@@ -144,6 +144,7 @@ class SiteActivity : AppCompatActivity() {
     private fun createWebView(): WebView {
         val view = WebView(this)
         webView = view
+        (application as McMilkyWayIdle).pages.add(view)
         view.setBackgroundColor(getColor(R.color.background_color))
         container.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         view.settings.apply {
@@ -180,6 +181,7 @@ class SiteActivity : AppCompatActivity() {
         webView = null
         engine.detach()
         container.removeView(view)
+        (application as McMilkyWayIdle).pages.remove(view)
         view.destroy()
     }
 
