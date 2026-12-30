@@ -109,7 +109,8 @@ class MainActivity : AppCompatActivity() {
     private var retries = 0
     private var loadedRevision = -1
     private val journey = Journey()
-    private var withoutScripts = false
+    internal var withoutScripts = false
+        private set
     private var pageFailed = false
     private var waitingForNetwork = false
     private var lastCrash = 0L
@@ -381,7 +382,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startWithoutScripts() {
+    internal fun startWithoutScripts() {
         withoutScripts = true
         if (webView == null) createWebView()
         load(reload = true)
