@@ -120,6 +120,7 @@ class AppSettings(context: Context) {
     /** What the in-page modules read at document start */
     fun toPageConfig(): JSONObject = JSONObject()
         .put("mobileView", mobileView)
+        .put("viewOffered", viewOffered)
         .put("floating", floating)
         .put("celebrations", celebrations)
         .put("localFinish", queueAlert && !backgroundMode)

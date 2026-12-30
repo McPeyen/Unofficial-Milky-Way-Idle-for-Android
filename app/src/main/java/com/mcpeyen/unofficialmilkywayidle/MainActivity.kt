@@ -201,7 +201,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !overlay.floating) { focusPage(); offerSound(); showUpdate() }
+        if (hasFocus && !overlay.floating) { focusPage(); offerView(); offerSound(); showUpdate() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -426,6 +426,7 @@ class MainActivity : AppCompatActivity() {
                 applyBars()
                 if (gameShowing) {
                     offerNotifications()
+                    offerView()
                     offerSound()
                     updateScripts()
                 }
@@ -451,6 +452,7 @@ class MainActivity : AppCompatActivity() {
             }
             "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
                 message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
+            "viewAnswer" -> if (gameShowing && !settings.viewOffered) settings.mobileView = message.optBoolean("mobile")
             "soundOffered" -> if (gameShowing && !overlay.floating && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
                 settings.soundOffered = true
                 soundOfferUntil = SystemClock.elapsedRealtime() + 20_000L
@@ -466,6 +468,12 @@ class MainActivity : AppCompatActivity() {
             "askNotify" -> if (alerts.needsPrompt() && !overlay.floating) requestNotifications() else reportPermission()
             "save" -> saver.save(message) { reply(PageFileSaver.answer(message, it)) }
         }
+    }
+
+    /** Classic View or Mobile View, asked until it is answered. The page waits for a quiet moment and a screen on which they differ. */
+    private fun offerView() {
+        if (!gameShowing || opening || prompting || overlay.floating || !hasWindowFocus() || settings.viewOffered) return
+        js("window.__mwiApp&&window.__mwiApp.offerView()")
     }
 
     private fun offerSound() {
@@ -727,7 +735,7 @@ class MainActivity : AppCompatActivity() {
             updateNotice?.takeIf { it.isShownOrQueued }?.let { updated = true; it.dismiss() }
         } else {
             updateFloating()
-            if (hasWindowFocus()) { focusPage(); offerNotifications(); offerSound(); showUpdate() }
+            if (hasWindowFocus()) { focusPage(); offerNotifications(); offerView(); offerSound(); showUpdate() }
         }
         applyBars()
         ViewCompat.requestApplyInsets(root)
