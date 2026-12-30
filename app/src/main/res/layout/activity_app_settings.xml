@@ -86,16 +86,10 @@
                     </HorizontalScrollView>
 
                     <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/frame_switch"
+                        android:id="@+id/mobile_view_switch"
                         style="@style/Widget.App.SwitchRow"
                         android:saveEnabled="false"
-                        tools:text="@string/frame" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/bottom_nav_switch"
-                        style="@style/Widget.App.SwitchRow"
-                        android:saveEnabled="false"
-                        tools:text="@string/bottom_nav" />
+                        tools:text="@string/mobile_view" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/floating_switch"

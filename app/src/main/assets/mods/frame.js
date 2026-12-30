@@ -4,7 +4,7 @@
 
 /** Needs :has(), which came with Chrome 105. Older page views keep the game's own frame. */
 const canFrame = !!(window.CSS && CSS.supports && CSS.supports('selector(:has(a))'));
-const framed = () => config.frame !== false && canFrame;
+const framed = () => config.mobileView === true && canFrame;
 /** A phone on its side. Asks for the height of the screen, because the keyboard makes any page low. */
 const SIDEWAYS = matchMedia('(min-width:35rem) and (max-device-height:30rem)');
 const sideways = () => framed() && SIDEWAYS.matches;

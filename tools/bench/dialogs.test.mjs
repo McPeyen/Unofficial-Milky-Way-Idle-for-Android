@@ -136,17 +136,17 @@ bench('plain information is a small card, never under the finger', { view: 'phon
 const KIND = ['action', 'item menu'], parts = async (g) => { const out = []; for (const kind of KIND) { await KINDS[kind](g); await g.settle(350); out.push(await top(g)); await g.back(); await gone(g); } return out; };
 bench('the switch gives the game its own back, also while a menu is open', { view: 'phone', page: 'milking' }, async (g) => {
     const sheets = await parts(g);
-    await KINDS['item menu'](g); await rest(g); await g.configure({ frame: false });
+    await KINDS['item menu'](g); await rest(g); await g.configure({ mobileView: false });
     assert.equal(await g.ev(`document.querySelectorAll('.mwa-veil').length+(document.documentElement.classList.contains('mwa-f-dialogs')?1:0)`), 0);
     assert.ok((await top(g)).w < 250); await g.back(); await gone(g);
     const plain = await parts(g); assert.ok(plain.every((b) => b.w < 300 && b.end > 50), JSON.stringify(plain));
-    await g.configure({ frame: true }); assert.deepEqual(await parts(g), sheets);
+    await g.configure({ mobileView: true }); assert.deepEqual(await parts(g), sheets);
 });
 
 bench('wide screens stay as they are', { view: 'fold', page: 'milking' }, async (g) => {
     for (const view of ['fold', 'tablet']) {
-        await g.turn(view); await g.configure({ frame: true }); const now = await parts(g);
-        await g.configure({ frame: false }); assert.deepEqual(now, await parts(g), view);
+        await g.turn(view); await g.configure({ mobileView: true }); const now = await parts(g);
+        await g.configure({ mobileView: false }); assert.deepEqual(now, await parts(g), view);
     }
 });
 

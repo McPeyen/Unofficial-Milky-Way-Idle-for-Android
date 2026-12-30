@@ -100,10 +100,10 @@ test('header', { concurrency: 3 }, async (t) => {
             assert.equal(await isOpen(g), false);
             assert.equal(await g.ev(`${HEAD}.style.transform+${HEAD}.style.visibility+document.querySelectorAll('.mwa-veil').length`), '0');
             await g.turn('phone'); await g.until(`!!document.getElementById('mwa-top')`);
-            await g.configure({ frame: false });
+            await g.configure({ mobileView: false });
             assert.equal(await g.box('#mwa-top'), null);
             assert.equal((await g.box('GamePage_headerPanel')).h, 91);
-            await g.configure({ frame: true });
+            await g.configure({ mobileView: true });
             assert.equal((await g.box('GamePage_headerPanel')).h, 44);
             await g.goto('marketplace'); assert.equal((await g.box('#mwa-top')).h, 44);
         }),
@@ -127,7 +127,7 @@ test('header', { concurrency: 3 }, async (t) => {
             const withFrame = await g.ev(boxes);
             assert.equal(await g.box('#mwa-top'), null);
             assert.equal((await g.ev('__mwiApp.status()')).action, 'Holy Cow'); // the other parts can still ask
-            await g.configure({ frame: false });
+            await g.configure({ mobileView: false });
             assert.equal(await g.ev(boxes), withFrame);
         })),
     ]);

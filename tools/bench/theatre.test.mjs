@@ -138,12 +138,12 @@ describe('theatre mode', { concurrency: 3 }, () => {
 
             await g.turn('land'); await closeChat(g);
             const inTheatre = await state();
-            await g.configure({ frame: false }); await g.settle(400);
+            await g.configure({ mobileView: false }); await g.settle(400);
             assert.equal(await isOn(g), false);
             assert.equal(await g.box('#mwa-bar'), null);
             assert.equal(await g.box('#mwa-now'), null);
             assert.equal((await g.box('Header_header')).w, 851);
-            await g.configure({ frame: true }); await g.settle(600); await closeChat(g);
+            await g.configure({ mobileView: true }); await g.settle(600); await closeChat(g);
             assert.equal(await state(), inTheatre);
             assert.deepEqual(texts(g), []);
         } finally { await g.close(); }
@@ -192,7 +192,7 @@ describe('theatre mode', { concurrency: 3 }, () => {
             // The app forgets it with every page and asks for it with its settings
             const told = g.native.length; await g.configure({}); assert.ok(g.native.slice(told).some((m) => m.type === 'bar' && m.theatre));
             await g.turn('phone'); await soon(false); await g.turn('land'); await soon(true);
-            await g.configure({ frame: false }); await soon(false); assert.equal(bar().color, '');
+            await g.configure({ mobileView: false }); await soon(false); assert.equal(bar().color, '');
         } finally { await g.close(); }
     });
 

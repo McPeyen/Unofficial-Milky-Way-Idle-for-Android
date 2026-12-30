@@ -62,10 +62,9 @@ class AppSettingsActivity : AppCompatActivity() {
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
 
         setUpThemePicker(findViewById(R.id.theme_picker))
-        setUpSwitch(R.id.bottom_nav_switch, R.string.bottom_nav, R.string.bottom_nav_summary, settings.bottomNav) {
-            settings.bottomNav = it
+        setUpSwitch(R.id.mobile_view_switch, R.string.mobile_view, R.string.mobile_view_summary, settings.mobileView) {
+            settings.mobileView = it
         }
-        setUpSwitch(R.id.frame_switch, R.string.frame, R.string.frame_summary, settings.frame) { settings.frame = it }
         if (settings.supportsFloating) {
             setUpSwitch(R.id.floating_switch, R.string.floating, R.string.floating_summary, settings.floating) { settings.floating = it }
         } else findViewById<View>(R.id.floating_switch).visibility = View.GONE

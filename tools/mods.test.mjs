@@ -235,7 +235,7 @@ test('nav needs a usable link, releases the rail on failure and follows width an
     nodes.set(rail, {});
     const use = { closest: noop, getAttribute: () => 'icons.svg#combat' };
     const entry = { textContent: 'Fight', querySelector: noop, querySelectorAll: (s) => s === 'use' ? [use] : [] };
-    app.configure({ bottomNav: true });
+    app.configure({ mobileView: true });
     const nav = (on) => {
         assert.equal(health().nav.on, on);
         assert.equal(classes.has('mwa-f-nav'), on);
@@ -250,5 +250,5 @@ test('nav needs a usable link, releases the rail on failure and follows width an
     nodes.set(link, entry); round(); nav(true);
     width(false); nav(false);
     width(true); nav(true);
-    app.configure({ bottomNav: false }); nav(false);
+    app.configure({ mobileView: false }); nav(false);
 });

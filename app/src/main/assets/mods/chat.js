@@ -53,7 +53,7 @@
 
     let isOn = false, isOurs = false, isUp = false, draft = '', wantsField = false;
     // The game starts with the chat as it was left. Unfolding it later takes a press, and in the whisper tab that marks whispers as read.
-    if (framed() && config.bottomNav && screen.width <= 768 && localStorage.getItem('isChatCollapsed') === 'collapsed') { localStorage.setItem(FOLD_KEY, '1'); localStorage.setItem('isChatCollapsed', 'expanded'); }
+    if (framed() && screen.width <= 768 && localStorage.getItem('isChatCollapsed') === 'collapsed') { localStorage.setItem(FOLD_KEY, '1'); localStorage.setItem('isChatCollapsed', 'expanded'); }
     const panel = () => $(PANEL), field = () => $(`${PANEL} ${INPUT}`);
 
     // ── the game's fold ──

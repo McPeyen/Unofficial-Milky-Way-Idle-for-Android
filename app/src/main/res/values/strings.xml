@@ -136,10 +136,8 @@
     <string name="theme_nebula">Nebula</string>
     <string name="theme_ember">Ember</string>
     <string name="theme_jade">Jade</string>
-    <string name="bottom_nav">Bottom navigation</string>
-    <string name="bottom_nav_summary">Puts the game\'s menu at the bottom of the screen, within reach of your thumb.</string>
-    <string name="frame">New layout</string>
-    <string name="frame_summary">A one-line header, chat that slides up, menus at the bottom, and a wide view when you turn your phone.</string>
+    <string name="mobile_view">Mobile View</string>
+    <string name="mobile_view_summary">A bottom bar in place of the sidebar, a one-line header, chat that slides up, and a wide view when you turn your phone. Off is Classic View, the game\'s own layout.</string>
     <string name="celebrations">Level-up and rare drop effects</string>
     <string name="celebrations_summary">Shows a full-screen effect when something special happens.</string>
     <string name="section_vibration">Vibration</string>

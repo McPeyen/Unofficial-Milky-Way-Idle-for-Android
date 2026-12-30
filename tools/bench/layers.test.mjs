@@ -107,7 +107,7 @@ bench('a choice that leads to another page takes the header along', { view: 'pho
 for (const [name, kinds, change, undo] of [
     ['turning', ['queue', 'chat'], (g) => g.turn('land'), (g) => g.turn('phone')],
     ['the keyboard', ['chat'], (g) => g.keyboard(true), (g) => g.keyboard(false)],
-    ['the switch', ['queue', 'chat'], (g) => g.configure({ frame: false }), (g) => g.configure({ frame: true })],
+    ['the switch', ['queue', 'chat'], (g) => g.configure({ mobileView: false }), (g) => g.configure({ mobileView: true })],
 ]) bench(`${name} with two layers open leaves nothing behind`, { view: 'phone', page: 'milking' }, async (g) => {
     const trace = () => g.ev(`JSON.stringify({own:[...document.body.children].map(e=>e.id||e.className).filter(c=>c&&!/^mwa-(bar|top|now|sheet)$/.test(c)).sort(),styled:[...document.querySelectorAll('[class*="Header_header__"],[class*="GamePage_headerPanel__"],[class*="GamePage_chatPanel__"],[class*="_modal__"],[class*="QuestModal_questModal__"]')].map(e=>[e.style.transform,e.style.visibility,e.style.transition,e.getAnimations().length]),open:document.documentElement.classList.contains('mwa-head-open')})`);
     await g.goto('header'); await g.back(); await rest(g);

@@ -127,7 +127,8 @@ class MainActivity : AppCompatActivity() {
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             AppSettings.KEY_OFFLINE_ALERT, AppSettings.KEY_OFFLINE_LEAD -> Unit
-            AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED, AppSettings.KEY_GAME_STARTS, AppSettings.KEY_SOUND_OFFERED -> Unit
+            AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED, AppSettings.KEY_GAME_STARTS, AppSettings.KEY_SOUND_OFFERED,
+            AppSettings.KEY_VIEW_OFFERED -> Unit
             else -> {
                 if (key == AppSettings.KEY_FLOATING) updateFloating()
                 if (key == AppSettings.KEY_BACKGROUND) applyBackgroundMode()
@@ -752,7 +753,7 @@ class MainActivity : AppCompatActivity() {
         root.setBackgroundColor(pageBar ?: settings.theme.bar)
         val screen = resources.configuration
         val isLow = screen.orientation == Configuration.ORIENTATION_LANDSCAPE && screen.smallestScreenWidthDp < 480
-        val hide = isLow && settings.frame && gameShowing && pageTheatre && !overlay.floating
+        val hide = isLow && settings.mobileView && gameShowing && pageTheatre && !overlay.floating
         if (hide == hidesStatusBar) return
         hidesStatusBar = hide
         WindowCompat.getInsetsController(window, root).apply {

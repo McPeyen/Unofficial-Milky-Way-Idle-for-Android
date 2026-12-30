@@ -143,15 +143,15 @@ for (const folded of [false, true]) bench(`the switch puts the game's chat back 
     const isFolded = () => g.ev(`!!document.querySelector('[class*="GamePage_chatCollapsed__"]')`);
     assert.equal(await isFolded(), false);
     await show(g); assert.ok(await g.box('Chat_chatInputContainer'));
-    await g.configure({ frame: false }); await g.settle(300);
+    await g.configure({ mobileView: false }); await g.settle(300);
     const off = await boxes(g);
     assert.equal(await isFolded(), folded);
     assert.equal(await g.ev(`${PANEL}.style.transform+${PANEL}.style.visibility+${PANEL}.style.willChange+localStorage.getItem('isChatCollapsed')+localStorage.getItem('mwi_app_chat_folded')+document.querySelectorAll('.mwa-veil,#mwa-whisper,.mwa-chat').length`), (folded ? 'collapsed' : 'expanded') + 'null0');
-    await g.ev(`[...document.querySelectorAll('#mwa-bar button')].at(-2).click()`); await g.settle();
-    assert.equal(await isFolded(), !folded, 'the bar folds the game\'s chat as before');
-    await g.ev(`[...document.querySelectorAll('#mwa-bar button')].at(-2).click()`); await g.settle();
+    await g.ev(`document.querySelector('[class*="GamePage_chatPanel__"] [class*="TabsComponent_expandCollapseButton__"]').click()`); await g.settle();
+    assert.equal(await isFolded(), !folded, 'the game\'s own arrow folds it as before');
+    await g.ev(`document.querySelector('[class*="GamePage_chatPanel__"] [class*="TabsComponent_expandCollapseButton__"]').click()`); await g.settle();
     assert.equal(await boxes(g), off);
-    await g.configure({ frame: true }); await g.settle(300);
+    await g.configure({ mobileView: true }); await g.settle(300);
     await show(g); assert.ok(await g.box('ChatHistory_chatHistory'));
 });
 
@@ -173,14 +173,14 @@ bench('on its side the sheet comes from the right', { view: 'land', page: 'milki
 bench('wide screens keep the game\'s chat', { view: 'tablet', page: 'milking' }, async (g) => {
     const parts = async (x) => JSON.stringify(await Promise.all(['GamePage_mainPanel', 'GamePage_chatPanel', 'Chat_chatInputContainer', 'ChatHistory_chatHistory'].map((p) => x.box(p))));
     for (const view of ['tablet', 'fold']) {
-        await g.turn(view); await g.configure({ frame: true });
+        await g.turn(view); await g.configure({ mobileView: true });
         const now = await parts(g);
         assert.equal(await g.ev(`document.documentElement.classList.contains('mwa-f-chat')`), false);
-        await g.configure({ frame: false }); assert.equal(await parts(g), now);
+        await g.configure({ mobileView: false }); assert.equal(await parts(g), now);
     }
     await say(g, 'whisper', 'psst'); assert.ok(!await g.box('#mwa-whisper'));
     // Folded together, the phone is narrow: from here on it is a sheet, and nothing the player has seen counts
-    await g.configure({ frame: true }); await g.turn('phone'); await g.settle(300);
+    await g.configure({ mobileView: true }); await g.turn('phone'); await g.settle(300);
     assert.deepEqual(await state(g), { isOpen: false, unread: 0, hasNew: false, badge: '' });
     await show(g);
 });

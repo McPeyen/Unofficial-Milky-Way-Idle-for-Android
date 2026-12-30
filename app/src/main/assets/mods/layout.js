@@ -277,7 +277,7 @@ function placeOthers(hasBar) {
 
 let currentEntries;
 const layout = feature('nav', {
-    when: () => (config.bottomNav && NARROW.matches || hasTheatre()) && !!$(cls('GamePage_gamePanel')),
+    when: () => (config.mobileView && NARROW.matches || hasTheatre()) && !!$(cls('GamePage_gamePanel')),
     needs: {
         rail: cls('GamePage_navPanel'),
         link: () => { currentEntries = navEntries(); return currentEntries[0]?.link; },

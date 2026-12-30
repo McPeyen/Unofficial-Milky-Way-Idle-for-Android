@@ -14,15 +14,21 @@ class AppSettings(context: Context) {
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
-    /** Thumb-reach navigation along the bottom instead of the game's side rail (narrow screens only) */
-    var bottomNav: Boolean
-        get() = prefs.getBoolean(KEY_BOTTOM_NAV, true)
-        set(value) = prefs.edit { putBoolean(KEY_BOTTOM_NAV, value) }
+    /**
+     * Mobile View: the app's own bottom bar in place of the game's sidebar, its header, chat sheet, pop-ups and landscape mode.
+     * Off is Classic View, the game's own layout. Phones only: larger screens always have the game's own.
+     */
+    var mobileView: Boolean
+        get() = prefs.getBoolean(KEY_MOBILE_VIEW, false)
+        set(value) = prefs.edit {
+            putBoolean(KEY_MOBILE_VIEW, value)
+            putBoolean(KEY_VIEW_OFFERED, true)
+        }
 
-    /** The app's own header, chat sheet, pop-ups and landscape mode instead of the game's (phones only) */
-    var frame: Boolean
-        get() = prefs.getBoolean(KEY_FRAME, true)
-        set(value) = prefs.edit { putBoolean(KEY_FRAME, value) }
+    /** The question which of the two views to use has been answered, on its card or in the settings */
+    var viewOffered: Boolean
+        get() = prefs.getBoolean(KEY_VIEW_OFFERED, false)
+        set(value) = prefs.edit { putBoolean(KEY_VIEW_OFFERED, value) }
 
     var floating: Boolean
         get() = supportsFloating && prefs.getBoolean(KEY_FLOATING, false)
@@ -113,8 +119,7 @@ class AppSettings(context: Context) {
 
     /** What the in-page modules read at document start */
     fun toPageConfig(): JSONObject = JSONObject()
-        .put("bottomNav", bottomNav)
-        .put("frame", frame)
+        .put("mobileView", mobileView)
         .put("floating", floating)
         .put("celebrations", celebrations)
         .put("localFinish", queueAlert && !backgroundMode)
@@ -149,8 +154,8 @@ class AppSettings(context: Context) {
     }
 
     companion object {
-        const val KEY_BOTTOM_NAV = "bottom_nav"
-        const val KEY_FRAME = "frame"
+        const val KEY_MOBILE_VIEW = "mobile_view"
+        const val KEY_VIEW_OFFERED = "view_offered"
         const val KEY_FLOATING = "floating"
         const val KEY_CELEBRATIONS = "celebrations"
         const val KEY_HAPTICS = "haptics"

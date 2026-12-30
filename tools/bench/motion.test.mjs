@@ -140,7 +140,7 @@ test('motion', { concurrency: 3 }, async (t) => {
             await g.swipe('.mwa-more', [320, 250]); await g.until(isUp); // pulled out of the bar
             assert.equal(await g.back(), true); await g.until(`!document.querySelector('.mwa-veil')`); assert.equal(await none(g), true); assert.equal(await g.back(), false);
             await g.tap('.mwa-more'); await g.until(isUp); await g.tap([180, 60]); await g.until(`!document.querySelector('.mwa-veil')`);
-            await g.configure({ bottomNav: false }); await g.configure({ bottomNav: true }); await g.tap('.mwa-more'); await g.until(isUp);
+            await g.configure({ mobileView: false }); await g.configure({ mobileView: true }); await g.tap('.mwa-more'); await g.until(isUp);
         }),
         on('a press shows before the browser says so, and the mark slides', { page: 'milking', lang: 'zh', config: { theme: 'nebula' } }, async (g) => {
             const box = await g.box(pin(3)), at = [box.x + box.w / 2, box.y + 28];
@@ -157,7 +157,7 @@ test('motion', { concurrency: 3 }, async (t) => {
             await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await g.settle(300); await quiet('calm');
             await g.tap('.mwa-more'); assert.ok(await g.box('#mwa-sheet .panel')); await g.back(); assert.equal(await none(g), true);
             await g.send('Emulation.setEmulatedMedia', { features: [] }); await g.settle(300); assert.equal(await health(), true);
-            await g.configure({ frame: false }); await quiet('frame'); await g.configure({ frame: true }); assert.equal(await health(), true);
+            await g.configure({ mobileView: false }); await quiet('frame'); await g.configure({ mobileView: true }); assert.equal(await health(), true);
             await g.ev('__mwiApp.floating(true)'); await g.settle(400); await quiet('float'); await g.ev('__mwiApp.floating(false)'); await g.settle(400); assert.equal(await health(), true);
             await g.goto('milking'); await left(g); assert.equal(await key(g), 'combat');
             for (const view of ['fold', 'tablet']) { await g.turn(view); await g.settle(300); assert.equal(await health(), false, view); }

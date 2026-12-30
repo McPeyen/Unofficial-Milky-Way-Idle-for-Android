@@ -49,9 +49,9 @@ bench('a dialog on its way out: one Back is one dialog, and what takes its place
     assert.equal(await count(g), 1); assert.ok(Math.abs((await top(g)).end) < 1, 'it is back in its place');
     await g.back(); await gone(g);
     // The switch in the middle of it: the window stays, as the game has it
-    await KINDS.action(g); await rest(g); await g.ev(`__mwiApp.back();__mwiApp.configure({frame:false})`); await g.settle(500);
+    await KINDS.action(g); await rest(g); await g.ev(`__mwiApp.back();__mwiApp.configure({mobileView: false})`); await g.settle(500);
     assert.equal(await count(g), 1); assert.equal(await g.ev(`${seen(BOX)}.at(-1).getAnimations().length`), 0);
-    assert.equal(await g.back(), true); await gone(g); await g.configure({ frame: true });
+    assert.equal(await g.back(), true); await gone(g); await g.configure({ mobileView: true });
 });
 
 bench('"More" catches taps until it is as good as gone, and takes the focus along and back', { view: 'phone', page: 'milking' }, async (g) => {
