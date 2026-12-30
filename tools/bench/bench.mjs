@@ -55,6 +55,9 @@ export const css = (sel) => sel.split(' ').map((word) => (/^[A-Z]\w+_\w+$/.test(
 const shownJs = (sel) => `[...document.querySelectorAll(${JSON.stringify(css(sel))})].find(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden'})`;
 const click = (sel, at = 0) => async (g) => { const all = shownJs(sel).replace('.find(', '.filter('); await g.until(`!!${all}.at(${at})`, 3000); await g.ev(`${all}.at(${at}).click()`); };
 const tab = (at) => click('GamePage_mainPanel TabsComponent_tabsContainer button', at);
+/** In the new frame the header and the chat wait behind a button of ours: #mwa-top upright, #mwa-now on its side */
+const bring = (sel, button) => async (g) => { if (await g.ev(`!${shownJs(sel)}&&!!${shownJs(button)}`)) { await click(button)(g); await g.settle(600); } };
+const header = async (g) => { await bring('QueuedActions_queuedActions', '#mwa-now')(g); await bring('QueuedActions_queuedActions', '#mwa-top .purse')(g); }, chat = bring('ChatMessage_clickable', '#mwa-bar button:nth-last-child(2)');
 /** How a page is reached: the name of its icon in the game's navigation, then what else has to happen */
 const PAGES = {
     combat: ['combat', async (g) => { await g.ev('__bench.fight.on||__bench.fight.start()'); await tab(-1)(g); }],
@@ -67,11 +70,11 @@ const PAGES = {
     dictionary: ['loot', async (g) => { await click('Item_clickable', 8)(g); await g.ev(`[...document.querySelectorAll('[class*="Item_actionMenu__"] button')].find(b=>/dictionary|字典|词典|图鉴/i.test(b.textContent)).click()`); }],
     orderbook: ['marketplace', click('MarketplacePanel_marketItems Item_clickable')],
     options: ['settings', tab(1)], // the tab our own entries are added to
-    avatar: ['', async (g) => click(await g.ev(`!!document.getElementById('mwa-top')`) ? '#mwa-top .face' : 'Header_avatar')(g)], // the menu of the character
-    header: ['', async (g) => { if (await g.ev(`!!document.getElementById('mwa-top')`)) { await click('#mwa-top .purse')(g); await g.settle(400); } }], // the full header, which upright phones open as a sheet
+    avatar: ['', async (g) => { const face = await g.box('#mwa-top .face'); if (!face) await header(g); await click(face ? '#mwa-top .face' : 'Header_avatar')(g); }], // the menu of the character
     profile: ['', (g) => g.ev(`__bench.say({type:'profile_shared',profile:__bench.profile('Benchy')})`)],
-    queue: ['', async (g) => { await PAGES.header[1](g); await click('QueuedActions_queuedActions')(g); }],
-    chatmenu: ['', async (g) => { await g.ev('window.__mwiApp&&__mwiApp.chat&&__mwiApp.chat.open()'); await g.settle(500); await click('ChatMessage_clickable', -1)(g); }], // the menu of a player in the chat
+    header: ['', header], // the full header
+    queue: ['', async (g) => { await header(g); await click('QueuedActions_queuedActions')(g); }],
+    chatmenu: ['', async (g) => { await chat(g); await click('ChatMessage_clickable', -1)(g); }], // the menu of a player in the chat
     opened: ['loot', (g) => g.ev('__bench.opened()')], // what was in a chest
     offline: ['', (g) => g.ev('__bench.welcomeBack()')], // the greeting after a night away
     more: ['', click('#mwa-bar button:last-child')], // our own sheet, only up to 768 px
