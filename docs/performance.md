@@ -4,7 +4,7 @@ Measured on 30 December 2026 on a Mi 9T Pro (Android 10, WebView 123) with `tool
 
 ## Before and after
 
-Page and app together, two rounds of 14 s for each build. "Extra" is what Living Combat adds to the game without it. Before: its state 9ef52d4 and the app before the floating window was made lighter. After: the branch `lane/perf` of Living Combat.
+Page and app together, two rounds of 14 s for each build. "Extra" is what Milky Way Animated adds to the game without it. Before: its state 9ef52d4 and the app before the floating window was made lighter. After: the branch `lane/perf` of Milky Way Animated.
 
 | Scene | Without | Before | After | Extra before | Extra after | |
 |---|---|---|---|---|---|---|
@@ -16,7 +16,7 @@ Page and app together, two rounds of 14 s for each build. "Extra" is what Living
 
 Upright, skill page and floating window were measured two commits before the end of the branch; the last two change nothing there but a safeguard. "After" on its side was measured in a later session than the other two; the same build measured in both came out 4 % higher in the later one.
 
-Pictures of Living Combat's own per second, and how often one took longer than 100 ms:
+Pictures of Milky Way Animated's own per second, and how often one took longer than 100 ms:
 
 | Scene | Before | After |
 |---|---|---|
@@ -27,7 +27,7 @@ Pictures of Living Combat's own per second, and how often one took longer than 1
 
 ## The joined state
 
-The same scenes once more on 30 December 2026, after `lane/perf` had been joined with the repairs of Living Combat (0e9a509 there) and the app with those of its second review. One round of 14 s each, with and without Living Combat in turn.
+The same scenes once more on 30 December 2026, after `lane/perf` had been joined with the repairs of Milky Way Animated (0e9a509 there) and the app with those of its second review. One round of 14 s each, with and without Milky Way Animated in turn.
 
 | Scene | Without | With | Extra | Extra before, from the table above | |
 |---|---|---|---|---|---|
@@ -37,7 +37,7 @@ The same scenes once more on 30 December 2026, after `lane/perf` had been joined
 
 "Before" is from an earlier session, and one round can be off by several percent, most of all in the floating window: read its 172 as "not worse than the 236 above", not as a new gain.
 
-Living Combat drew 30 pictures a second upright and on its side, none of them later than 100 ms. In the floating window it drew 26, with 30 gaps over 100 ms a minute. The goal of none is still not reached there. Without Living Combat the page itself had 38 such gaps a minute in the same window.
+Milky Way Animated drew 30 pictures a second upright and on its side, none of them later than 100 ms. In the floating window it drew 26, with 30 gaps over 100 ms a minute. The goal of none is still not reached there. Without Milky Way Animated the page itself had 38 such gaps a minute in the same window.
 
 ## What was done after the first measurements
 
@@ -58,7 +58,7 @@ The tables below are from the first measurements, before all of this.
 
 `phone.mjs` steps, 20 s each, with the page's frames being counted at the same time, which costs something itself.
 
-| Threads | Upright | Upright, without Living Combat | On its side | Floating | Floating, without |
+| Threads | Upright | Upright, without Milky Way Animated | On its side | Floating | Floating, without |
 |---|---|---|---|---|---|
 | Page: main | 683 | 332 | 729 | 895 | 598 |
 | Page: workers (painting tiles, clearing memory) | 153 | 22 | 157 | 171 | 43 |
@@ -68,11 +68,11 @@ The tables below are from the first measurements, before all of this.
 | App: rest | 119 | 124 | 116 | 112 | 177 |
 | **Page + app** | **978 + 621** | **475 + 390** | **1028 + 750** | **1201 + 539** | **801 + 533** |
 
-On the main thread, upright with Living Combat: scripts 256, styles 124, layout 14. Without it: 71, 128 and 12.
+On the main thread, upright with Milky Way Animated: scripts 256, styles 124, layout 14. Without it: 71, 128 and 12.
 
-By function, upright (CPU profile, 10 s): Living Combat's `draw` 252 with all it calls, of it the cards (`HUD.frame`) 80, reading positions (`Stage.rect`) 50, damage numbers 42, effects about 40, the bodies (`ink`) 25. The game's own React work 40. Our watchers 18, about 3.6 ms a round.
+By function, upright (CPU profile, 10 s): Milky Way Animated's `draw` 252 with all it calls, of it the cards (`HUD.frame`) 80, reading positions (`Stage.rect`) 50, damage numbers 42, effects about 40, the bodies (`ink`) 25. The game's own React work 40. Our watchers 18, about 3.6 ms a round.
 
-By trace: 375 tiles a second are painted anew, against 39 without Living Combat. The bars on the cards are the reason.
+By trace: 375 tiles a second are painted anew, against 39 without Milky Way Animated. The bars on the cards are the reason.
 
 ## What switching a part off saves
 
@@ -87,13 +87,13 @@ Three rounds of 8 s in one session, base 1516. The spread between rounds was up 
 | The three canvases (still drawn, not shown) | 1418 |
 | All styles of our own modules | 1375 |
 
-## Steps tried in Living Combat
+## Steps tried in Milky Way Animated
 
 Two rounds of 14 s for each build, upright. Rounds differed by 1 to 2 %. Each build contains the ones above it.
 
 | Build | Page + app | Extra over none | Kept |
 |---|---|---|---|
-| Without Living Combat | 803 | | |
+| Without Milky Way Animated | 803 | | |
 | Before | 1577 | 774 | |
 | The game's bars stand still behind ours | 1445 | 642 | yes |
 | The page sleeps between two pictures | 1408 | 605 | yes |

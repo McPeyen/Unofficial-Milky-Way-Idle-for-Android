@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 const assets = new URL('../app/src/main/assets/', import.meta.url);
 const extras = {
-    'living-combat.user.js': 'Living Combat', 'theme.js': 'themes',
+    'milky-way-animated.user.js': 'Milky Way Animated', 'theme.js': 'themes',
     'celebrate.js': 'celebrations', 'notify.js': 'notifications',
 };
 
@@ -19,7 +19,7 @@ export function collect(file, source) {
     const lines = [0];
     for (const m of source.matchAll(/\n/g)) lines.push(m.index + 1);
     function add(at, kind, name) {
-        if (/^(?:--)?(?:tm|mwi|mlc|mwa)-/.test(name)) return;
+        if (/^(?:--)?(?:tm|mwi|mwan|mwa)-/.test(name)) return;
         const line = lines.findLastIndex((start) => start <= at) + 1;
         const extra = inside(scriptStyle, at) ? 'script layout'
             : inside(barStyle, at) || (nav >= 0 && at >= nav) ? 'bottom bar' : optional;
@@ -41,7 +41,7 @@ export function collect(file, source) {
     for (const m of source.matchAll(/for \(const (\w+) of \[([^\]]+)\]\)\s*\{?\s*onMessage\(\s*(\w+)\s*,/g)) {
         if (m[1] === m[3]) for (const item of m[2].matchAll(/['"]([\w-]+)['"]/g)) add(m.index, 'message', item[1]);
     }
-    // Living Combat uses both method shorthand and key: callback in its dispatch table.
+    // Milky Way Animated uses both method shorthand and key: callback in its dispatch table.
     const table = /\bHANDLERS\s*=\s*\{[\s\S]*?\n\s*\};/.exec(source);
     if (table) {
         const indent = /\n([ \t]*)\S/.exec(table[0])?.[1];
@@ -115,7 +115,7 @@ async function main() {
     const json = process.argv.includes('--json');
     try {
         const files = readdirSync(new URL('mods/', assets)).filter((f) => f.endsWith('.js')).sort().map((f) => 'mods/' + f);
-        files.push('bundled/living-combat.user.js');
+        files.push('bundled/milky-way-animated.user.js');
         const refs = files.flatMap((file) => collect(file, readFileSync(new URL(file, assets), 'utf8')));
         const { game, chunks } = await readGame();
         const result = check(refs, game);

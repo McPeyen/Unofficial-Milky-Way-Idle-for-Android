@@ -27,7 +27,7 @@ class ScriptRepositoryTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext
     private val root = File(app.cacheDir, "scripts-" + UUID.randomUUID()).apply { mkdirs() }
     private val legacy = File(root, "webviewgm")
-    private var bundle: String? = "// ==UserScript==\n// @name Living Combat\n// ==/UserScript==\nwindow.v = 1"
+    private var bundle: String? = "// ==UserScript==\n// @name Milky Way Animated\n// ==/UserScript==\nwindow.v = 1"
     private val responses = mutableMapOf<String, String>()
     private val calls = CopyOnWriteArrayList<String>()
     private val url = "https://scripts.test/main"
@@ -118,7 +118,7 @@ class ScriptRepositoryTest {
         val builtin = scripts.single { it.isBundled }
         assertFalse(tool.isEnabled)
         assertTrue(builtin.isEnabled)
-        assertEquals("bundled-living-combat.js", builtin.filename)
+        assertEquals("bundled-milky-way-animated.js", builtin.filename)
         assertEquals(bundle, repo.content(builtin.filename))
         assertNull(repo.remove(builtin.filename))
         assertTrue(repo.updateAll(true).isEmpty())
@@ -152,7 +152,7 @@ class ScriptRepositoryTest {
     fun upgradePreservesOrderStateAndFilesAndToleratesMissingAsset() = runBlocking {
         existingInstall()
         val scripts = repo.all()
-        assertEquals(listOf("old.js", "toolasha.js", "bundled-living-combat.js"), scripts.map { it.filename })
+        assertEquals(listOf("old.js", "toolasha.js", "bundled-milky-way-animated.js"), scripts.map { it.filename })
         assertEquals(listOf(false, true, true), scripts.map { it.isEnabled })
         assertEquals("window.tool = 1", repo.content("toolasha.js"))
         assertTrue(calls.isEmpty())
@@ -169,7 +169,7 @@ class ScriptRepositoryTest {
         File(root, "scripts/install-1.tmp").writeText("half a download")
         File(root, "scripts_config.json").writeText("{\"scripts\":[{\"filename\"")
         val scripts = repo.all()
-        assertEquals(listOf("toolasha.js", "old.js", "bundled-living-combat.js"), scripts.map { it.filename })
+        assertEquals(listOf("toolasha.js", "old.js", "bundled-milky-way-animated.js"), scripts.map { it.filename })
         assertEquals("Old", scripts[1].name)
         assertFalse(scripts[1].isEnabled)
         assertFalse(File(root, "scripts/install-1.tmp").exists())
@@ -344,7 +344,7 @@ class ScriptRepositoryTest {
         File(root, "scripts_config.json").writeText("""
             {"scripts":[{"filename":"own.js","name":"Own","custom":true,"enabled":true,"lastUpdated":22}]}
         """.trimIndent())
-        repo.setEnabled("bundled-living-combat.js", false)
+        repo.setEnabled("bundled-milky-way-animated.js", false)
         assertTrue(repo.sources().isEmpty())
         val revision = repo.revision.value
         assertTrue(repo.updateAll(false).values.single() is ScriptResult.Failed)
@@ -463,9 +463,9 @@ class ScriptRepositoryTest {
         assertEquals(responses[download], repo.content(id))
         assertFalse((repo.update(id) as ScriptResult.Ok).changed)
         assertEquals(revision + 1, repo.revision.value)
-        repo.reorder(listOf("bundled-living-combat.js", "toolasha.js", id))
+        repo.reorder(listOf("bundled-milky-way-animated.js", "toolasha.js", id))
         assertEquals(revision + 1, repo.revision.value)
-        repo.reorder(listOf(id, "bundled-living-combat.js", "toolasha.js"))
+        repo.reorder(listOf(id, "bundled-milky-way-animated.js", "toolasha.js"))
         assertEquals(revision + 2, repo.revision.value)
     }
 

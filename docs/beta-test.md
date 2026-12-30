@@ -9,7 +9,7 @@ Use the debug APK for this test. Record your phone model, Android version and th
 5. [ ] **Bottom bar.** Open **More** and hold an unpinned page icon. Close **More**. The new shortcut should be on the bar. Tap it, then tap another shortcut. The selected icon should match the page. Any transition should finish without blocking the next tap.
 6. [ ] **Header.** Tap the line, then try pulling it down. The full header should open both times. Back should close it. The avatar should open the character menu.
 7. [ ] **Chat.** Open **Chat** and type a draft without sending it. The text should stay above the keyboard. Clear the draft. Dismiss the keyboard and press Back. The sheet should close and the bar should return.
-8. [ ] **Fight.** Watch a battle through a wave change. Hits should match the damage numbers. All fighters should remain visible. The gear should open Living Combat settings.
+8. [ ] **Fight.** Watch a battle through a wave change. Hits should match the damage numbers. All fighters should remain visible. The gear should open Milky Way Animated settings.
 9. [ ] **Skill page.** Watch a gathering action finish on its skill page. Your character should use the tool and the loot tray should show what you received.
 10. [ ] **Turn the phone.** Try a battle and a skill page sideways. On a short screen, look for the menu on the left and chat on the right. Turn back. No row of fighters or controls should disappear.
 11. [ ] **Item menu.** Tap an item in your bag. The menu should open from the bottom. Its last option should be reachable. Back should close the menu without using the item.

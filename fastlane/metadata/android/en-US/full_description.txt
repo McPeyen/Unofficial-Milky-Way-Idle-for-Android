@@ -10,7 +10,7 @@ Choose from five themes in either view.
 
 Fights and skills
 
-Living Combat is built in. Watch your character fight with their own weapon or work with their own tools. Tap the gear in a battle to change the animations and cards.
+Milky Way Animated is built in. Watch your character fight with their own weapon or work with their own tools. Tap the gear in a battle to change the animations and cards.
 
 Choose effects for leveling up and finding rare items. Sound and fight vibration are off by default. Set the volume and choose sounds for fights, skills and rewards separately.
 

@@ -1,6 +1,6 @@
 # Next steps: the big release
 
-Written on 30 December 2026, after an audit of the app, Living Combat and landscape mode.
+Written on 30 December 2026, after an audit of the app, Milky Way Animated and landscape mode.
 
 ## State on 30 December 2026, evening
 
@@ -8,8 +8,8 @@ Everything below is on the local branch `mobile-overhaul`; nothing is pushed.
 
 | Milestone | State |
 |---|---|
-| 1. Safe ground | Done. `tools/check-game.mjs`, self-defence, Living Combat in its own local repo (`Projects/Living-Combat`) |
-| 2. Living Combat finished | The ten repairs, the last review round (7.5 to 8.5) and the repair pass are done. Two builds from one command. Open: measurements over an hour, a look in the live game |
+| 1. Safe ground | Done. `tools/check-game.mjs`, self-defence, Milky Way Animated in its own local repo (`Projects/Milky-Way-Animated`) |
+| 2. Milky Way Animated finished | The ten repairs, the last review round (7.5 to 8.5) and the repair pass are done. Two builds from one command. Open: measurements over an hour, a look in the live game |
 | 3. The new frame | Done. After the user's first test it is called Mobile View, is off by default, includes the bottom bar, and is offered once on a card. App settings are a tab in the game. Tried on an emulator with Android 14. Open: the user's second test, the real Toolasha and MWITools |
 | 4. Feel | Motion, sound (27 effects) and vibration are in. Sounds were silent for everyone whose ringer is off, and too quiet; both repaired. Open: the user's ears, an hour of fighting |
 | 5. Beyond the window | Reminders and widget are done and tested on the phone. The floating window works, but fights were too slow in it (15 pictures a second) |
@@ -22,11 +22,11 @@ that asks the server outside a real tap; `tools/bench/tap.test.mjs` keeps watch.
 
 | Question | Decision |
 |---|---|
-| Living Combat | One source with its own git repo, two builds: Greasy Fork for desktop, and the app with extras |
+| Milky Way Animated | One source with its own git repo, two builds: Greasy Fork for desktop, and the app with extras |
 | Redesign | We own the frame (header, navigation, chat, pop-ups, landscape, motion). The game's pages inside it only get colours, spacing and touch fixes |
 | Landscape | Theatre mode |
 | Extras | Sound and haptics, floating fight window, queue and offline alarms, gestures and motion |
-| Quality bar for Living Combat | Repair the ten known faults, one last round with all six reviewers, one repair pass for anything under 8 |
+| Quality bar for Milky Way Animated | Repair the ten known faults, one last round with all six reviewers, one repair pass for anything under 8 |
 | Layout | Two views: Classic View, the game's own layout, is the default. Mobile View is ours, with the bottom bar in place of the sidebar. A card offers it once |
 | App settings | A tab on the game's own Settings page, no Android screen |
 | Sound | Off, offered once on a card. Follows the media volume, not the ringer |
@@ -42,13 +42,13 @@ Always: display only, nothing is ever sent to the game, no automation. Nothing i
 - We find the game's parts by class names. A game update can rename them, and nothing warns us today.
 - The game has no sound of its own.
 
-**Living Combat**
+**Milky Way Animated**
 - The source parts exist only in `Milkymation/handover/workbench.zip` and a temporary folder. There is no git history.
-- The app carries an older copy (551 KB) than the newest build (638 KB). `tools/bundle-living-combat.mjs` patches five places in it for phones.
+- The app carries an older copy (551 KB) than the newest build (638 KB). `tools/bundle-milky-way-animated.mjs` patches five places in it for phones.
 - It takes its art from the game's page at run time and cuts it into limbs there. That is worth keeping: it follows the game's updates, and no copied game art ends up in a public repo. So "proper assets in the app" means sounds and our own effects, not the game's pictures.
 - Greasy Fork allows 2 MB and forbids minified code. Size is fine. A few very long lines should be broken up before publishing.
 
-**Landscape** (measured on the Living Combat test page with the game's real style sheet and our page code, not on a phone)
+**Landscape** (measured on the Milky Way Animated test page with the game's real style sheet and our page code, not on a phone)
 
 | Screen | Height for the fight | Cards visible | Notes |
 |---|---|---|---|
@@ -58,7 +58,7 @@ Always: display only, nothing is ever sent to the game, no automation. Nothing i
 | Tablet, 1280 x 752 | 338 px | 100 % | fine as it is |
 
 - Cause: the game's header (91 px), page (at least 210 px) and chat (at least 105 px) need 406 px, and a phone has about 360. Our bottom bar only shows up to 768 px width, so a phone on its side loses it too.
-- The newest Living Combat build loses fighters at exactly this size: after a new wave the second row was neither drawn by the script nor shown by the game. The copy in the app did not do this in the same test.
+- The newest Milky Way Animated build loses fighters at exactly this size: after a new wave the second row was neither drawn by the script nor shown by the game. The copy in the app did not do this in the same test.
 - Trial with header and chat hidden and a 56 px rail: with five heroes against four monsters every card fits, except the fifth hero's at 61 %.
 
 ## Milestones
@@ -66,14 +66,14 @@ Always: display only, nothing is ever sent to the game, no automation. Nothing i
 Each one ends with an APK for the user to test, and with commits on the local branch.
 
 ### 1. Safe ground
-- Put Living Combat into its own local git repo: unpack the workbench, commit the 26 source parts, build scripts, test page and tests.
+- Put Milky Way Animated into its own local git repo: unpack the workbench, commit the 26 source parts, build scripts, test page and tests.
 - Fresh debug APK of today's state. The user plays with it, so that later faults can be told apart from present ones.
 - `tools/check-game.mjs`: reads the game's public files and lists every class name we use that no longer exists. Run before every release.
 - Self-defence in `core.js`: if a part of the frame cannot find what it needs, it switches itself off and the game's own layout shows.
 
 **Done when** the source has history, the user has tested the APK, and the check passes against the live game.
 
-### 2. Living Combat finished
+### 2. Milky Way Animated finished
 - The ten repairs in `Milkymation/handover/README.md`, vanishing fighters and tiny damage numbers first.
 - Move the five phone patches into the source as build options, then delete the patching from the bundle tool.
 - Let the script announce its moments (hit, crit, kill, skill finished, rare find) as page events. Sound, vibration and the floating window all listen to these.
@@ -110,7 +110,7 @@ Each one ends with an APK for the user to test, and with commits on the local br
 ### 6. Beta and release
 - README, store text, screenshots and changelog.
 - The user's yes, then push, then a GitHub pre-release for about a week.
-- Repairs, the check from milestone 1, the release, and Living Combat on Greasy Fork the same day.
+- Repairs, the check from milestone 1, the release, and Milky Way Animated on Greasy Fork the same day.
 
 ## Order
 
@@ -130,7 +130,7 @@ If this gets too long, cut in this order: widget, floating window, swiping betwe
 
 ## Still open
 
-- Is Living Combat on Greasy Fork already? The site refused the automated check.
+- Is Milky Way Animated on Greasy Fork already? The site refused the automated check.
 - Should its repo be public?
 - Nothing in the landscape table has been seen on a real phone yet. The header on the test page is a stand-in with the game's minimum height.
 - The app's own screens (scripts, settings) were not checked in landscape.

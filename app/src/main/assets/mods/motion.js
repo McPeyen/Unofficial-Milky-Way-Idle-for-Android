@@ -71,7 +71,7 @@
     const TAP = 6; // px a finger wanders in a tap. Below that the browser is not told anything, or the tap would be lost
     const START = 12; // px within which it has to be clear that this is a swipe
     const HOLD = 350; // ms after which the finger wants something else
-    const STAGE = 32; // px by which Living Combat's canvas hangs over the edge of a fight. There is nothing to see there.
+    const STAGE = 32; // px by which Milky Way Animated's canvas hangs over the edge of a fight. There is nothing to see there.
     const OWN_USE = `input,textarea,select,[contenteditable],[draggable="true"],[role="slider"],${cls('TabsComponent_tabsContainer')}`;
     const OVER = `.MuiModal-root,.MuiTooltip-popper:has(button),${MENU},${WINDOWS},${cls('_modalWrapper')}`; // a mere hint is not in the way
     let pulled = null, main = null;
@@ -81,7 +81,7 @@
         for (let n = target; n && n !== main; n = n.parentElement) {
             if (n.matches(OWN_USE)) return true;
             const style = getComputedStyle(n);
-            if (/none|pan-x/.test(style.touchAction) || (/auto|scroll/.test(style.overflowX) && n.scrollWidth > n.clientWidth + ($('.mlc-stage', n) ? STAGE : 1))) return true;
+            if (/none|pan-x/.test(style.touchAction) || (/auto|scroll/.test(style.overflowX) && n.scrollWidth > n.clientWidth + ($('.mwan-stage', n) ? STAGE : 1))) return true;
         }
         return $$(OVER).some(shown);
     }
@@ -212,7 +212,7 @@
     onMessage('loot_opened', (m) => fly((m.gainedItems || []).map((i) => i.itemHrid), lastTap));
     onMessage('action_completed', (m) => {
         const won = gains(m.endCharacterItems), [, , skill, action] = String((m.endCharacterAction || {}).actionHrid).split('/');
-        if (!isOn || !won.length || !SKILLS.includes(skill) || $('.mlc-stage')) return; // Living Combat has a tray for it
+        if (!isOn || !won.length || !SKILLS.includes(skill) || $('.mwan-stage')) return; // Milky Way Animated has a tray for it
         fly(won, () => {
             const here = navEntries().find((e) => e.active);
             if (!here || here.key !== skill) return null;

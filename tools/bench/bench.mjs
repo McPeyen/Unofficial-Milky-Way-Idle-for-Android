@@ -1,6 +1,6 @@
 // The game's real client on this PC, with a made-up server. See README.md.
 //   import { open } from './bench.mjs';
-//   const g = await open({ view: 'phone', page: 'combat', config: { theme: 'nebula' }, scripts: ['living-combat'] });
+//   const g = await open({ view: 'phone', page: 'combat', config: { theme: 'nebula' }, scripts: ['milky-way-animated'] });
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

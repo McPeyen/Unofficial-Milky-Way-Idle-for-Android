@@ -34,7 +34,7 @@ function page() {
     const fire = (name, e) => events[name].forEach((fn) => fn(e));
     return {
         ...api, posts, config, cards, app, context, fire, timer: () => timer, back: () => back(), watch: () => watch(),
-        send: (detail) => fire('mwi-living-combat', { detail }),
+        send: (detail) => fire('milky-way-animated', { detail }),
         hide: (hidden) => { document.hidden = hidden; fire('visibilitychange'); },
         at: (ms) => { now = ms; const fn = frame; frame = null; if (fn) fn(); },
     };
@@ -141,7 +141,7 @@ test('a celebration sounds as its card appears, including queued cards', () => {
     assert.ok(p.posts.every((m) => m.type === 'sound'));
 });
 
-test('skill and item updates sound without Living Combat or celebration cards', () => {
+test('skill and item updates sound without Milky Way Animated or celebration cards', () => {
     const p = page(), itemHrid = '/items/star', skillHrid = '/skills/milking';
     p.config.celebrations = false;
     p.context.localStorageUtil = { getInitClientData: () => ({
@@ -216,22 +216,22 @@ test('hidden and floating scenes spend none of the next visible frame’s budget
 
 test('the offer is not spent under a window of the game', () => {
     const p = page();
-    p.config.sound = false; p.context.MWILivingCombat = { cfg: { on: true } }; p.context.document.layers = [{}];
+    p.config.sound = false; p.context.MilkyWayAnimated = { cfg: { on: true } }; p.context.document.layers = [{}];
     p.app.offerSound(); p.watch();
     assert.deepEqual([p.cards.length, p.posts.length], [0, 0]);
     p.context.document.layers = []; p.watch();
     assert.deepEqual([p.cards.length, p.posts.map((m) => m.type)], [1, ['soundOffered']]);
 });
 
-test('offer waits for Living Combat and disappears after 20 seconds, Back or a decision', () => {
+test('offer waits for Milky Way Animated and disappears after 20 seconds, Back or a decision', () => {
     for (const action of ['timeout', 'back', 'no', 'yes']) {
         const p = page();
         p.config.sound = false;
         p.app.offerSound();
         assert.equal(p.cards.length, 0);
-        p.context.MWILivingCombat = { cfg: { on: false } };
+        p.context.MilkyWayAnimated = { cfg: { on: false } };
         p.watch(); assert.equal(p.cards.length, 0);
-        p.context.MWILivingCombat.cfg.on = true;
+        p.context.MilkyWayAnimated.cfg.on = true;
         p.watch(); assert.equal(p.cards.length, 1);
         assert.equal(p.timer().ms, 20000);
         if (action === 'timeout') p.timer().fn();

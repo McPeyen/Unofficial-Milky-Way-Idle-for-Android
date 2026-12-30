@@ -85,10 +85,10 @@ describe('the bench', { concurrency: 3 }, () => {
         } finally { await g.close(); }
     });
 
-    test('Living Combat runs on it', async () => {
-        const g = await open({ view: 'phone', page: 'combat', scripts: ['living-combat'] });
+    test('Milky Way Animated runs on it', async () => {
+        const g = await open({ view: 'phone', page: 'combat', scripts: ['milky-way-animated'] });
         try {
-            await g.until(`!!window.MWILivingCombat&&!!document.querySelector('[class*="mlc-"]')`);
+            await g.until(`!!window.MilkyWayAnimated&&!!document.querySelector('[class*="mwan-"]')`);
             assert.deepEqual(texts(g.errors), []);
         } finally { await g.close(); }
     });

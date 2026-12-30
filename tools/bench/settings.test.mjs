@@ -43,15 +43,15 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             await g.configure({ mobileView: false }); await ours(g); await g.configure({ mobileView: true }); await ours(g);
         }),
 
-        on('lives with the tabs of Living Combat and other scripts', { page: 'settings', scripts: ['living-combat'] }, async (g) => {
-            const five = ['Profile', 'Game', 'Chat', 'Account', 'Living Combat'];
-            await g.until(`!!document.querySelector('.mlc-key')`);
+        on('lives with the tabs of Milky Way Animated and other scripts', { page: 'settings', scripts: ['milky-way-animated'] }, async (g) => {
+            const five = ['Profile', 'Game', 'Chat', 'Account', 'Milky Way Animated'];
+            await g.until(`!!document.querySelector('.mwan-key')`);
             await label(g);
             const sorted = async () => { const now = await look(g); now.tabs.sort(); now.chosen.sort(); return now; };
             const both = { tabs: [...five, 'App'].sort() };
-            await tab(g, 'Living Combat'); assert.deepEqual(await sorted(), { ...both, lit: ['Living Combat'], chosen: ['Living Combat', 'Profile'], panels: ['mlc-panel'] });
+            await tab(g, 'Milky Way Animated'); assert.deepEqual(await sorted(), { ...both, lit: ['Milky Way Animated'], chosen: ['Milky Way Animated', 'Profile'], panels: ['mwan-panel'] });
             await tab(g, 'App'); assert.deepEqual(await sorted(), { ...both, lit: ['App'], chosen: ['App'], panels: ['mwa-settings'] });
-            await tab(g, 'Living Combat'); assert.deepEqual((await sorted()).panels, ['mlc-panel']);
+            await tab(g, 'Milky Way Animated'); assert.deepEqual((await sorted()).panels, ['mwan-panel']);
             await g.ev('__mwiApp.openSettings()'); await g.settle(300); assert.deepEqual(await sorted(), { ...both, lit: ['App'], chosen: ['App'], panels: ['mwa-settings'] });
             await tab(g, 'Profile'); await game(g, 'Profile');
             // One that puts the others away by hand, as Toolasha does

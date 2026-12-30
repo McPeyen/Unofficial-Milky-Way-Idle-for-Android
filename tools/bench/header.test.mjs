@@ -86,7 +86,7 @@ test('header', { concurrency: 3 }, async (t) => {
             assert.equal(await isOpen(g), false);
             assert.match(await g.ev(`document.querySelector('[class*="NavigationBar_active__"] use').getAttribute('href')`), /#foraging$/);
         }),
-        on('a fight shows HP, also with Living Combat', { page: 'combat', scripts: ['living-combat'] }, async (g) => {
+        on('a fight shows HP, also with Milky Way Animated', { page: 'combat', scripts: ['milky-way-animated'] }, async (g) => {
             await g.ev(`__bench.fight.stop();window.left=__bench.fight.hit('m0','p0',300)`); await g.settle(300);
             const { hp } = await g.ev('__mwiApp.status()');
             assert.equal(hp.now, await g.ev('left'));

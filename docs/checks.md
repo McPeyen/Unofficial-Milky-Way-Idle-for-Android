@@ -1,6 +1,6 @@
 # Before a release
 
-Run these from the app repo after bundling Living Combat. Use Node 24.
+Run these from the app repo after bundling Milky Way Animated. Use Node 24.
 
 ```sh
 node --test tools/check-game.test.mjs tools/mods.test.mjs
@@ -13,7 +13,7 @@ The Node tests run offline. If the sandbox blocks subprocesses, add `--test-isol
 | Exit | What to do |
 | --- | --- |
 | 0 | The names are present. Test the debug APK too. A name can survive a change in meaning or position. |
-| 1 | Follow each file and line under `app/src/main/assets/`. Find the current name in the public build, check how the game uses it and update the selector or handler. Keep class stems without build hashes. Check optional extras too. For Living Combat, carry the fix into its source before the next bundle. Rerun both Node checks. |
+| 1 | Follow each file and line under `app/src/main/assets/`. Find the current name in the public build, check how the game uses it and update the selector or handler. Keep class stems without build hashes. Check optional extras too. For Milky Way Animated, carry the fix into its source before the next bundle. Rerun both Node checks. |
 | 2 | The check could not finish. Check the error, connection and manifest paths, then retry. |
 
 On the APK, change between Classic View and Mobile View, rotate the phone, open More and press Back. Check that Classic View has the game’s own sidebar, header and chat. Try the affected page with its optional extras enabled.

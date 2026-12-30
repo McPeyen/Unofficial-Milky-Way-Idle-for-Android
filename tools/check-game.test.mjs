@@ -5,7 +5,7 @@ import { check, collect, readGame } from './check-game.mjs';
 test('a new build hash works, a renamed class reports both files and lines', () => {
     const refs = [
         ...collect('mods/core.js', "\ncls('Door_open')\n['_closeButton',\n 'Door_label'].map(cls)"),
-        ...collect('bundled/living-combat.user.js', '[class*="Door_"]\n[class*="Door_open__"]'),
+        ...collect('bundled/milky-way-animated.user.js', '[class*="Door_"]\n[class*="Door_open__"]'),
     ];
     const game = '.Door_open__new-hash .Page_closeButton__abc .Door_label__xyz{}';
     assert.equal(check(refs, game).checked, 4);
@@ -14,7 +14,7 @@ test('a new build hash works, a renamed class reports both files and lines', () 
     assert.equal(failed, 1);
     assert.deepEqual(missing, [
         { file: 'mods/core.js', line: 2, kind: 'class', name: 'Door_open__' },
-        { file: 'bundled/living-combat.user.js', line: 2, kind: 'class', name: 'Door_open__', optional: 'Living Combat' },
+        { file: 'bundled/milky-way-animated.user.js', line: 2, kind: 'class', name: 'Door_open__', optional: 'Milky Way Animated' },
     ]);
     assert.equal(check(refs, game.replace('Door_label', 'Door_caption')).missing[0].line, 4);
 });
@@ -22,7 +22,7 @@ test('a new build hash works, a renamed class reports both files and lines', () 
 test('literal and generated MUI names are checked, unrelated script classes are skipped', () => {
     const refs = collect('mods/a.js', `
         .MuiModal-root.Mui-selected [class*="MuiTooltip-popper"]
-        [class*="mwi-icon"][class*="tm-a"][class*="mlc-x"] cls('mwa-bar')
+        [class*="mwi-icon"][class*="tm-a"][class*="mwan-x"] cls('mwa-bar')
     `);
     const game = 'slots("MuiModal",["root","backdrop"]); ".Mui-selected"; slots("MuiTooltip",["other"])';
     assert.equal(refs.length, 3);
@@ -30,7 +30,7 @@ test('literal and generated MUI names are checked, unrelated script classes are 
 });
 
 test('dispatch methods, callbacks and mapped selectors from the bundle', () => {
-    const refs = collect('living-combat.user.js', `
+    const refs = collect('milky-way-animated.user.js', `
         const HANDLERS = {
             town_joined(m) {},
             town_left: leave,

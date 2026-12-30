@@ -55,7 +55,7 @@ function limitFeel(batch, history, now) {
         if (!important && ordinary >= (saveHit ? 3 : 4)) continue;
         if (!reward && played.length >= 5 && !played.some((r) => r.reward)) continue;
         if (!reward && saveHit && played.length >= (played.some((r) => r.reward) ? 5 : 4)) continue;
-        // The same find can arrive through both Living Combat and a celebration.
+        // The same find can arrive through both Milky Way Animated and a celebration.
         if (recent.some((r) => r.id === e.id && (e.id === 'rare' || now - r.at < 80))) continue;
         sounds.push(e);
         const entry = { at: now, id: e.id, important, ownHit: e.ownHit, reward };
@@ -90,7 +90,7 @@ function flushFeel() {
     }
     if (result.haptic) post('haptic', { kind: result.haptic });
 }
-addEventListener('mwi-living-combat', (e) => feel(e.detail));
+addEventListener('milky-way-animated', (e) => feel(e.detail));
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) { pendingFeel.length = 0; feelHistory = []; }
 });
@@ -115,7 +115,7 @@ function dismissSound(yes = false) {
 function checkSoundOffer() {
     if (offerState !== 'active') return;
     if (config.sound) { offerState = 'closed'; dismissSound(); return; }
-    const combat = window.MWILivingCombat;
+    const combat = window.MilkyWayAnimated;
     if (stage !== 'game' || !combat || !combat.cfg || !combat.cfg.on || document.hidden) { dismissSound(); return; }
     if (offerCard || app.asksView?.() || openLayers().length) return; // one question at a time, and where it can be seen
     offerCard = el('aside');
@@ -125,7 +125,7 @@ function checkSoundOffer() {
     no.onclick = () => dismissSound();
     yes.onclick = (e) => { if (e.isTrusted) dismissSound(true); };
     buttons.append(no, yes);
-    offerCard.append(T('Living Combat has sound now. Turn it on?', 'Living Combat 现在有音效了。要开启吗？'), buttons);
+    offerCard.append(T('Milky Way Animated has sound now. Turn it on?', 'Milky Way Animated 现在有音效了。要开启吗？'), buttons);
     document.body.append(offerCard);
     post('soundOffered');
     offerTimer = setTimeout(dismissSound, 20000);

@@ -16,7 +16,7 @@ The features below describe the next release. Check the notes on GitHub to see w
 
 The app opens in **Classic View**, the game's own layout with its sidebar. The first time, a card offers **Mobile View**. Tap the one you want. You can change this in **Settings**, under **App**, and the page follows at once. On a tablet or an unfolded phone both look the same: the game's own layout.
 
-Themes, reminders, sound, vibration, Living Combat, scripts and the floating window work in both views. Back closes open panels before you leave the game. You choose the theme in the same place: Game, Black, Nebula, Ember or Jade.
+Themes, reminders, sound, vibration, Milky Way Animated, scripts and the floating window work in both views. Back closes open panels before you leave the game. You choose the theme in the same place: Game, Black, Nebula, Ember or Jade.
 
 Mobile View changes these things:
 
@@ -38,9 +38,9 @@ In Mobile View, item menus and dialogs come up from the bottom, within reach of 
 
 In Mobile View, pages slide in from the side of the icon you tapped. Swipe sideways to move between your pinned pages. New items fly into the bag. Android's **Remove animations** setting switches all of this off. A swipe skips pages that ask the game's server for something, such as the guild. Tap those.
 
-## Living Combat, sound and vibration
+## Milky Way Animated, sound and vibration
 
-[Living Combat](app/src/main/assets/bundled/living-combat.user.js) is built in and on by default. Watch your character fight in their costume, with their own weapon, and work with their own tools on skill pages. Tap the gear in a battle or open **Settings** in the game and choose **Living Combat**. The phone version starts at 30 frames per second. You can change that, tone down effects or keep the game's original cards.
+[Milky Way Animated](app/src/main/assets/bundled/milky-way-animated.user.js) is built in and on by default. Watch your character fight in their costume, with their own weapon, and work with their own tools on skill pages. Tap the gear in a battle or open **Settings** in the game and choose **Milky Way Animated**. The phone version starts at 30 frames per second. You can change that, tone down effects or keep the game's original cards.
 
 In **App settings**, choose whether to show effects when you level up or find a rare item. Under **Vibration**, **Taps and rewards** starts on and **Fights** starts off.
 
@@ -61,7 +61,7 @@ Open **Scripts** from your avatar, or from **More** in Mobile View. Choose **Add
 
 Switch scripts on or off, change their order or remove them. Reload when prompted to apply changes. Commands added by scripts are in the avatar menu, or under **More** in Mobile View. Links to other sites can open inside the app when an enabled script runs there too.
 
-The app checks linked scripts for updates after the game loads if a check is due. You can also choose **Check for updates** in **Scripts**. For a local script, choose **Replace from a .js file**. Living Combat updates with the APK.
+The app checks linked scripts for updates after the game loads if a check is due. You can also choose **Check for updates** in **Scripts**. For a local script, choose **Replace from a .js file**. Milky Way Animated updates with the APK.
 
 If the game takes too long to load, choose **Start without scripts**. That start also uses Classic View, whatever you have chosen. Open **Scripts** and disable the problem script. Choose **Reload game** from your avatar menu to run the remaining scripts again.
 
@@ -69,7 +69,7 @@ If the game takes too long to load, choose **Start without scripts**. That start
 
 You sign in directly with the game. The app keeps settings, scripts and the last reported queue on your phone. Android can back up scripts and app settings. The backup rules exclude WebView data, queue snapshots and reminders.
 
-**Only install scripts you trust.** They can read and change the game page, including account details, and make network requests. Installing or updating a linked script contacts its source and may download libraries. Living Combat reads incoming game messages and loads public artwork. It sends no commands to the game.
+**Only install scripts you trust.** They can read and change the game page, including account details, and make network requests. Installing or updating a linked script contacts its source and may download libraries. Milky Way Animated reads incoming game messages and loads public artwork. It sends no commands to the game.
 
 ## Build
 
@@ -81,7 +81,7 @@ Use JDK 21 and Android SDK Platform 35. Run the Gradle wrapper from the project 
 
 The APK at `app/build/outputs/apk/debug/app-debug.apk` installs alongside the release with its own data.
 
-[PageMods.kt](app/src/main/java/com/mcpeyen/unofficialmilkywayidle/PageMods.kt) joins the [page scripts](app/src/main/assets/mods) for the WebView. The app already includes Living Combat. To refresh it from a separate build, run `node tools/bundle-living-combat.mjs path/to/mwi-living-combat.app.user.js` before building the APK.
+[PageMods.kt](app/src/main/java/com/mcpeyen/unofficialmilkywayidle/PageMods.kt) joins the [page scripts](app/src/main/assets/mods) for the WebView. The app already includes Milky Way Animated. To refresh it from a separate build, run `node tools/bundle-milky-way-animated.mjs path/to/milky-way-animated.app.user.js` before building the APK.
 
 ## Test
 

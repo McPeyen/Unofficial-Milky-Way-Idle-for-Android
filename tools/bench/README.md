@@ -11,15 +11,15 @@ Pictures go into `tools/bench/out/` by default. Git ignores this folder.
 - Views: `phone` 393x780, `small` 360x640, `land` 851x360, `landwide` 915x412, `fold` 840x760, `tablet` 1280x752, or `all`
 - Pages: `all`, or names from `PAGES` in `bench.mjs`. Besides the game's pages there are layers: `item`, `dictionary`, `action`, `zone`, `room`, `orderbook`, `avatar`, `header` (the full header, opened), `profile`, `queue`, `chatmenu`, `opened`, `offline`, `more` (our sheet). Any icon name of the game's navigation works too, such as `cooking`
 - `--set='{"theme":"nebula"}'` app settings (the bench starts in Mobile View, `{"mobileView":false}` is Classic View), `--bare` the game without our modules, `--lang=zh`, `--action=milking|crafting|enhancing`
-- `--script=living-combat,stand-in,<file>` userscripts. `stand-in` places elements like those of Toolasha and MWITools, `tools/bench/header-scripts.user.js` adds what they put into the header
-- `--do='<js>'` runs in the page before each picture, `--wait=<ms>` waits before it (Living Combat: 1500)
+- `--script=milky-way-animated,stand-in,<file>` userscripts. `stand-in` places elements like those of Toolasha and MWITools, `tools/bench/header-scripts.user.js` adds what they put into the header
+- `--do='<js>'` runs in the page before each picture, `--wait=<ms>` waits before it (Milky Way Animated: 1500)
 
 `report.json` next to the pictures has the boxes of header, content, chat and bar and all console errors. `from: "mods.js"` is ours. The pages of one view share one page load, so a fight started by `combat` goes on behind the pages after it.
 
 ## Tests
 
     import { open, shutdown } from './bench.mjs';
-    const g = await open({ view: 'phone', page: 'combat', config: { theme: 'jade' }, scripts: ['living-combat'] });
+    const g = await open({ view: 'phone', page: 'combat', config: { theme: 'jade' }, scripts: ['milky-way-animated'] });
 
 - `goto(page)`, `tap(sel)`, `hold(sel)`, `swipe(from, to, { ms, stay })`, `lift()`, `keyboard(true)`, `turn('land')`, `back()`, `configure({…})`
 - `ev(js)`, `until(js)`, `box(sel)`, `shot(file)`, `settle()`, `say(message)` (from the server)

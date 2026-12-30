@@ -1,16 +1,16 @@
-# MWI Living Combat
+# Milky Way Animated
 
 Watch your character fight in their costume, with their own weapon and shield. A melee fighter runs in to strike. An enemy flinches, burns or freezes. Damage numbers appear as blows land.
 
 On skill pages, your character works above the list of actions. Watch them cut wood or cook with the tool they have equipped. A tray shows what the action has brought in.
 
-**Display only.** Living Combat reads messages the game already receives. It never sends anything to the game server or plays for you. It loads the game's public artwork and animates it in your browser.
+**Display only.** Milky Way Animated reads messages the game already receives. It never sends anything to the game server or plays for you. It loads the game's public artwork and animates it in your browser.
 
 ## Getting started
 
 Install the script in a desktop userscript manager and reload Milky Way Idle. Open a battle or a skill page. The controls follow the game's language in English and Chinese.
 
-Open **Settings** in the game and choose **Living Combat**, or click the gear in a battle.
+Open **Settings** in the game and choose **Milky Way Animated**, or click the gear in a battle.
 
 * Choose **Classic** under **Unit cards** to keep the game's cards and still see the animations.
 * Choose whether to show turn order, ability names, damage numbers and status icons.
@@ -28,4 +28,4 @@ Your browser remembers your settings and the gear you have seen on other charact
 
 ## Credits
 
-Living Combat by McPeyen. The script uses the MIT licence. The game, characters and artwork belong to Milky Way Idle. This is an unofficial fan project.
+Milky Way Animated by McPeyen. The script uses the MIT licence. The game, characters and artwork belong to Milky Way Idle. This is an unofficial fan project.

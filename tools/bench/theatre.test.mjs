@@ -15,8 +15,8 @@ const cards = (g) => g.ev(`[...document.querySelectorAll('[class*="CombatUnit_co
 const PLACES = ['combat', 'zones', 'milking', 'cheesesmithing', 'alchemy', 'enhancing', 'inventory', 'marketplace', 'orderbook', 'tasks', 'labyrinth', 'shop', 'cowbells', 'lootlog', 'house', 'guild', 'social', 'achievements', 'leaderboard', 'settings', 'options'];
 
 describe('theatre mode', { concurrency: 3 }, () => {
-    test('every fighter is in view, with and without Living Combat', async (t) => {
-        for (const scripts of [[], ['living-combat']]) {
+    test('every fighter is in view, with and without Milky Way Animated', async (t) => {
+        for (const scripts of [[], ['milky-way-animated']]) {
             const g = await enter({ view: 'land', page: 'combat', scripts });
             try {
                 for (const view of ['land', [740, 360], 'landwide', [640, 360]]) {
@@ -26,7 +26,7 @@ describe('theatre mode', { concurrency: 3 }, () => {
                     assert.equal(seen.length, 9);
                     assert.ok(seen.every((n) => n === 100), `${view}: ${seen}`);
                     assert.equal(area.h, g.height);
-                    // The canvas of Living Combat is larger than the fight and must not make the page scroll
+                    // The canvas of Milky Way Animated is larger than the fight and must not make the page scroll
                     assert.deepEqual(await g.ev(`(()=>{const e=document.querySelector('[class*="BattlePanel_battlePanel__"]').parentElement;return[e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight]})()`), [0, 0], `${view} scrolls`);
                     for (const part of ['BattlePanel_combatConsumableGrid', 'BattlePanel_combatAbilityGrid', 'BattlePanel_buttonsContainer']) { const b = await g.box(part); assert.ok(b && b.x >= area.x + area.w - 1 && b.y + b.h <= g.height, part); }
                 }
@@ -64,12 +64,12 @@ describe('theatre mode', { concurrency: 3 }, () => {
         } finally { await g.close(); }
     });
 
-    test('Living Combat gets the full height on skill pages, with the list beside it', async () => {
-        const g = await enter({ view: 'land', scripts: ['living-combat'] });
+    test('Milky Way Animated gets the full height on skill pages, with the list beside it', async () => {
+        const g = await enter({ view: 'land', scripts: ['milky-way-animated'] });
         try {
             for (const page of ['milking', 'cheesesmithing', 'alchemy', 'enhancing']) {
-                await g.goto(page); await g.until(`!!document.querySelector('.mlc-scene')`);
-                const scene = await g.box('.mlc-scene'), list = await g.box({ alchemy: 'AlchemyPanel_alchemyAction', enhancing: 'EnhancingPanel_enhancingAction' }[page] || 'GatheringProductionSkillPanel_skillActions');
+                await g.goto(page); await g.until(`!!document.querySelector('.mwan-scene')`);
+                const scene = await g.box('.mwan-scene'), list = await g.box({ alchemy: 'AlchemyPanel_alchemyAction', enhancing: 'EnhancingPanel_enhancingAction' }[page] || 'GatheringProductionSkillPanel_skillActions');
                 assert.deepEqual([scene.x, scene.y, scene.h], [56, 0, 360], page);
                 assert.ok(list.x >= scene.x + scene.w - 1 && list.w > 340 && list.h > 200, page + JSON.stringify(list));
             }
@@ -167,7 +167,7 @@ describe('theatre mode', { concurrency: 3 }, () => {
 
     test('the filter in the title of a skill can be typed into, and the title makes room for what scripts add', async () => {
         for (const [page, lang, view] of [['milking', 'en', 'land'], ['cheesesmithing', 'zh', [640, 360]]]) {
-            const g = await enter({ view, page, lang, scripts: ['stand-in', 'living-combat'] });
+            const g = await enter({ view, page, lang, scripts: ['stand-in', 'milky-way-animated'] });
             try {
                 const field = '#mwi-action-filter', isFocused = `document.activeElement.id==='mwi-action-filter'`;
                 const title = await g.ev(`(()=>{const f=document.querySelector('${field}'),t=f.parentElement,r=t.getBoundingClientRect(),n=document.getElementById('mwa-now').getBoundingClientRect(),out=[...t.children].map(e=>e.getBoundingClientRect()).filter(c=>c.width&&(c.right>r.right+1||c.bottom>r.bottom+1));return{out:out.length,clear:r.right<=n.left||r.top>=n.bottom,h:r.height}})()`);
@@ -175,7 +175,7 @@ describe('theatre mode', { concurrency: 3 }, () => {
                 await g.tap(field); await g.keyboard(true); await g.settle(200);
                 const at = await g.box(field), height = await g.ev('innerHeight');
                 assert.ok(at && at.y >= 0 && at.y + at.h <= height && await g.ev(isFocused), `${page}: ${JSON.stringify([at, height])}`);
-                assert.equal(await g.ev(`getComputedStyle(document.querySelector('.mlc-scene')).display`), 'none', 'the rest still makes room');
+                assert.equal(await g.ev(`getComputedStyle(document.querySelector('.mwan-scene')).display`), 'none', 'the rest still makes room');
                 await g.keyboard(false); await g.ev('document.activeElement.blur()'); await g.keyboard(true);
                 assert.equal(await g.box(field), null); await g.keyboard(false);
                 assert.deepEqual(texts(g), []);

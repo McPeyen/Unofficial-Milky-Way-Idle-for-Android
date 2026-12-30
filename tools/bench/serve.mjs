@@ -1,4 +1,4 @@
-// The bench by hand, in a normal browser: node tools/bench/serve.mjs [--port=4331] [--set='{"theme":"nebula"}'] [--script=living-combat,…] [--action=combat]
+// The bench by hand, in a normal browser: node tools/bench/serve.mjs [--port=4331] [--set='{"theme":"nebula"}'] [--script=milky-way-animated,…] [--action=combat]
 // Our modules are read again on every reload. In the console, __bench.say / chat / fight.start() / finish() play the server.
 import http from 'node:http';
 import { answer, GAME_PATH, startScripts } from './files.mjs';

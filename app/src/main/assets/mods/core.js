@@ -215,8 +215,8 @@ const app = window.__mwiApp = {
     back() {
         const event = new CustomEvent('mwi-app-back', { cancelable: true }); // any userscript can claim it
         if (!window.dispatchEvent(event)) return true;
-        const combat = window.MWILivingCombat;
-        if ($('.mlc-modal') && combat && combat.Settings && combat.Settings.close) { combat.Settings.close(); return true; }
+        const combat = window.MilkyWayAnimated;
+        if ($('.mwan-modal') && combat && combat.Settings && combat.Settings.close) { combat.Settings.close(); return true; }
         const top = guard(openLayers)()?.pop(), height = top ? top.z[0] || 0 : -1;
         for (const { run, z } of backHandlers) if (z > height && run()) return true;
         return [() => closeScriptPanel(true), () => closeTop(top), closeNavigation, () => closeScriptPanel(false)].some((close) => guard(close)() === true) ||

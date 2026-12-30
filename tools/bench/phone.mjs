@@ -341,7 +341,7 @@ async function measure({ scene = 'fight', view = 'phone', minutes = 1, effects =
     try {
         if (view !== 'phone') await g.turn(view);
         await SCENES[scene](g);
-        if (effects !== 'off') await g.until('!!window.MWILivingCombat', 5000);
+        if (effects !== 'off') await g.until('!!window.MilkyWayAnimated', 5000);
         await sleep(8000); // the first pictures of a page are always slow
         await g.shot(path.join(OUT, `measure-${name}.png`));
         const pids = [g.pid, await g.renderer()], first = await battery();

@@ -139,7 +139,7 @@ test('the skill scene scales with the window, follows replacements and leaves th
     const { nodes, app, root, events, ctx, round, clicks } = load(t);
     const a = element(), b = element(), stage = element(), page = element();
     a.append(stage); page.append(a, b);
-    nodes.set('.mlc-stage', stage);
+    nodes.set('.mwan-stage', stage);
     app.floating(true);
     assert.equal(stage.parentElement, a);
     assert.equal(a.getAttribute('data-mwa-scene'), '');
@@ -148,7 +148,7 @@ test('the skill scene scales with the window, follows replacements and leaves th
     ctx.innerWidth = 320; ctx.innerHeight = 180; events.get('resize')();
     assert.equal(root.style['--mwa-zoom'], 0.8);
     assert.equal(page.getAttribute('data-mwa-way'), ''); // what lies beside the way to the scene is not rendered
-    b.append(element()); nodes.set('.mlc-stage', b.children[0]); round();
+    b.append(element()); nodes.set('.mwan-stage', b.children[0]); round();
     assert.equal(a.getAttribute('data-mwa-scene'), undefined);
     assert.equal(b.getAttribute('data-mwa-scene'), '');
     app.floating(false);

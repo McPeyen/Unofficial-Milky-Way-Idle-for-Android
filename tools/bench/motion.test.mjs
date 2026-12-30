@@ -52,8 +52,8 @@ test('motion', { concurrency: 3 }, async (t) => {
             assert.equal(await key(g), 'loot');
             assert.equal(await g.ev(`[...document.querySelectorAll('[class*="subPanelContainer"]')].some(e=>e.style.transform||e.style.willChange)`), false);
         }),
-        on('a swipe works over a running fight, also with Living Combat', { page: 'combat', scripts: ['living-combat', 'stand-in'], config: { theme: 'amoled' } }, async (g) => {
-            await g.until(`!!document.querySelector('.mlc-stage')`);
+        on('a swipe works over a running fight, also with Milky Way Animated', { page: 'combat', scripts: ['milky-way-animated', 'stand-in'], config: { theme: 'amoled' } }, async (g) => {
+            await g.until(`!!document.querySelector('.mwan-stage')`);
             await left(g); assert.equal(await key(g), 'loot'); await right(g); assert.equal(await key(g), 'combat');
             await right(g); assert.equal(await key(g), 'milking'); assert.deepEqual(g.errors, []);
         }),
@@ -110,7 +110,7 @@ test('motion', { concurrency: 3 }, async (t) => {
             await g.ev(`(()=>{const w=__bench.me.characterItems.find(i=>!/inventory$/.test(i.itemLocationHrid)&&i.count);__bench.say({type:'items_updated',endCharacterItems:[{...w,count:0},{...w,itemLocationHrid:'/item_locations/inventory',hash:w.hash+'#',count:1}]})})()`);
             await wait(300); assert.deepEqual(await moves(g, 'fly'), []);
         }),
-        on('coins count up, but not to another character', { page: 'milking', scripts: ['living-combat'] }, async (g) => {
+        on('coins count up, but not to another character', { page: 'milking', scripts: ['milky-way-animated'] }, async (g) => {
             const purse = (n) => g.ev(`__bench.say({type:'items_updated',endCharacterItems:[{...__bench.me.characterItems.find(i=>/::\\/items\\/coin::0$/.test(i.hash)),count:${n}}]})`);
             await g.ev(`window.__seen=[];new MutationObserver(()=>{const t=document.querySelector('#mwa-top .purse').textContent;if(t!==__seen.at(-1))__seen.push(t)}).observe(document.querySelector('#mwa-top .purse'),{subtree:true,childList:true,characterData:true})`);
             const seen = async () => { await wait(800); return g.ev('__seen.splice(0)'); };
@@ -118,8 +118,8 @@ test('motion', { concurrency: 3 }, async (t) => {
             await purse(9000); const up = (await seen()).map((s) => +s.replace(',', ''));
             assert.ok(up.length > 5 && up.at(-1) === 9000 && up.every((n, i) => !i || n > up[i - 1] || n === 1200), up.join());
             await g.ev(`__bench.say({...__bench.me})`); const other = await seen(); assert.ok(other.length <= 1, other.join());
-            // Living Combat keeps its tray to itself
-            await g.until(`!!document.querySelector('.mlc-stage')`); await moves(g);
+            // Milky Way Animated keeps its tray to itself
+            await g.until(`!!document.querySelector('.mwan-stage')`); await moves(g);
             await g.ev('__bench.finish()'); await wait(300); assert.deepEqual(await moves(g, 'fly'), []);
         }),
         on('the "More" sheet follows the finger, scrolls, pins and goes with Back', { view: 'small', page: 'milking' }, async (g) => {

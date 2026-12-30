@@ -1,4 +1,4 @@
-// Picture in picture. Keep the skill title laid out: Living Combat uses its size to decide whether to draw.
+// Picture in picture. Keep the skill title laid out: Milky Way Animated uses its size to decide whether to draw.
 (() => {
     const FIGHT = true; // false: a fight shows the plain card as well, with what runs and how long
     // What lies beside the way down to the scene keeps its state, scrolled lists too, but the browser no longer lays it out or paints it
@@ -7,8 +7,8 @@
         html.mwa-float *{backdrop-filter:none!important}
         html.mwa-float{zoom:var(--mwa-zoom)!important;width:400px!important;height:225px!important;overflow:hidden!important;--mwa-bar:0px!important}
         html.mwa-float body{visibility:hidden!important;overflow:hidden!important;background:var(--color-background-game,#131c37)}
-        html.mwa-float body>:not(#root):not(#mwa-watch),html.mwa-float .mlc-quick{display:none!important}
-        html.mwa-float [data-mlc-quick]:not([data-mlc-rail]){padding-top:0!important}
+        html.mwa-float body>:not(#root):not(#mwa-watch),html.mwa-float .mwan-quick{display:none!important}
+        html.mwa-float [data-mwan-quick]:not([data-mwan-rail]){padding-top:0!important}
         html.mwa-float [data-mwa-scene],html.mwa-float #mwa-watch{
             visibility:visible!important;position:fixed!important;top:0!important;left:0!important;z-index:2147483647!important;
             box-sizing:border-box!important;width:400px!important;height:225px!important;max-width:none!important;max-height:none!important;
@@ -28,7 +28,7 @@
     function report() {
         if (!stage) return;
         let ok = false;
-        if (config.floating !== false && game() && !$('#mwa-sheet.open,#mwa-sound,#mwa-view,.mlc-modal') && !layers.length) {
+        if (config.floating !== false && game() && !$('#mwa-sheet.open,#mwa-sound,#mwa-view,.mwan-modal') && !layers.length) {
             try { ok = status().idle === false && !topLayer(); } catch (e) { /* wait for a working header */ }
         }
         if (ok !== reported) { reported = ok; post('watch', { ok }); }
@@ -124,7 +124,7 @@
             document.documentElement.classList[plain ? 'add' : 'remove']('mwa-float-card');
             if (!info.idle && !next && !plain) {
                 if (fighting) showFight();
-                else next = $('.mlc-stage')?.parentElement;
+                else next = $('.mwan-stage')?.parentElement;
             }
             if (scene !== next) {
                 scene?.removeAttribute('data-mwa-scene');

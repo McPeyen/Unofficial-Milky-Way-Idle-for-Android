@@ -26,7 +26,7 @@ class UserScriptManager internal constructor(
     companion object {
         private const val TOOLASHA = "toolasha.js"
         private const val TOOLASHA_URL = "https://greasyfork.org/en/scripts/562662-toolasha/code/script.user.js"
-        private const val BUNDLE = "bundled-living-combat.js"
+        private const val BUNDLE = "bundled-milky-way-animated.js"
         private const val REPAIR_INTERVAL = 60 * 60 * 1000L
         private val interval = TimeUnit.HOURS.toMillis(12)
         private var instance: UserScriptManager? = null
@@ -36,7 +36,7 @@ class UserScriptManager internal constructor(
             val app = context.applicationContext
             return instance ?: UserScriptManager(
                 app.filesDir, app.getDatabasePath("webviewgm"),
-                { app.assets.open("bundled/living-combat.user.js").bufferedReader().use { it.readText() } }
+                { app.assets.open("bundled/milky-way-animated.user.js").bufferedReader().use { it.readText() } }
             ).also { instance = it }
         }
     }
@@ -99,10 +99,10 @@ class UserScriptManager internal constructor(
             null
         }
         val meta = asset?.let { runCatching { ScriptMetadata.parse(it) }.getOrNull() }
-        val old = initial.find { it.id == BUNDLE }
+        val old = initial.find { it.info.isBundled } // whatever it was called in an older version
         val bundle = ScriptEntry(
             ScriptInfo(
-                BUNDLE, meta?.name.orEmpty().ifBlank { "Living Combat" }, "", meta?.version.orEmpty(),
+                BUNDLE, meta?.name.orEmpty().ifBlank { "Milky Way Animated" }, "", meta?.version.orEmpty(),
                 old?.info?.isEnabled ?: true, false, true, 0,
                 if (asset == null) ScriptResult.Reason.STORAGE.name else null
             ),

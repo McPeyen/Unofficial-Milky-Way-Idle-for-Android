@@ -6,7 +6,7 @@
     const HEAD = cls('GamePage_headerPanel'), MAIN = cls('GamePage_mainPanel'), CHAT = cls('GamePage_chatPanel'), COMBAT = cls('CombatPanel_combatPanel'), BATTLE = cls('BattlePanel_battlePanel'), INFO = cls('BattlePanel_infoArea');
     const TABS = cls('TabsComponent_tabsContainer'), QUEST = cls('QuestModal_open');
     const any = (list) => `:is(${list.join()})`; // the names stay next to cls, where tools/check-game.mjs looks for them
-    // The three panels skills have. Living Combat puts its scene behind the title of each.
+    // The three panels skills have. Milky Way Animated puts its scene behind the title of each.
     const SKILL = any(['GatheringProductionSkillPanel_gatheringProductionSkillPanel', 'AlchemyPanel_alchemyPanel', 'EnhancingPanel_enhancingPanel'].map(cls));
     const TITLE = any(['GatheringProductionSkillPanel_title', 'AlchemyPanel_title', 'EnhancingPanel_title'].map(cls));
     const ACTIONS = any(['GatheringProductionSkillPanel_skillActions', 'AlchemyPanel_alchemyAction', 'EnhancingPanel_enhancingAction'].map(cls));
@@ -88,11 +88,11 @@
         ${game}${SKILL}>${TITLE}>:is(input,button){box-sizing:border-box;flex:0 1 7rem;min-width:0;width:auto!important;height:1.5rem;margin:0!important;padding:0 .375rem!important;font-size:.6875rem!important}
         ${game}${SKILL}>${ACTIONS}{grid-row:2;min-width:0;max-width:none;overflow:auto;overscroll-behavior:contain}
         ${game}${SKILL}>${DRINKS}{grid-column:3;grid-row:2;box-sizing:border-box;width:6.5rem;margin:0;border-top:0;border-left:1px solid var(--color-midnight-400,#323450);border-radius:0;overflow:auto}
-        ${game}${SKILL}>.mlc-scene{grid-column:1;grid-row:1/-1;width:var(--mwa-scene);height:auto;margin:0;border-radius:0}
-        ${game}${SKILL}>.mlc-scene~${ACTIONS}{grid-column:2/-1}
-        ${game}${SKILL}>.mlc-scene~${DRINKS}{grid-column:2/-1;grid-row:3;width:auto;border-left:0;border-top:1px solid var(--color-midnight-400,#323450)}
-        ${game}${SKILL}>.mlc-scene~${DRINKS}>${any(['GatheringProductionSkillPanel_label', 'AlchemyPanel_label', 'EnhancingPanel_label'].map(cls))}{display:none}
-        ${typing}#root ${SKILL}>:is(${TITLE},${DRINKS},.mlc-scene):not(:focus-within){display:none}
+        ${game}${SKILL}>.mwan-scene{grid-column:1;grid-row:1/-1;width:var(--mwa-scene);height:auto;margin:0;border-radius:0}
+        ${game}${SKILL}>.mwan-scene~${ACTIONS}{grid-column:2/-1}
+        ${game}${SKILL}>.mwan-scene~${DRINKS}{grid-column:2/-1;grid-row:3;width:auto;border-left:0;border-top:1px solid var(--color-midnight-400,#323450)}
+        ${game}${SKILL}>.mwan-scene~${DRINKS}>${any(['GatheringProductionSkillPanel_label', 'AlchemyPanel_label', 'EnhancingPanel_label'].map(cls))}{display:none}
+        ${typing}#root ${SKILL}>:is(${TITLE},${DRINKS},.mwan-scene):not(:focus-within){display:none}
 
         ${noChat}${CHAT}{position:fixed;z-index:140;top:0;bottom:0;right:0;width:max(22.5rem,45%);height:auto!important;min-height:0;background:var(--color-midnight-700,#20212f);box-shadow:0 0 0 1px var(--color-midnight-400,#323450)}
         ${noChat}${cls('GamePage_chatCollapsed')} ${CHAT}{visibility:hidden}

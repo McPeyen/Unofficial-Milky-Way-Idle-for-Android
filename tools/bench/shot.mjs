@@ -1,6 +1,6 @@
 // Pictures and measurements of the game with our layer on it.
 //   node tools/bench/shot.mjs --view=phone,land --page=combat,inventory --out=<dir> [--set='{"theme":"nebula"}']
-//        [--script=living-combat,stand-in,<file>] [--do='<js run in the page before the picture>'] [--lang=zh] [--bare]
+//        [--script=milky-way-animated,stand-in,<file>] [--do='<js run in the page before the picture>'] [--lang=zh] [--bare]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

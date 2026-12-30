@@ -29,7 +29,7 @@ const kind = ({ which, name }) => (KINDS.find(([w, re]) => w === which && re.tes
 const COUNTERS = ['ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration', 'TaskDuration', 'LayoutCount', 'RecalcStyleCount'];
 const counters = async (g) => Object.fromEntries((await g.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
 
-// Living Combat clears its drawing once for every picture of its own
+// Milky Way Animated clears its drawing once for every picture of its own
 const COUNT = `(()=>{const p=window.__own={n:0,slow:0,stuck:0,worst:0,last:0},P=WebGL2RenderingContext.prototype,was=P.clear;P.clear=function(){const t=performance.now(),d=t-p.last;p.last=t;p.n++;if(d>50)p.slow++;if(d>100)p.stuck++;p.worst=Math.max(p.worst,d);return was.apply(this,arguments)}})()`;
 const own = (g) => g.ev('(()=>{const p=window.__own,r={...p,at:performance.now()};Object.assign(p,{n:0,slow:0,stuck:0,worst:0,last:performance.now()});return r})()');
 
@@ -112,7 +112,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
             const q = await quick(g, g.pids, seconds);
             if (!all.has(name)) all.set(name, []);
             all.get(name).push(q);
-            console.log(`${name}: page ${r(total(q.load, 'page'))} + app ${r(total(q.load, 'app'))} ms/s | ${show(q.load)}\n   main thread: ${Object.entries(q.page).map(([k, v]) => k.replace('Duration', '') + ' ' + r(v)).join(', ')} | frames ${q.gaps.fps.toFixed(1)}/s, >33 ms ${r(q.gaps.slow)}/min, >100 ms ${r(q.gaps.stuck)}/min, worst ${r(q.gaps.worst)} | Living Combat ${q.own.fps.toFixed(1)}/s, >50 ms ${r(q.own.slow)}/min, >100 ms ${r(q.own.stuck)}/min, worst ${r(q.own.worst)} | drawn ${q.drawn.toFixed(1)}/s | ${r(q.mhz)} MHz, graphics chip ${r(q.gpu)} % | errors ${g.errors.length}`);
+            console.log(`${name}: page ${r(total(q.load, 'page'))} + app ${r(total(q.load, 'app'))} ms/s | ${show(q.load)}\n   main thread: ${Object.entries(q.page).map(([k, v]) => k.replace('Duration', '') + ' ' + r(v)).join(', ')} | frames ${q.gaps.fps.toFixed(1)}/s, >33 ms ${r(q.gaps.slow)}/min, >100 ms ${r(q.gaps.stuck)}/min, worst ${r(q.gaps.worst)} | Milky Way Animated ${q.own.fps.toFixed(1)}/s, >50 ms ${r(q.own.slow)}/min, >100 ms ${r(q.own.stuck)}/min, worst ${r(q.own.worst)} | drawn ${q.drawn.toFixed(1)}/s | ${r(q.mhz)} MHz, graphics chip ${r(q.gpu)} % | errors ${g.errors.length}`);
             if ('deep' in o && !round) {
                 console.log('   threads', Object.entries(q.names).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${r(v)}`).join(', '));
                 const f = await functions(g, 10), t = await trace(g, 5);
@@ -122,6 +122,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
             }
         } finally { await g.close(); }
     }
-    if (scripts.length > 1 || all.values().next().value.length > 1) for (const [name, list] of all) { const mean = (f) => sum(list.map(f)) / list.length; console.log(`mean ${name}: page ${r(mean((q) => total(q.load, 'page')))} + app ${r(mean((q) => total(q.load, 'app')))} = ${r(mean((q) => total(q.load, 'page') + total(q.load, 'app')))} ms/s, Living Combat ${mean((q) => q.own.fps).toFixed(1)}/s with >100 ms ${mean((q) => q.own.stuck).toFixed(1)}/min, frames ${mean((q) => q.gaps.fps).toFixed(1)}, >100 ms ${mean((q) => q.gaps.stuck).toFixed(1)}, ${r(mean((q) => q.mhz))} MHz, graphics chip ${r(mean((q) => q.gpu))} %, main ${r(mean((q) => q.load['page: main'] || 0))}, drawn ${mean((q) => q.drawn).toFixed(0)} (${list.map((q) => r(total(q.load, 'page') + total(q.load, 'app'))).join(' ')})`); }
+    if (scripts.length > 1 || all.values().next().value.length > 1) for (const [name, list] of all) { const mean = (f) => sum(list.map(f)) / list.length; console.log(`mean ${name}: page ${r(mean((q) => total(q.load, 'page')))} + app ${r(mean((q) => total(q.load, 'app')))} = ${r(mean((q) => total(q.load, 'page') + total(q.load, 'app')))} ms/s, Milky Way Animated ${mean((q) => q.own.fps).toFixed(1)}/s with >100 ms ${mean((q) => q.own.stuck).toFixed(1)}/min, frames ${mean((q) => q.gaps.fps).toFixed(1)}, >100 ms ${mean((q) => q.gaps.stuck).toFixed(1)}, ${r(mean((q) => q.mhz))} MHz, graphics chip ${r(mean((q) => q.gpu))} %, main ${r(mean((q) => q.load['page: main'] || 0))}, drawn ${mean((q) => q.drawn).toFixed(0)} (${list.map((q) => r(total(q.load, 'page') + total(q.load, 'app'))).join(' ')})`); }
     fs.writeFileSync(path.join(OUT, 'last.json'), JSON.stringify(Object.fromEntries(all), null, 1));
 }

@@ -59,9 +59,9 @@ function userscript(file) {
     const code = fs.readFileSync(file, 'utf8'), get = (key) => (new RegExp(`^// @${key}\\s+(.+)$`, 'm').exec(code) || ['', ''])[1].trim(), at = get('run-at') || 'document-idle';
     return `__bench.script(${JSON.stringify(get('name') || path.basename(file))},${JSON.stringify(at)},function(unsafeWindow,GM,GM_info,GM_getValue,GM_setValue,GM_deleteValue,GM_listValues,GM_addStyle,GM_registerMenuCommand,GM_unregisterMenuCommand,GM_xmlhttpRequest,GM_notification){\n${code}\n});\n//# sourceURL=${path.basename(file)}`;
 }
-export const LIVING_COMBAT = path.join(APP, 'assets/bundled/living-combat.user.js');
+export const MILKY_WAY_ANIMATED = path.join(APP, 'assets/bundled/milky-way-animated.user.js');
 export const STAND_IN = path.join(HERE, 'stand-in.user.js');
-export const scriptPath = (s) => ({ 'living-combat': LIVING_COMBAT, 'stand-in': STAND_IN }[s] || path.resolve(s));
+export const scriptPath = (s) => ({ 'milky-way-animated': MILKY_WAY_ANIMATED, 'stand-in': STAND_IN }[s] || path.resolve(s));
 
 let client = '';
 /** Everything that runs before the page's own code: the made-up server first, then the app's modules, then userscripts. inApp: the app brings both itself. */
