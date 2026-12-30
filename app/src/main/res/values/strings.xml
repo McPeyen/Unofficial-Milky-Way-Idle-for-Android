@@ -94,9 +94,9 @@
 
     <!-- Add script sheet -->
     <string name="add_from_link">From a link</string>
-    <string name="script_link">Link to the script</string>
+    <string name="script_link">Script link</string>
     <string name="paste_link">Paste link</string>
-    <string name="script_name_optional">Name (optional)</string>
+    <string name="script_name_help">Optional</string>
     <string name="adding">Adding…</string>
     <string name="add_file">Choose a .js file</string>
     <string name="add_write_code">Write or paste code</string>
@@ -140,21 +140,21 @@
     <string name="bottom_nav_summary">Puts the game\'s menu at the bottom of the screen, within reach of your thumb.</string>
     <string name="frame">New layout</string>
     <string name="frame_summary">A one-line header, chat that slides up, menus at the bottom, and a wide view when you turn your phone.</string>
-    <string name="section_feedback">Feedback</string>
     <string name="celebrations">Level-up and rare drop effects</string>
     <string name="celebrations_summary">Shows a full-screen effect when something special happens.</string>
-    <string name="vibration">Vibration</string>
+    <string name="section_vibration">Vibration</string>
+    <string name="vibration">Taps and rewards</string>
     <string name="vibration_summary">Vibrate on taps, level-ups and rare finds.</string>
-    <string name="fight_haptics">Fight vibration</string>
+    <string name="fight_haptics">Fights</string>
     <string name="fight_haptics_summary">Vibrate when you hit, land a critical hit, make a kill or go down.</string>
     <string name="section_sound">Sound</string>
     <string name="sound_effects">Sound effects</string>
     <string name="sound_effects_summary">Plays alongside your music. Quiet on silent or vibrate.</string>
     <string name="sound_volume">Volume</string>
     <string name="sound_percent">%1$d%%</string>
-    <string name="sound_fight">Fights</string>
-    <string name="sound_skills">Skills</string>
-    <string name="sound_rewards">Rewards</string>
+    <string name="sound_fight">Fight sounds</string>
+    <string name="sound_skills">Skill sounds</string>
+    <string name="sound_rewards">Reward sounds</string>
     <string name="sound_rewards_summary">Level-ups and rare finds.</string>
     <string name="section_alerts">Alerts</string>
     <string name="alerts">Tell me about</string>
@@ -167,14 +167,15 @@
     <string name="alert_achievement">Achievements</string>
     <string name="alert_rare">Rare finds</string>
     <string name="alerts_allowed">Notifications are allowed</string>
-    <string name="alerts_not_allowed">Notifications are off, so alerts can\'t reach you</string>
+    <string name="alerts_not_allowed">Notifications are off, so alerts and reminders can\'t reach you</string>
     <string name="alerts_allow">Allow notifications</string>
     <string name="alerts_open_settings">Open notification settings</string>
     <string name="floating">Floating window</string>
     <string name="floating_summary">Keep watching in a small window when you leave the app.</string>
     <string name="floating_problem">Open the app to check the game.</string>
     <string name="background_mode">Stay connected in the background</string>
-    <string name="background_mode_summary">Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running, with a permanent notification and more battery use. The two reminders below take a break meanwhile.</string>
+    <string name="background_mode_summary">Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running. It shows a permanent notification and uses more battery. The reminders below pause meanwhile.</string>
+    <string name="section_reminders">Reminders</string>
     <string name="queue_channel">Queue and offline limit</string>
     <string name="queue_finished">Your queue is finished</string>
     <string name="queue_summary">A reminder when your character runs out of work while the app is closed.</string>

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <dimen name="column_width">640dp</dimen>
+
     <style name="QueueWidgetText">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -51,7 +53,22 @@
 
         <item name="materialButtonStyle">@style/Widget.App.Button</item>
         <item name="materialCardViewStyle">@style/Widget.App.Card</item>
+        <item name="snackbarTextViewStyle">@style/Widget.App.SnackbarText</item>
+        <item name="actionOverflowButtonStyle">@style/Widget.App.Overflow</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.Dialog</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.App.BottomSheet</item>
+    </style>
+
+    <!-- At its usual 95 percent plus the space around it, a dialog runs off the edge of a phone 320 dp wide -->
+    <style name="ThemeOverlay.App.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="windowMinWidthMinor">90%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+        <item name="alertDialogStyle">@style/Widget.App.Dialog</item>
+    </style>
+
+    <style name="Widget.App.Dialog" parent="MaterialAlertDialog.Material3">
+        <item name="backgroundInsetStart">16dp</item>
+        <item name="backgroundInsetEnd">16dp</item>
     </style>
 
     <style name="ThemeOverlay.App.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
@@ -70,6 +87,15 @@
     <style name="Widget.App.Button" parent="Widget.Material3.Button">
         <item name="backgroundTint">@color/button_background</item>
         <item name="android:textColor">@color/button_text</item>
+    </style>
+
+    <!-- Two lines are not enough for a sentence in large text -->
+    <style name="Widget.App.SnackbarText" parent="Widget.Material3.Snackbar.TextView">
+        <item name="android:maxLines">6</item>
+    </style>
+
+    <style name="Widget.App.Overflow" parent="Widget.AppCompat.ActionButton.Overflow">
+        <item name="android:minWidth">48dp</item>
     </style>
 
     <style name="Widget.App.Card" parent="Widget.Material3.CardView.Outlined">
@@ -116,6 +142,14 @@
         <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="switchPadding">20dp</item>
+    </style>
+
+    <style name="Widget.App.Heading" parent="android:Widget.TextView">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textAppearance">?attr/textAppearanceTitleLarge</item>
+        <item name="android:textColor">@color/text_primary</item>
     </style>
 
     <style name="Widget.App.SectionTitle" parent="android:Widget.TextView">

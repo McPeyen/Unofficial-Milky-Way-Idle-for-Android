@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.mcpeyen.unofficialmilkywayidle.ScreenColumn xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    app:safeEdges="bottom">
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
@@ -43,13 +45,14 @@
                 android:hint="@string/script_link"
                 app:endIconContentDescription="@string/paste_link"
                 app:endIconDrawable="@drawable/ic_paste"
+                app:endIconMinSize="48dp"
                 app:endIconMode="custom">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/link_field"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:imeOptions="actionNext"
+                    android:imeOptions="actionNext|flagNoExtractUi"
                     android:importantForAutofill="no"
                     android:inputType="textUri"
                     android:maxLength="4000" />
@@ -63,13 +66,14 @@
                 android:layout_marginStart="24dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginEnd="24dp"
-                android:hint="@string/script_name_optional">
+                android:hint="@string/editor_name"
+                app:helperText="@string/script_name_help">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/name_field"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:imeOptions="actionDone"
+                    android:imeOptions="actionDone|flagNoExtractUi"
                     android:importantForAutofill="no"
                     android:inputType="textCapSentences"
                     android:maxLength="200" />
@@ -121,4 +125,4 @@
                 app:icon="@drawable/ic_search" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-</FrameLayout>
+</com.mcpeyen.unofficialmilkywayidle.ScreenColumn>

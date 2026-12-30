@@ -39,8 +39,6 @@
                 android:id="@+id/script_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
                 android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:textColor="@color/text_primary"
                 tools:text="MWI Tools" />
@@ -51,7 +49,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:maxLines="3"
+                android:maxLines="6"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="@color/text_secondary"
                 tools:text="Version 1.2, updated 3 hours ago" />

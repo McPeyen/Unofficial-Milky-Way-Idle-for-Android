@@ -3,15 +3,18 @@ package com.mcpeyen.unofficialmilkywayidle
 import android.app.Dialog
 import android.content.ContentResolver
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
-import android.widget.TextView
+import android.widget.LinearLayout
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.Lifecycle
@@ -106,16 +109,39 @@ class ScriptManagerActivity : AppCompatActivity(), ScriptAdapter.Listener {
     }
 
     private fun setUpInsets() {
-        findViewById<View>(R.id.top_bar).applySafeArea(top = true)
-        findViewById<View>(R.id.content).applySafeArea()
-
         // The list scrolls behind the navigation bar, but its last card can always clear the buttons
+        val topBar = findViewById<View>(R.id.top_bar)
         val bottomArea = findViewById<View>(R.id.bottom_area)
-        bottomArea.applySafeArea(bottom = true)
-        bottomArea.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            if (scriptList.paddingBottom != view.height) {
-                scriptList.post { scriptList.updatePadding(bottom = view.height) }
+        val fit = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            scriptList.post {
+                for (view in listOf(scriptList, emptyState)) {
+                    // The empty state is a column of its own and only needs the bottom
+                    val left = if (view == scriptList) topBar.paddingLeft else 0
+                    val right = if (view == scriptList) topBar.paddingRight else 0
+                    if (view.paddingLeft != left || view.paddingRight != right || view.paddingBottom != bottomArea.height) {
+                        view.updatePadding(left = left, right = right, bottom = bottomArea.height)
+                    }
+                }
             }
+        }
+        topBar.addOnLayoutChangeListener(fit)
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) sitSideBySide(bottomArea as LinearLayout)
+        bottomArea.addOnLayoutChangeListener(fit)
+    }
+
+    /** On its side the phone is too low for the reload bar and the button on top of each other */
+    private fun sitSideBySide(bottomArea: LinearLayout) {
+        bottomArea.orientation = LinearLayout.HORIZONTAL
+        bottomArea.gravity = Gravity.END
+        bottomArea.isBaselineAligned = false
+        addButton.updateLayoutParams<LinearLayout.LayoutParams> { gravity = Gravity.BOTTOM }
+        bottomArea.removeView(reloadBar)
+        bottomArea.addView(reloadBar, 0)
+        reloadBar.updateLayoutParams<LinearLayout.LayoutParams> {
+            width = 0
+            weight = 1f
+            gravity = Gravity.BOTTOM
+            marginEnd = topMargin
         }
     }
 
@@ -173,7 +199,6 @@ class ScriptManagerActivity : AppCompatActivity(), ScriptAdapter.Listener {
         val duration = if (message.removed != null) UNDO_DURATION_MS else Snackbar.LENGTH_LONG
         val snackbar = Snackbar.make(findViewById<View>(R.id.root), message.text, duration)
         snackbar.setAnchorView(addButton)
-        snackbar.view.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.maxLines = 5
         message.removed?.let { removed ->
             snackbar.setAction(R.string.undo) { viewModel.restore(removed) }
         }

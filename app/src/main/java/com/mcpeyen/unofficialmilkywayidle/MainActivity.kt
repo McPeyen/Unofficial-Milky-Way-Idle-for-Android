@@ -720,7 +720,7 @@ class MainActivity : AppCompatActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
             container.updatePadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
-            findViewById<View>(R.id.shell_version).translationY = -bars.bottom.toFloat()
+            overlay.fit(bars)
             js("window.__mwiApp&&window.__mwiApp.keyboard(${insets.isVisible(WindowInsetsCompat.Type.ime())})")
             WindowInsetsCompat.CONSUMED
         }
