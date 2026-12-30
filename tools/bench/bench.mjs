@@ -62,12 +62,13 @@ const PAGES = {
     item: ['loot', click('Item_clickable')], // the menu of an item in the bag
     action: ['milking', click('SkillAction_skillAction')], // the dialog that starts an action
     orderbook: ['marketplace', click('MarketplacePanel_marketItems Item_clickable')],
-    avatar: ['', click('Header_avatar')], // the menu of the character
-    queue: ['', click('QueuedActions_queuedActions')],
+    avatar: ['', async (g) => click(await g.ev(`!!document.getElementById('mwa-top')`) ? '#mwa-top .face' : 'Header_avatar')(g)], // the menu of the character
+    header: ['', async (g) => { if (await g.ev(`!!document.getElementById('mwa-top')`)) { await click('#mwa-top .purse')(g); await g.settle(400); } }], // the full header, which upright phones open as a sheet
+    queue: ['', async (g) => { await PAGES.header[1](g); await click('QueuedActions_queuedActions')(g); }],
     chatmenu: ['', click('ChatMessage_clickable')], // the menu of a player in the chat
     more: ['', click('#mwa-bar button:last-child')], // our own sheet
 };
-export const pages = ['milking', 'combat', 'zones', 'inventory', 'item', 'action', 'marketplace', 'orderbook', 'foraging', 'cheesesmithing', 'alchemy', 'enhancing', 'tasks', 'labyrinth', 'shop', 'cowbells', 'lootlog', 'house', 'guild', 'social', 'achievements', 'leaderboard', 'settings', 'avatar', 'queue', 'chatmenu', 'more'];
+export const pages = ['milking', 'combat', 'zones', 'inventory', 'item', 'action', 'marketplace', 'orderbook', 'foraging', 'cheesesmithing', 'alchemy', 'enhancing', 'tasks', 'labyrinth', 'shop', 'cowbells', 'lootlog', 'house', 'guild', 'social', 'achievements', 'leaderboard', 'settings', 'avatar', 'header', 'queue', 'chatmenu', 'more'];
 
 export async function open({ view = 'phone', page = '', config, scripts = [], action, storage, lang, patch, dpr = 2, wait = true } = {}) {
     if (opened >= MAX_PAGES) await new Promise((r) => queue.push(r));

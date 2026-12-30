@@ -119,3 +119,142 @@ addStyle('mwa-status', `
     .mwa-avatar svg{position:absolute;inset:0;width:100%;height:100%}
     .mwa-avatar svg.small{inset:11.5%;width:77%;height:77%}
 `);
+
+// ── the line ──
+// At rest the game's header lies invisible under the line, so that its menus and scripts find it where they expect it.
+// The slider only moves it while it opens and closes.
+const HEAD = cls('Header_header'), QUEST = cls('QuestModal_open');
+const inHead = (stem) => `html.mwa-f-head ${HEAD.repeat(6)} ${cls(stem)}`; // the game's own rules go six classes deep
+addStyle('mwa-top-style', `
+    html.mwa-f-head{--mwa-top:2.75rem}
+    html.mwa-f-head ${cls('GamePage_headerPanel')}{flex:none;height:var(--mwa-top)}
+    #mwa-top{position:fixed;top:0;left:0;right:0;height:2.75rem;z-index:150;box-sizing:border-box;display:flex;align-items:stretch;background:var(--color-midnight-700,#20212f);color:var(--color-neutral-100,#e7e7e7);font:500 .875rem/1 Roboto,sans-serif;touch-action:none}
+    #mwa-top button{all:unset;box-sizing:border-box;display:flex;align-items:center;min-width:2.75rem;-webkit-tap-highlight-color:transparent;transition:opacity .12s}
+    #mwa-top button:active{opacity:.6}
+    #mwa-top button:focus-visible{outline:2px solid var(--color-space-400,#768ae2);outline-offset:-2px;border-radius:.375rem}
+    #mwa-top .face{flex:none;justify-content:center;position:relative;width:3rem}
+    #mwa-top .news{position:absolute;top:.25rem;right:.25rem;width:.5rem;height:.5rem;border-radius:50%;background:var(--color-orange-550,#ee9a1d);box-shadow:0 0 0 2px var(--color-midnight-700,#20212f)}
+    #mwa-top .run{flex:1;min-width:0;gap:.375rem;padding:0 .25rem}
+    #mwa-top .mwa-icon{flex:none;width:1.125rem;height:1.125rem}
+    #mwa-top b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;line-height:1.4}
+    #mwa-top span:not(.mwa-avatar){flex:none;white-space:nowrap;font-size:.8125rem;font-variant-numeric:tabular-nums;color:var(--color-neutral-400,#a1a1a1)}
+    #mwa-top .left{margin-left:auto}
+    #mwa-top span.hp{color:var(--color-hitpoints,#44d0ad)}
+    #mwa-top .queue{padding:.1875rem .3125rem;border-radius:.375rem;background:var(--color-midnight-500,#2c2e45);font-size:.6875rem;color:var(--color-neutral-100,#e7e7e7)}
+    #mwa-top .purse{flex:none;gap:.25rem;padding:0 .75rem 0 .375rem;justify-content:flex-end}
+    #mwa-top .purse .mwa-icon{width:1rem;height:1rem}
+    #mwa-top .idle b{color:var(--color-orange-550,#ee9a1d)}
+    #mwa-top [hidden]{display:none}
+    #mwa-top .rail{position:absolute;left:0;right:0;bottom:0;height:2px;overflow:hidden;background:var(--color-midnight-400,#323450);pointer-events:none}
+    #mwa-top .rail i{display:block;height:100%;background:var(--color-space-400,#768ae2);transform:scaleX(0);transform-origin:left}
+    #mwa-top .rail.life i{background:var(--color-hitpoints,#44d0ad)}
+
+    html.mwa-f-head ${HEAD}{position:fixed;top:0;left:0;right:0;z-index:149;box-sizing:border-box;width:auto;min-height:0;max-height:82%;overflow:auto;overscroll-behavior:contain;padding:.75rem .75rem 0;display:flex;flex-direction:column;gap:.75rem;background:var(--color-midnight-700,#20212f);border-radius:0 0 1rem 1rem}
+    html.mwa-head-open ${HEAD}{z-index:170}
+    html.mwa-f-head:not(.mwa-head-open) ${HEAD},html.mwa-f-head ${HEAD}:has(>${QUEST}){transform:none!important;visibility:hidden!important}
+    html.mwa-f-head ${HEAD}>${QUEST}{position:fixed;inset:0;visibility:visible}
+    html.mwa-f-head ${HEAD}::after{content:"";flex:none;align-self:center;width:2.25rem;height:.25rem;margin-bottom:.5rem;border-radius:1rem;background:var(--color-midnight-100,#454771)}
+    html.mwa-f-head ${HEAD}>:is(${cls('Header_leftHeader')},${cls('Header_rightHeader')}){--font-size-xs:.6875rem;--font-size-sm:.8125rem;--font-size-base:.875rem;--font-size-md:1rem;--spacing-xs:.375rem;--spacing-lg-plus:1.25rem;--spacing-2xl-plus:2.75rem;--item-size-normal:2.75rem;flex:none;width:100%;max-width:none;min-width:0}
+    ${inHead('Header_rightHeader')}{order:-1;flex-direction:row;align-items:flex-start;gap:.5rem}
+    ${inHead('Header_characterInfo')}{flex:1 1 0;min-width:0;width:auto;flex-direction:row-reverse;align-items:flex-start;justify-content:flex-end;gap:.625rem}
+    ${inHead('Header_info')}{min-width:0;align-items:flex-start}
+    ${inHead('Header_questInfo')}{flex:0 1 auto;width:auto;margin:0}
+    ${inHead('Header_quest')}{min-width:8rem;max-width:10rem}
+    ${inHead('Header_task')}{border-color:var(--color-midnight-300,#393a5b);background:var(--color-midnight-600,#26273a)}
+    ${inHead('Header_actionInfo')}{flex-direction:column;gap:.75rem}
+    ${inHead('Header_myActions')}{width:100%;align-items:flex-end;gap:.5rem}
+    ${inHead('Header_actionName')}{flex-wrap:nowrap;height:auto}
+    ${inHead('Header_displayName')}{flex:1;white-space:normal}
+    ${inHead('Header_currentAction')}{flex:1;min-width:0;width:auto;max-width:none;margin:0}
+    ${inHead('Header_progressBarAndButton')}{height:2.75rem}
+    ${inHead('HitpointsBar_hitpointsBar')},${inHead('ManapointsBar_manapointsBar')}{height:1.375rem}
+    ${inHead('Header_stopButtonContainer')}{width:4.5rem}
+    ${inHead('Header_stopButtonContainer')} button{height:2.75rem}
+    ${inHead('QueuedActions_queuedActions')}{min-height:2.75rem;display:grid;align-content:center;box-sizing:border-box}
+    html.mwa-f-head .mwi-appended-stats,html.mwa-f-head :is(.mwi-networth-header,.mwi-market-order-totals){font-size:.6875rem!important}
+    html.mwa-f-head:not(.mwa-head-open) ${cls('Header_characterInfo')}>div:has(>${cls('Header_avatar')}){position:fixed;top:.375rem;left:.5rem;width:2rem;height:2rem;overflow:hidden}
+    html.mwa-f-head:not(.mwa-head-open) ${cls('Header_lootContainer')}{position:fixed;top:3rem;left:3rem;width:auto;margin:0;visibility:visible}
+`);
+
+let top44 = null, topTimer = 0, coinIcon = '';
+const setText = (e, text) => { if (e.textContent !== text) e.textContent = text; e.hidden = !text; };
+
+function drawTop() {
+    clearTimeout(topTimer);
+    if (!top44) return;
+    const { face, run, name, left, hp, queue, purse, amount, rail, fill } = top44, s = status, pictures = JSON.stringify(s.avatar);
+    if (face.dataset.of !== pictures) { face.dataset.of = pictures; face.replaceChildren(avatarPicture(s.avatar), top44.news); }
+    top44.news.hidden = !s.news;
+    if (run.dataset.icon !== s.icon) { run.dataset.icon = s.icon; $('.mwa-icon', run)?.remove(); if (s.icon) run.prepend(spriteIcon(s.icon)); }
+    run.classList.toggle('idle', s.idle);
+    setText(name, s.idle ? T('Idle', '空闲') : s.action);
+    const time = s.endsAt ? leftText(s.endsAt) : '';
+    setText(left, time);
+    setText(hp, s.hp ? s.hp.now.toLocaleString('en-US') : '');
+    setText(queue, s.queued ? '+' + s.queued : '');
+    setText(amount, s.coins === null ? '' : shortCount(s.coins));
+    if (!coinIcon) {
+        const use = $('use[href*="/items_sprite"]');
+        if (use) { coinIcon = hrefOf(use).split('#')[0] + '#coin'; purse.prepend(spriteIcon(coinIcon)); }
+    }
+    run.setAttribute('aria-label', s.idle ? T('Idle. Open the skill used last', '空闲。打开上次使用的技能')
+        : [s.action, time && T(time + ' left', '剩余 ' + time), s.queued && T(s.queued + ' waiting', s.queued + ' 个排队中')].filter(Boolean).join(T(', ', '，')) + T('. Show everything', '。显示全部'));
+    purse.setAttribute('aria-label', (s.coins === null ? '' : T(amount.textContent + ' coins. ', amount.textContent + ' 金币。')) + T('Show the full header', '显示完整顶栏'));
+    rail.classList.toggle('life', !!s.hp);
+    runBar(fill, s.hp ? { value: Math.min(1, s.hp.now / (s.hp.max || 1)) } : s.progress);
+    if (!time || document.hidden) return;
+    const rest = s.endsAt - Date.now();
+    if (rest > 0) topTimer = setTimeout(guard(drawTop), rest < 60000 ? 1000 : (rest % 60000) + 600);
+}
+
+const head = slider({
+    find: () => $(HEAD), side: () => 'top', z: 170, opener: '#mwa-top',
+    onMove: (p) => document.documentElement.classList.toggle('mwa-head-open', p > 0),
+    // A slow pull brings up the game's tooltip for what is under the finger, and it would stay behind
+    onRest: (isOpen) => { if (!isOpen && $$('.MuiTooltip-popper').some(shown)) escape(document); },
+});
+// What was opened from the header lies over it, and Back closes the newest first
+backHandlers.unshift(guard(() => head.isOpen && $$(`.MuiTooltip-popper,.MuiModal-root,${QUEST}`).some(shown) && closeGameLayer()));
+
+function openLastSkill() {
+    const entries = navEntries(), entry = entries.find((e) => e.key === lastSkill) || entries.find((e) => SKILLS.includes(e.key));
+    if (entry) go(entry);
+}
+function buildTop() {
+    const bar = el('div'), face = el('button', 'face'), run = el('button', 'run'), purse = el('button', 'purse'), rail = el('div', 'rail'), fill = el('i');
+    bar.id = 'mwa-top';
+    for (const b of [face, run, purse]) b.type = 'button';
+    face.setAttribute('aria-label', T('Character menu', '角色菜单'));
+    top44 = { bar, face, run, purse, rail, fill, news: el('i', 'news'), name: el('b'), left: el('span', 'left'), hp: el('span', 'left hp'), queue: el('span', 'queue'), amount: el('span') };
+    run.append(top44.name, top44.left, top44.hp, top44.queue);
+    purse.append(top44.amount);
+    rail.append(fill);
+    bar.append(face, run, purse, rail);
+    face.addEventListener('click', guard(() => { buzz('tap'); press($(cls('Header_avatar'))); }));
+    run.addEventListener('click', guard(() => { if (status.idle) openLastSkill(); else { buzz('tap'); head.open(); } }));
+    purse.addEventListener('click', guard(() => { buzz('tap'); head.open(); }));
+}
+const headPart = feature('head', {
+    when: () => framed() && NARROW.matches && !sideways() && !!$(cls('GamePage_gamePanel')),
+    needs: { panel: cls('GamePage_headerPanel'), header: HEAD, name: cls('Header_displayName'), avatar: cls('Header_avatar') },
+    on: buildTop,
+    update() {
+        if (!top44.bar.isConnected) { document.body.append(top44.bar); drawTop(); }
+        if (!coinIcon && $('use[href*="/items_sprite"]')) drawTop();
+        head.keep();
+    },
+    off() {
+        clearTimeout(topTimer);
+        head.free();
+        document.documentElement.classList.remove('mwa-head-open');
+        top44?.bar.remove();
+        top44 = null;
+    },
+});
+addEventListener('mwa-status', guard(drawTop));
+addEventListener('resize', headPart);
+document.addEventListener('visibilitychange', guard(drawTop));
+// These lead to another page or open a window of their own, and the header would be in the way
+document.addEventListener('click', guard((event) => {
+    if (head.isOpen && event.target.closest && event.target.closest(`${cls('Header_avatarMenu')} button,${cls('Header_quest')}`)) head.close();
+}), true);
