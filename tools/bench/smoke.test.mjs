@@ -64,7 +64,10 @@ describe('the bench', { concurrency: 3 }, () => {
             await g.keyboard(false);
 
             await g.ev(`__bench.chat('general','a line from the server')`);
+            await g.ev('window.__mwiApp.chat.open()');
             await g.until(`document.querySelector('[class*="Chat_chat__"]').innerText.includes('a line from the server')`);
+            await g.back();
+            await g.until('!window.__mwiApp.chat.isOpen');
 
             await g.goto('inventory');
             const top = '[...document.querySelectorAll("*")].filter(e=>e.closest(\'[class*="GamePage_mainPanel__"]\')).reduce((n,e)=>n+e.scrollTop,0)';
