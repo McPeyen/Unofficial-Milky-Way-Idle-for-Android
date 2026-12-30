@@ -27,33 +27,54 @@ Step into Milky Way Idle, a multiplayer idle game that combines classic RPG elem
 
 ## Unofficial Milky Way Idle for Android Features
 
-- **Custom JavaScript Support:** Run custom scripts to enhance your gameplay experience
-  - Support for both URL-based and inline JavaScript  
- 
-- **Script Manager:** Control all of your scripts! Accessed via Settings → Game → Script Manager
-  - Enable scripts
-  - Disable scripts
-  - Delete scripts
-  - Install new scripts
- 
-- **Built Using webview-gm:** All credit to this library for handling a lot of the script injection logic: [webiew-gm](https://github.com/wbayer/webview-gm)
+- **Made for phones:** The game's side menu becomes a bar at the bottom of the screen, within reach of your thumb.
+  - *More* opens every other page. Hold an icon there to add it to the bar or take it off
+  - Back closes whatever is open in the game first, and then leaves the app
+  - Prefer the game's own menu? Switch *Bottom navigation* off in *App settings*
 
-- **Pre-installed with Toolasha extension:** It has been defaulted to **disabled** and can be enabled through the *Script Manager*
-  - [Toolasha](https://greasyfork.org/en/scripts/562662-toolasha)
+- **Animated fights and skills:** [Living Combat](app/src/main/assets/bundled) is built in and switched on, with settings that suit phones. Change them with the gear in a battle, or switch it off under *Scripts*
+
+- **Level-ups and rare finds:** A short effect and a vibration when something special happens
+
+- **Alerts:** Notifications when you go idle, get a whisper, sell something on the market and more. Pick the ones you want in *App settings*
+  - They arrive while the app is still in memory. Android may close it after a while
+  - *Stay connected in the background* keeps the game running after you leave the app. It is off by default, shows a permanent notification and uses more battery
+
+- **Themes:** Game, Black, Nebula, Ember and Jade
+
+- **Script Manager:** Run userscripts to enhance your gameplay experience. Open it with *More → Scripts*, or from the menu behind your avatar
+  - Browse Greasy Fork inside the app and press *Install*
+  - Add a script from a link, from a `.js` file, or by writing or pasting code
+  - Switch scripts on and off, update, reorder, replace and remove them
+  - Scripts that also work on other sites, such as combat simulators, run on those sites when you open them from the game
+  - A script that fails says so in the list
+
+- **Toolasha ready to go:** [Toolasha](https://greasyfork.org/en/scripts/562662-toolasha) is in the list but switched off. It downloads when you switch it on
+
+Everything the app adds is for display only. It never plays for you.
 
 ## Installation
 
-Download the latest APK release file from this GitHub repository.
+Download the latest APK release file from this GitHub repository. It needs Android 9 or newer.
 
 ## Support
 
-Any changes to the scripts (e.g. enabling, disabling, adding a new one) will require a game reload or an app restart to take effect.
+Any changes to the scripts (e.g. enabling, disabling, adding a new one) will require a game reload to take effect. The app offers one when you leave the Script Manager.
+
+If a script stops the game from loading, start it once without scripts from the screen that says it is taking too long.
 
 Whisper me (*McPeyen*) in game or raise an issue here with any problems.
 
-## Known Issues
+## Building
 
-Some MWI Tools UI elements can get duplicated. Reload the game or restart the app to fix these.
+The project builds with JDK 21 and the Android SDK:
+
+```
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+```
+
+The debug version installs next to the released app. `tools/bundle-living-combat.mjs` puts a new version of Living Combat into the app.
 
 ## Screenshots
 

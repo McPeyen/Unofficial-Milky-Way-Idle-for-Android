@@ -1,0 +1,8 @@
+- The game's menu is now a bar at the bottom of the screen
+- Back closes what is open in the game before leaving the app
+- Animated fights and skills are built in
+- Effects and vibration for level-ups and rare finds
+- Notifications for going idle, whispers, sales and more
+- New themes, start screen and App settings
+- New script manager: install from Greasy Fork inside the app, or add a .js file
+- Scripts run on a new engine, so many more of them work

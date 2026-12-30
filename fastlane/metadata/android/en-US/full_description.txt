@@ -1,5 +1,9 @@
 This is an unofficial Android client for Milky Way Idle with an inbuilt script manager!
 
+Made for phones: a menu bar within reach of your thumb, a Back button that works, animated fights and skills, effects for level-ups and rare finds, themes, and notifications when you go idle or get a whisper.
+
+Script manager: add userscripts from Greasy Fork, a link, a file or your own code, and switch them on and off.
+
 Step into Milky Way Idle, a multiplayer idle game that combines classic RPG elements with automated progression and an active community. Level up skills, manage resources, craft equipment, and battle monsters - all while progressing effortlessly, even when offline.
 
 Automated Progression: Queue up a sequence of actions with offline progress of 10+ hours (or days!). No manual grinding - plan smart and play at your own pace.
