@@ -158,7 +158,20 @@
     <string name="alerts_allow">Allow notifications</string>
     <string name="alerts_open_settings">Open notification settings</string>
     <string name="background_mode">Stay connected in the background</string>
-    <string name="background_mode_summary">Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running, with a permanent notification and more battery use.</string>
+    <string name="background_mode_summary">Keep live game alerts running with a permanent notification. Uses more battery and pauses local reminders.</string>
+    <string name="queue_channel">Queue and offline limit</string>
+    <string name="queue_finished">Your queue is finished</string>
+    <string name="queue_summary">Remind me when my last action should finish while offline.</string>
+    <string name="offline_ends">Offline progress ends</string>
+    <string name="offline_summary">Remind me if I reach the offline limit before my queue ends.</string>
+    <string name="offline_lead">Offline reminder time</string>
+    <string-array name="offline_leads">
+        <item>At the limit</item>
+        <item>15 minutes before</item>
+        <item>1 hour before</item>
+    </string-array>
+    <string name="queue_time">%1$s · %2$s · %3$s</string>
+    <string name="queue_about">%1$s · %2$s · about %3$s</string>
     <string name="manage_scripts">Manage scripts</string>
     <string name="section_about">About</string>
     <string name="about_version">Version %1$s</string>

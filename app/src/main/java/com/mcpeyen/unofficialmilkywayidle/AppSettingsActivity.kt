@@ -73,6 +73,15 @@ class AppSettingsActivity : AppCompatActivity() {
         setUpSwitch(
             R.id.background_switch, R.string.background_mode, R.string.background_mode_summary, settings.backgroundMode
         ) { settings.backgroundMode = it }
+        setUpSwitch(R.id.queue_switch, R.string.queue_finished, R.string.queue_summary, settings.queueAlert) {
+            settings.queueAlert = it
+        }
+        setUpSwitch(R.id.offline_switch, R.string.offline_ends, R.string.offline_summary, settings.offlineAlert) {
+            settings.offlineAlert = it
+            showOfflineLead()
+        }
+        findViewById<View>(R.id.offline_lead_picker).setOnClickListener { pickOfflineLead() }
+        showOfflineLead()
 
         findViewById<View>(R.id.alerts_picker).setOnClickListener { pickAlerts() }
         showPickedAlerts()
@@ -117,6 +126,26 @@ class AppSettingsActivity : AppCompatActivity() {
         append("\n")
         val color = ContextCompat.getColor(this@AppSettingsActivity, R.color.text_secondary)
         inSpans(RelativeSizeSpan(SUMMARY_SCALE), ForegroundColorSpan(color)) { append(summary) }
+    }
+
+    private fun showOfflineLead() {
+        val choices = resources.getStringArray(R.array.offline_leads)
+        findViewById<TextView>(R.id.offline_lead_picker).apply {
+            visibility = if (settings.offlineAlert) View.VISIBLE else View.GONE
+            text = rowText(R.string.offline_lead, choices[LEADS.indexOf(settings.offlineLead)])
+        }
+    }
+
+    private fun pickOfflineLead() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.offline_lead)
+            .setSingleChoiceItems(R.array.offline_leads, LEADS.indexOf(settings.offlineLead)) { dialog, index ->
+                settings.offlineLead = LEADS[index]
+                showOfflineLead()
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun showPickedAlerts() {
@@ -264,5 +293,6 @@ class AppSettingsActivity : AppCompatActivity() {
 
         private const val PROJECT_URL = "https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android"
         private const val SUMMARY_SCALE = 0.875f
+        private val LEADS = listOf(0, 15, 60)
     }
 }

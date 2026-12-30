@@ -2,4 +2,6 @@
 <!-- Android 11 and older. Scripts and settings are backed up; the game login held by the WebView is not. -->
 <full-backup-content>
     <exclude domain="root" path="app_webview/" />
+    <exclude domain="sharedpref" path="queue_snapshots.xml" />
+    <exclude domain="sharedpref" path="queue_alarms.xml" />
 </full-backup-content>
