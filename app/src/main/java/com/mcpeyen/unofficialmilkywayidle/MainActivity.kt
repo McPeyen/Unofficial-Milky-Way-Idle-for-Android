@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
@@ -49,7 +50,9 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -77,6 +80,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sounds: GameSounds
     private var gameShowing = false
     private var watchable = false
+    /** The colour of the page's own header line and bar, when it shows them */
+    private var pageBar: Int? = null
     private var opening = false
     private var prompting = false
     private var updateNotice: Snackbar? = null
@@ -390,8 +395,10 @@ class MainActivity : AppCompatActivity() {
     private fun resetPage() {
         gameShowing = false
         watchable = false
+        pageBar = null
         soundOfferUntil = 0L
         updateFloating()
+        applyBars()
     }
 
     private fun onPageMessage(raw: String, reply: (String) -> Unit) {
@@ -409,11 +416,16 @@ class MainActivity : AppCompatActivity() {
                 gameShowing = !pageFailed && message.optString("stage") == "game"
                 if (!gameShowing) watchable = false
                 updateFloating()
+                applyBars()
                 if (gameShowing) {
                     offerNotifications()
                     offerSound()
                     updateScripts()
                 }
+            }
+            "bar" -> {
+                pageBar = message.optString("color").takeIf { COLOR.matches(it) }?.let(Color::parseColor)
+                applyBars()
             }
             "watch" -> {
                 watchable = message.optBoolean("ok")
@@ -710,6 +722,7 @@ class MainActivity : AppCompatActivity() {
             updateFloating()
             if (hasWindowFocus()) { focusPage(); offerNotifications(); offerSound(); showUpdate() }
         }
+        applyBars()
         ViewCompat.requestApplyInsets(root)
     }
 
@@ -726,7 +739,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyBars() = root.setBackgroundColor(settings.theme.bar)
+    /** The phone's own bars run on in the colour of ours. On its side a phone has no height to spare for the status bar. */
+    private fun applyBars() {
+        root.setBackgroundColor(pageBar ?: settings.theme.bar)
+        val screen = resources.configuration
+        val isLow = screen.orientation == Configuration.ORIENTATION_LANDSCAPE && screen.smallestScreenWidthDp < 480
+        WindowCompat.getInsetsController(window, root).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            val bar = WindowInsetsCompat.Type.statusBars()
+            if (isLow && settings.frame && gameShowing && !overlay.floating) hide(bar) else show(bar)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyBars()
+    }
 
     private fun applyBackgroundMode() = ConnectionService.sync(this, settings.backgroundMode)
 
@@ -749,6 +777,7 @@ class MainActivity : AppCompatActivity() {
     private companion object {
         const val TAG = "MainActivity"
         const val COUNTED_START = "counted_start"
+        val COLOR = Regex("#[0-9a-f]{6}")
         const val OFFER_AFTER = 3
         const val ACTION_WITHOUT_SCRIPTS = "com.mcpeyen.unofficialmilkywayidle.WITHOUT_SCRIPTS"
         const val SLOW_AFTER = 15_000L

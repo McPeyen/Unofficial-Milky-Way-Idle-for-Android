@@ -26,6 +26,8 @@ describe('theatre mode', { concurrency: 3 }, () => {
                     assert.equal(seen.length, 9);
                     assert.ok(seen.every((n) => n === 100), `${view}: ${seen}`);
                     assert.equal(area.h, g.height);
+                    // The canvas of Living Combat is larger than the fight and must not make the page scroll
+                    assert.deepEqual(await g.ev(`(()=>{const e=document.querySelector('[class*="BattlePanel_battlePanel__"]').parentElement;return[e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight]})()`), [0, 0], `${view} scrolls`);
                     for (const part of ['BattlePanel_combatConsumableGrid', 'BattlePanel_combatAbilityGrid', 'BattlePanel_buttonsContainer']) { const b = await g.box(part); assert.ok(b && b.x >= area.x + area.w - 1 && b.y + b.h <= g.height, part); }
                 }
                 assert.deepEqual(texts(g), []);

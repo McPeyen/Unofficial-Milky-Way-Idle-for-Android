@@ -22,6 +22,14 @@ addStyle('mwa-frame', `
     .mwa-grip::before{content:"";width:2.25rem;height:.25rem;border-radius:1rem;background:var(--color-midnight-100,#454771)}
 `);
 
+// The phone's own bars run on in the colour of ours, whatever the theme makes of it
+let barColor;
+watch(() => {
+    const ours = $('#mwa-top') || (hasTheatre() ? $('#mwa-bar') : null);
+    const color = ours ? '#' + (getComputedStyle(ours).backgroundColor.match(/\d+/g) || []).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('') : '';
+    if (color !== barColor) { barColor = color; post('bar', { color }); }
+});
+
 const VEIL = 0.62; // how dark the page behind an open sheet gets
 const STIFF = 420, DAMP = 2 * Math.sqrt(STIFF); // a spring that never overshoots
 const FLING = 0.9; // sheets a second: faster than this, the direction decides and not the place

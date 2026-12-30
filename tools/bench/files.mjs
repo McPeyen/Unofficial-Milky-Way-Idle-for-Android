@@ -64,25 +64,25 @@ export const STAND_IN = path.join(HERE, 'stand-in.user.js');
 export const scriptPath = (s) => ({ 'living-combat': LIVING_COMBAT, 'stand-in': STAND_IN }[s] || path.resolve(s));
 
 let client = '';
-/** Everything that runs before the page's own code: the made-up server first, then the app's modules, then userscripts */
-export function startScripts({ config, scripts = [], action = 'milking', storage = {}, lang = 'en', patch } = {}) {
+/** Everything that runs before the page's own code: the made-up server first, then the app's modules, then userscripts. inApp: the app brings both itself. */
+export function startScripts({ config, scripts = [], action = 'milking', storage = {}, lang = 'en', patch, inApp = false } = {}) {
     client = client || JSON.stringify(clientData());
     let character = characterData({ action });
     if (patch) character = { ...character, ...patch };
-    const world = `const CLIENT=${JSON.stringify(client)},CHARACTER=${JSON.stringify(JSON.stringify(character))},BATTLE=${JSON.stringify(battle())},ME=${ME},STORAGE=${JSON.stringify({ i18nextLng: lang, [`lastSelectedChatTab_${ME}`]: '/chat_channel_types/general', ...storage })};`;
+    const world = `const CLIENT=${JSON.stringify(client)},CHARACTER=${JSON.stringify(JSON.stringify(character))},BATTLE=${JSON.stringify(battle())},ME=${ME},IN_APP=${inApp},STORAGE=${JSON.stringify({ i18nextLng: lang, [`lastSelectedChatTab_${ME}`]: '/chat_channel_types/general', ...storage })};`;
     const fake = `(function(){'use strict';if(window.top!==window)return;${world}\n${fs.readFileSync(path.join(HERE, 'page.js'), 'utf8')}\n})();\n//# sourceURL=bench-page.js`;
-    return [fake, ...(config === false ? [] : [mods(config)]), ...scripts.map((s) => userscript(scriptPath(s)))];
+    return [fake, ...(config === false || inApp ? [] : [mods(config)]), ...scripts.map((s) => userscript(scriptPath(s)))];
 }
 
-/** What the page may load, by path. Null means it does not exist, and must not be asked for anywhere else. */
-export async function answer(url) {
+/** What the page may load, by path. Null means it does not exist, and must not be asked for anywhere else. font: a phone has its own. */
+export async function answer(url, { font = true } = {}) {
     const p = url.pathname;
     if (p === '/__bench/roboto.ttf' && ROBOTO) return file(p, fs.readFileSync(ROBOTO));
     if (p.startsWith('/__bench/v1/')) return api(p.slice('/__bench/v1'.length));
     if (p === '/game_data/market_values.json') return file(p, JSON.stringify(marketValues()));
     if (['/', '/game', '/characterSelect', '/rules'].includes(p)) {
         const page = await gameFile('/'); // without the scripts and fonts of other sites
-        return file('index.html', page.body.toString().replace(/<script src="https?:[^>]*><\/script>/g, '').replace(/<link[^>]*(preconnect|fonts\.googleapis)[^>]*>/g, '').replace('<head>', `<head><style>${FONT_CSS}</style>`));
+        return file('index.html', page.body.toString().replace(/<script src="https?:[^>]*><\/script>/g, '').replace(/<link[^>]*(preconnect|fonts\.googleapis)[^>]*>/g, '').replace('<head>', `<head><style>${font ? FONT_CSS : ''}</style>`));
     }
     return isPublic(p) ? gameFile(p) : null;
 }

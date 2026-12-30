@@ -1,5 +1,5 @@
 // Runs in the page before everything else and plays the game's server. Joined by files.mjs, with CLIENT, CHARACTER,
-// BATTLE, ME and STORAGE in scope. No real socket can be opened from here: the page only ever sees this class.
+// BATTLE, ME, IN_APP and STORAGE in scope. No real socket can be opened from here: the page only ever sees this class.
 
 for (const [key, value] of Object.entries(STORAGE)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
 
@@ -30,7 +30,7 @@ const load = window.fetch;
 window.fetch = (what, ...rest) => load(typeof what === 'string' || what instanceof URL ? local(String(what)) : what, ...rest);
 navigator.sendBeacon = () => true;
 
-window.MwiNative = Object.assign(new EventTarget(), { postMessage(text) { native.push(JSON.parse(text)); if (window.__benchNative) window.__benchNative(text); } });
+if (!IN_APP) window.MwiNative = Object.assign(new EventTarget(), { postMessage(text) { native.push(JSON.parse(text)); if (window.__benchNative) window.__benchNative(text); } });
 window.open = () => null;
 
 let started = null;

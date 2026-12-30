@@ -31,6 +31,23 @@ In the page console, use `__bench.chat('general', 'hi')`, `__bench.fight.start()
 
 `node --test tools/bench/smoke.test.mjs` tries the exported `pages` list upright and sideways. It skips `more` when there is no bar. It also tests that requests to the game API and real sockets are blocked.
 
+## On a real phone
+
+`phone.mjs` puts the same made-up server behind the real app. The app's own modules and scripts come from the app, not from this folder. The phone needs USB debugging and no network at all: the tool refuses to start while the phone is online.
+
+    ./gradlew :app:assembleDebug -PdevName=trial
+    node tools/bench/phone.mjs smoke
+    node tools/bench/phone.mjs measure --scene=fight --view=phone --minutes=1
+    node tools/bench/phone.mjs uninstall
+
+- It only touches the app with the ending `.trial` and clears its data at every start.
+- `smoke` opens every page upright and on its side, uses the real keyboard, touch, Back and Home. Pictures and `report.json` go into `tools/bench/out/phone/`, several pages per picture in `sheet-*.png`.
+- `measure`: `--scene=fight|skill|float`, `--view=phone|land`, `--effects=off` without userscripts, `--motion=on` shows the page's animations although the phone has them switched off. It writes a line per minute and `measure-*.json`. It keeps the screen on.
+- "page" counts the gaps between the page's animation frames, "drawn" is what Android drew for the app (`dumpsys gfxinfo`). The processor's share is of one core, so two busy cores are 200 %.
+- `start()` gives tests the interface of `open()`. Differences: `swipe` always lifts the finger, `type(text)` instead of `keyboard()`, `home()`, `front()`, `reload()`, and `back()` tells whether the app is still in front. `native` stays empty, because the messages go to the real app.
+- Turning goes through `BenchHook` in `app/src/debug`, which release builds do not have.
+- `BENCH_PHONE` names a phone if several are connected, `BENCH_PORT` the port (4401).
+
 ## By hand
 
 `node tools/bench/serve.mjs` and open http://127.0.0.1:4331. Our modules are read again on every reload. Use the browser's device tools for a phone's size.
@@ -48,7 +65,7 @@ The bench downloads the client, styles, pictures and texts into `tools/bench/.ca
 ## What does not work
 
 - Empty or nearly so: labyrinth runs, guild trials, buildings and shop, talismans, Find Party, cowbell offers, a dungeon fight.
-- The desktop browser has no Android status bar or camera cutout. The keyboard only makes the page shorter. Check performance on a phone.
+- The desktop browser has no Android status bar or camera cutout. The keyboard only makes the page shorter. For these and for performance there is `phone.mjs`.
 - In a fight nobody uses up mana or food, and buffs and stuns do not happen.
 
 ## Why nothing gets out

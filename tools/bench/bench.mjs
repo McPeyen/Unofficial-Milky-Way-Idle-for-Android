@@ -18,7 +18,7 @@ const queue = [];
 async function launch() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mwi-bench-'));
     // Second fence next to the one in open(): no host name resolves in this browser, so not even a stray socket gets out
-    const child = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-component-update', '--mute-audio', '--hide-scrollbars', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--ignore-gpu-blocklist', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-component-update', '--mute-audio', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--ignore-gpu-blocklist', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
     const url = await new Promise((resolve, reject) => {
         let text = '';
         const late = setTimeout(() => reject(new Error('The browser did not start: ' + text)), 20000);
@@ -81,6 +81,49 @@ const PAGES = {
 };
 export const pages = ['milking', 'combat', 'zones', 'zone', 'inventory', 'item', 'dictionary', 'action', 'marketplace', 'orderbook', 'foraging', 'cheesesmithing', 'alchemy', 'enhancing', 'tasks', 'labyrinth', 'shop', 'cowbells', 'lootlog', 'house', 'room', 'guild', 'social', 'achievements', 'leaderboard', 'settings', 'options', 'avatar', 'header', 'profile', 'queue', 'chatmenu', 'opened', 'offline', 'more'];
 
+/** What is the same in this browser and on a phone (phone.mjs). g brings ev and settle. */
+export function shared(g) {
+    const { ev, settle } = g;
+    /** Until an expression is true. Fails with its text after a while. */
+    async function until(code, ms = 8000) {
+        const end = Date.now() + ms;
+        for (;;) {
+            const value = await ev(code).catch(() => false);
+            if (value) return value;
+            if (Date.now() > end) throw new Error(`Waited ${ms} ms in vain for: ${code}`);
+            await sleep(40);
+        }
+    }
+    async function point(target) {
+        if (Array.isArray(target)) return { x: target[0], y: target[1] };
+        const at = await ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(css(target))})].find(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden'});if(!e)return null;let r=e.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth){e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});r=e.getBoundingClientRect()}return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+        if (!at) throw new Error('Nothing to touch: ' + target);
+        return at;
+    }
+    return {
+        until, point,
+        async goto(name) {
+            const [key, then] = PAGES[name] || [name];
+            // What lies over the page goes first, as a player would do it
+            for (let i = 0; i < 4 && await ev(`!!(window.__mwiApp&&[...document.querySelectorAll('.MuiModal-root,.MuiTooltip-popper,#mwa-sheet.open,[class*="_modalContainer__"],[class*="QuestModal_open__"],[class*="Header_avatarMenu__"]')].some(e=>e.getBoundingClientRect().height>0&&getComputedStyle(e).visibility!=='hidden')&&__mwiApp.back())`); i++) await sleep(250);
+            if (key) {
+                const found = await ev(`(()=>{const link=[...document.querySelectorAll(${JSON.stringify(css('NavigationBar_navigationLink'))})].find(l=>[...l.querySelectorAll('use')].some(u=>(u.getAttribute('href')||'').endsWith('#${key}')));if(link)link.click();return !!link})()`);
+                if (!found) throw new Error('No such page: ' + name);
+                await settle(60);
+            }
+            if (then) await then(g);
+            await settle();
+            if (!await ev(`!!document.querySelector(${JSON.stringify(css('GamePage_gamePage'))})`)) throw new Error('The game crashed on this page: ' + (await ev('document.body.innerText')).split('\n').slice(2, 6).join(' '));
+            g.page = name;
+            return g;
+        },
+        say: (message) => ev(`__bench.say(${JSON.stringify(message)})`),
+        configure: async (next) => { await ev(`__mwiApp.configure(${JSON.stringify(next)})`); await settle(); },
+        /** The box of the first visible match, or null */
+        box: (sel) => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(css(sel))})].find(e=>{const r=e.getBoundingClientRect();return r.width&&r.height});if(!e)return null;const r=e.getBoundingClientRect(),n=v=>Math.round(v*10)/10;return{x:n(r.x),y:n(r.y),w:n(r.width),h:n(r.height)}})()`),
+    };
+}
+
 export async function open({ view = 'phone', page = '', config, scripts = [], action, storage, lang, patch, dpr = 2, wait = true } = {}) {
     if (opened >= MAX_PAGES) await new Promise((r) => queue.push(r));
     opened++;
@@ -134,50 +177,19 @@ async function openPage({ view, page, config, scripts, action, storage, lang, pa
         if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text);
         return r.result.value;
     }
-    /** Until an expression is true. Fails with its text after a while. */
-    async function until(code, ms = 8000) {
-        const end = Date.now() + ms;
-        for (;;) {
-            const value = await ev(code).catch(() => false);
-            if (value) return value;
-            if (Date.now() > end) throw new Error(`Waited ${ms} ms in vain for: ${code}`);
-            await sleep(40);
-        }
-    }
     /** Until pictures are there and our watchers, which run 5 times a second, have had their turn */
     async function settle(ms = 260) {
         await sleep(ms);
         for (const end = Date.now() + 8000; Date.now() < end && (busy || Date.now() - last < 60);) await sleep(20);
         await ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))');
     }
-    async function point(target) {
-        if (Array.isArray(target)) return { x: target[0], y: target[1] };
-        const at = await ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(css(target))})].find(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden'});if(!e)return null;let r=e.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth){e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});r=e.getBoundingClientRect()}return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);
-        if (!at) throw new Error('Nothing to touch: ' + target);
-        return at;
-    }
     const touch = (type, at) => s('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
 
     const g = {
-        ev, until, settle, errors, blocked, log, view, width, height: fullHeight, send: s,
+        ev, settle, errors, blocked, log, view, width, height: fullHeight, send: s,
         /** Problems that come from our own modules, not from the game or a script */
         get ours() { return errors.filter((e) => e.from === 'mods.js' || /\[MWI app\]/.test(e.text)); },
         native: [],
-        async goto(name) {
-            const [key, then] = PAGES[name] || [name];
-            // What lies over the page goes first, as a player would do it
-            for (let i = 0; i < 4 && await ev(`!!(window.__mwiApp&&[...document.querySelectorAll('.MuiModal-root,.MuiTooltip-popper,#mwa-sheet.open,[class*="_modalContainer__"],[class*="QuestModal_open__"],[class*="Header_avatarMenu__"]')].some(e=>e.getBoundingClientRect().height>0&&getComputedStyle(e).visibility!=='hidden')&&__mwiApp.back())`); i++) await sleep(250);
-            if (key) {
-                const found = await ev(`(()=>{const link=[...document.querySelectorAll(${JSON.stringify(css('NavigationBar_navigationLink'))})].find(l=>[...l.querySelectorAll('use')].some(u=>(u.getAttribute('href')||'').endsWith('#${key}')));if(link)link.click();return !!link})()`);
-                if (!found) throw new Error('No such page: ' + name);
-                await settle(60);
-            }
-            if (then) await then(g);
-            await settle();
-            if (!await ev(`!!document.querySelector(${JSON.stringify(css('GamePage_gamePage'))})`)) throw new Error('The game crashed on this page: ' + (await ev('document.body.innerText')).split('\n').slice(2, 6).join(' '));
-            g.page = name;
-            return g;
-        },
         async tap(target) { const at = await point(target); await touch('touchStart', at); await touch('touchEnd'); await settle(120); },
         async hold(target, ms = 600) { const at = await point(target); await touch('touchStart', at); await sleep(ms); await touch('touchEnd'); await settle(120); },
         /** from and to are [x, y] or selectors. stay leaves the finger on the screen; g.lift() takes it off. */
@@ -192,14 +204,12 @@ async function openPage({ view, page, config, scripts, action, storage, lang, pa
         async keyboard(isOpen) { await size(isOpen ? Math.round(fullHeight - Math.min(300, fullHeight * 0.55)) : fullHeight); await ev(`window.__mwiApp&&__mwiApp.keyboard(${!!isOpen})`); await settle(); },
         /** Turns the phone: the page stays open and changes its size */
         async turn(to) { [width, fullHeight] = sizeOf(to); Object.assign(g, { view: to, width, height: fullHeight }); await size(fullHeight); await settle(); },
-        say: (message) => ev(`__bench.say(${JSON.stringify(message)})`),
         back: async () => { const did = await ev('!!(window.__mwiApp&&__mwiApp.back())'); await settle(); return did; },
-        configure: async (next) => { await ev(`__mwiApp.configure(${JSON.stringify(next)})`); await settle(); },
-        /** The box of the first visible match, or null */
-        box: (sel) => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(css(sel))})].find(e=>{const r=e.getBoundingClientRect();return r.width&&r.height});if(!e)return null;const r=e.getBoundingClientRect(),n=v=>Math.round(v*10)/10;return{x:n(r.x),y:n(r.y),w:n(r.width),h:n(r.height)}})()`),
         async shot(file) { const { data } = await s('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true }); const png = Buffer.from(data, 'base64'); if (file) { fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true }); fs.writeFileSync(file, png); } return png; },
         async close() { if (closed) return; closed = true; subscribers.delete(sessionId); await send('Target.closeTarget', { targetId }).catch(() => 0); await send('Target.disposeBrowserContext', { browserContextId }).catch(() => 0); release(); },
     };
+    Object.assign(g, shared(g));
+    const { until, point } = g;
     // g.native is filled as messages come, so that a test can look at it without asking the page
     await s('Runtime.addBinding', { name: '__benchNative' });
     const before = subscribers.get(sessionId);
