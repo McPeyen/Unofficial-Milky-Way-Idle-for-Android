@@ -1,0 +1,206 @@
+{
+  "defaults": {
+    "n": 5
+  },
+  "cues": [
+    {
+      "id": "swing_light",
+      "name": "SwingLight",
+      "category": "whoosh",
+      "duration": 0.5,
+      "text": "light sword swing through the air, quick airy whoosh"
+    },
+    {
+      "id": "swing_heavy",
+      "name": "SwingHeavy",
+      "category": "whoosh",
+      "duration": 0.7,
+      "text": "heavy two-handed hammer swing, deep slow whoosh"
+    },
+    {
+      "id": "bow",
+      "name": "Bow",
+      "category": "misc",
+      "duration": 0.6,
+      "text": "wooden bow string release, short twang and arrow leaving"
+    },
+    {
+      "id": "cast",
+      "name": "Cast",
+      "category": "magic",
+      "duration": 1,
+      "text": "soft magical spell cast, short shimmering rise"
+    },
+    {
+      "id": "hit_slash",
+      "name": "HitSlash",
+      "category": "impact-metal",
+      "duration": 0.5,
+      "text": "sword blade slicing into leather armour, short metallic slash"
+    },
+    {
+      "id": "hit_smash",
+      "name": "HitSmash",
+      "category": "impact-body",
+      "duration": 0.6,
+      "text": "heavy wooden mace hitting a body, deep dull thud"
+    },
+    {
+      "id": "hit_stab",
+      "name": "HitStab",
+      "category": "impact-body",
+      "duration": 0.4,
+      "text": "spear tip stabbing into thick leather, short tight thud"
+    },
+    {
+      "id": "hit_arrow",
+      "name": "HitArrow",
+      "category": "impact-wood",
+      "duration": 0.5,
+      "text": "arrow hitting a wooden target, short thunk with a tiny rattle"
+    },
+    {
+      "id": "hit_magic",
+      "name": "HitMagic",
+      "category": "magic",
+      "duration": 0.8,
+      "text": "small magical burst impact, soft crackle and sparkle"
+    },
+    {
+      "id": "crit",
+      "name": "Crit",
+      "category": "impact-metal",
+      "duration": 1,
+      "text": "sword hitting a metal shield, hard bright clang",
+      "n": 10
+    },
+    {
+      "id": "heal",
+      "name": "Heal",
+      "category": "magic",
+      "duration": 1.4,
+      "text": "soft sparkling chime, gentle warm magical shimmer",
+      "n": 10
+    },
+    {
+      "id": "kill",
+      "name": "Kill",
+      "category": "cartoon-pop",
+      "duration": 0.6,
+      "text": "soft air puff, cartoon smoke poof",
+      "n": 10
+    },
+    {
+      "id": "down",
+      "name": "Down",
+      "category": "impact-body",
+      "duration": 0.9,
+      "text": "armoured person falling to the ground, heavy body fall with a dull metal rattle"
+    },
+    {
+      "id": "wave",
+      "name": "Wave",
+      "category": "misc",
+      "duration": 1,
+      "text": "single deep war drum hit, low boom"
+    },
+    {
+      "id": "milking",
+      "name": "Milking",
+      "category": "misc",
+      "duration": 0.6,
+      "text": "short squirt of liquid into a metal bucket",
+      "n": 10
+    },
+    {
+      "id": "foraging",
+      "name": "Foraging",
+      "category": "misc",
+      "duration": 0.9,
+      "text": "dry leaves rustling, quick hand movement",
+      "n": 10
+    },
+    {
+      "id": "woodcutting",
+      "name": "Woodcutting",
+      "category": "impact-wood",
+      "duration": 0.7,
+      "text": "axe chopping into a tree trunk, solid woody chop"
+    },
+    {
+      "id": "cheesesmithing",
+      "name": "Cheesesmithing",
+      "category": "impact-metal",
+      "duration": 0.7,
+      "text": "blacksmith hammer striking hot metal on an anvil, clear short ring"
+    },
+    {
+      "id": "crafting",
+      "name": "Crafting",
+      "category": "impact-wood",
+      "duration": 0.5,
+      "text": "small hammer tapping a wooden peg, light dry tap"
+    },
+    {
+      "id": "tailoring",
+      "name": "Tailoring",
+      "category": "misc",
+      "duration": 0.6,
+      "text": "scissors cutting cloth, one short snip",
+      "n": 10
+    },
+    {
+      "id": "cooking",
+      "name": "Cooking",
+      "category": "misc",
+      "duration": 1.2,
+      "text": "oil sizzling in a hot frying pan, short burst",
+      "n": 10
+    },
+    {
+      "id": "brewing",
+      "name": "Brewing",
+      "category": "misc",
+      "duration": 0.8,
+      "text": "thick liquid bubbling in a cauldron, two soft bubble pops"
+    },
+    {
+      "id": "alchemy",
+      "name": "Alchemy",
+      "category": "misc",
+      "duration": 1,
+      "text": "fizzy bubbles in a glass, short effervescent fizz",
+      "n": 10
+    },
+    {
+      "id": "enhancing",
+      "name": "Enhancing",
+      "category": "impact-metal",
+      "duration": 0.9,
+      "text": "small hammer tapping an enchanted metal blade, bright ring with a magical shimmer"
+    },
+    {
+      "id": "done",
+      "name": "Done",
+      "category": "misc",
+      "duration": 0.5,
+      "text": "small cloth bag dropped on a table, soft thump",
+      "n": 10
+    },
+    {
+      "id": "rare",
+      "name": "Rare",
+      "category": "magic",
+      "duration": 1.8,
+      "text": "treasure chest glow, bright magical sparkles rising"
+    },
+    {
+      "id": "level",
+      "name": "Level",
+      "category": "magic",
+      "duration": 2.4,
+      "text": "magical power up, rising bright shimmer",
+      "n": 10
+    }
+  ]
+}

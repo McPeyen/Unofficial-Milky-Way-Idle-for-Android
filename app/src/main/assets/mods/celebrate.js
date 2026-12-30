@@ -119,7 +119,10 @@ function play() {
     card.append(words);
     host.append(card);
     document.body.append(host);
-    buzz(event.big ? 'big' : event.kind);
+    if (!document.hidden) {
+        buzz(event.big ? 'big' : event.kind);
+        feel({ kind: event.kind === 'drop' ? 'rare' : 'level' });
+    }
     if (!calm()) burst(host, event.big, cols);
     playing = setTimeout(() => { host.remove(); play(); }, 2800);
 }
