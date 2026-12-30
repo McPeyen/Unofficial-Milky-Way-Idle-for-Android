@@ -66,7 +66,8 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         paint(); raf = requestAnimationFrame(step);
     }
     function glide(to) {
-        const isTurn = to !== goal; goal = to; isFree = false;
+        attach();
+        const isTurn = to !== goal; goal = to;
         const at = layers.indexOf(layer);
         if (to && at < 0) layers.push(layer); else if (!to && at >= 0) layers.splice(at, 1);
         if (to) addEventListener('touchmove', move, { passive: false }); // only now: it makes the page wait before it scrolls
@@ -85,8 +86,9 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         return false;
     }
     const begin = guard((event) => {
+        if (drag?.isOurs) glide(goal);
         drag = null;
-        if (isFree && !opener || event.touches.length !== 1) return;
+        if (event.touches.length !== 1) return;
         const sheet = find(), t = event.touches[0], opens = !goal && opener && event.target.closest && event.target.closest(opener);
         if (!sheet || !(opens || (goal && (sheet.contains(event.target) || event.target === veil) && !isCovered(layer)))) return;
         const [main, other] = at(t);
@@ -101,7 +103,6 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
             if (!isRight || aside > Math.abs(way) || drag.isField || !sheet || (!drag.opens && scrolled(drag.target, sheet))) { drag = null; return; }
             cancelAnimationFrame(raf); raf = 0;
             Object.assign(drag, { isOurs: true, base: main, from: p });
-            if (drag.opens) { isFree = false; }
         }
         if (event.cancelable && !drag.opens) event.preventDefault(); // an opener has touch-action:none instead
         const to = Math.max(0, Math.min(1, drag.from - ((main - drag.base) * sign()) / size())), dt = Math.max(1, event.timeStamp - drag.when) / 1000;
@@ -114,9 +115,14 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         if (event.timeStamp - was.when > 80) speed = 0; // held still before letting go
         glide(Math.abs(speed) > FLING ? (speed > 0 ? 1 : 0) : p > 0.5 ? 1 : 0);
     });
-    addEventListener('touchstart', begin, { passive: true, capture: true });
-    if (opener) addEventListener('touchmove', (event) => { if (drag && drag.opens) move(event); }, { passive: true });
-    for (const type of ['touchend', 'touchcancel']) addEventListener(type, end, { passive: true, capture: true });
+    const openMove = (event) => { if (drag?.opens) move(event); };
+    function attach() {
+        if (!isFree) return;
+        isFree = false;
+        addEventListener('touchstart', begin, { passive: true, capture: true });
+        if (opener) addEventListener('touchmove', openMove, { passive: true });
+        for (const type of ['touchend', 'touchcancel']) addEventListener(type, end, { passive: true, capture: true });
+    }
     veil.addEventListener('click', () => self.close());
 
     const self = {
@@ -125,10 +131,13 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         close() { if (goal) glide(0); },
         toggle() { glide(goal ? 0 : 1); },
         /** Puts the element where it belongs, also a new one the game has drawn in its place */
-        keep() { isFree = false; if (!raf && !drag) paint(); },
+        keep() { attach(); if (!raf && !drag) paint(); },
         /** Everything back to how the game had it */
         free() {
             cancelAnimationFrame(raf); raf = 0; goal = p = speed = 0; drag = null; isFree = true;
+            removeEventListener('touchstart', begin, true);
+            removeEventListener('touchmove', openMove);
+            for (const type of ['touchend', 'touchcancel']) removeEventListener(type, end, true);
             removeEventListener('touchmove', move, { passive: false }); veil.remove();
             const n = layers.indexOf(layer), e = find();
             if (n >= 0) layers.splice(n, 1);

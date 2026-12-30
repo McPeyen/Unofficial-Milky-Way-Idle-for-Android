@@ -34,8 +34,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
-import org.json.JSONException
-import org.json.JSONObject
 import java.io.IOException
 
 /**
@@ -172,7 +170,7 @@ class SiteActivity : AppCompatActivity() {
 
     /** These pages can only save files, which the user has to agree to in the file picker */
     private fun onPageMessage(raw: String, reply: (String) -> Unit) {
-        val message = try { JSONObject(raw) } catch (_: JSONException) { return }
+        val message = parsePageMessage(raw) ?: return
         if (message.optString("type") == "save") saver.save(message) { reply(PageFileSaver.answer(message, it)) }
     }
 

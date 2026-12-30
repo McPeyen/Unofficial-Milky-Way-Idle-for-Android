@@ -1,9 +1,24 @@
 package com.mcpeyen.unofficialmilkywayidle
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.content.edit
 import org.json.JSONException
 import org.json.JSONObject
+
+/** Elapsed time survives clock corrections. Across boots only the saved wall time is available. */
+data class QueueClock(val wall: Long, val elapsed: Long, val boot: Int) {
+    fun restore(saved: Long, ticks: Long, generation: Int): Long =
+        if (boot >= 0 && generation == boot && ticks in 0..elapsed) wall - (elapsed - ticks) else saved
+
+    companion object {
+        fun now(context: Context) = QueueClock(
+            System.currentTimeMillis(), SystemClock.elapsedRealtime(),
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        )
+    }
+}
 
 /** Keep the original game clock alongside the phone clock, even across a reboot. */
 data class QueueSnapshot(
@@ -22,10 +37,11 @@ data class QueueSnapshot(
     val phoneEnd: Long? get() = endsAt?.let { receivedAt + (it - now) }
     val phoneLimit: Long get() = receivedAt + (limitAt - now)
 
-    fun encode(): String = JSONObject()
+    fun encode(clock: QueueClock? = null): String = JSONObject()
         .put("characterId", characterId).put("name", name)
         .put("action", action).put("actionHrid", actionHrid)
         .put("now", now).put("receivedAt", receivedAt)
+        .put("elapsed", clock?.let { it.elapsed - (it.wall - receivedAt) }).put("boot", clock?.boot)
         .put("endsAt", endsAt ?: JSONObject.NULL).put("limitAt", limitAt)
         .put("about", about).put("idle", idle).put("queued", queued).toString()
 
@@ -63,34 +79,33 @@ data class QueueSnapshot(
             QueueSnapshot(id, name, action, hrid, now, receivedAt, end, limit, about, idle, count.toInt())
         }
 
-        fun decode(raw: String): QueueSnapshot? = try {
+        fun decode(raw: String, clock: QueueClock? = null): QueueSnapshot? = try {
             val message = JSONObject(raw)
-            message.integer("receivedAt")?.let { parse(message, it) }
+            message.integer("receivedAt")?.let { wall ->
+                val received = clock?.restore(wall, message.optLong("elapsed", -1), message.optInt("boot", -1)) ?: wall
+                parse(message, wall)?.copy(receivedAt = received)
+            }
         } catch (_: JSONException) {
             null
         }
     }
 }
 
-class QueueSnapshots(context: Context) {
+class QueueSnapshots(private val context: Context) {
     private val prefs = context.getSharedPreferences("queue_snapshots", Context.MODE_PRIVATE)
 
-    fun read(id: Long): QueueSnapshot? = prefs.getString(id.toString(), null)?.let { QueueSnapshot.decode(it) }
+    fun read(id: Long, clock: QueueClock = QueueClock.now(context)): QueueSnapshot? =
+        prefs.getString(id.toString(), null)?.let { QueueSnapshot.decode(it, clock) }
 
-    fun latest(): QueueSnapshot? = prefs.all.values.mapNotNull { QueueSnapshot.decode(it.toString()) }
-        .maxByOrNull { it.receivedAt }
-
-    fun save(snapshot: QueueSnapshot): Boolean {
-        val previous = read(snapshot.characterId)
-        if (previous != null && previous.now > snapshot.now) return false
+    fun save(snapshot: QueueSnapshot, clock: QueueClock) {
+        val key = snapshot.characterId.toString()
         prefs.edit {
-            if (previous == null && prefs.all.size >= 32) {
+            if (!prefs.contains(key) && prefs.all.size >= 32) {
                 // The page supplies the ids. Bound storage even if it keeps inventing new ones.
                 val oldest = prefs.all.minByOrNull { QueueSnapshot.decode(it.value.toString())?.receivedAt ?: 0 }
                 if (oldest != null) remove(oldest.key)
             }
-            putString(snapshot.characterId.toString(), snapshot.encode())
+            putString(key, snapshot.encode(clock))
         }
-        return true
     }
 }

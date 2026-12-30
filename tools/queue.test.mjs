@@ -16,6 +16,7 @@ function page() {
     const on = (name, fn) => { events[name] = fn; };
     const context = {
         Date: class extends Date { static now() { return context.clock; } }, clock: now - hour,
+        performance: { timeOrigin: now - hour, now: () => context.elapsed }, elapsed: 0, stage: 'game',
         window: {}, document: { hidden: true, addEventListener: on }, guard: (fn) => fn,
         onMessage: on, watch: (fn) => on('render', fn), cls: (stem) => stem,
         $: () => context.header, titled: (s) => s.split('/').pop(),
@@ -35,6 +36,7 @@ test('counts remaining turns and keeps partial progress when hidden despite cloc
     const { context, init, sent, events } = page();
     init([counted(20, 5)]);
     context.clock += 4000;
+    context.elapsed += 4000;
     events.visibilitychange();
     assert.equal(sent.length, 2);
     const q = sent[1];
@@ -51,6 +53,7 @@ test('adds several actions and takes updates by id', () => {
     init([counted(2), { ...counted(8), id: 2 }, { ...counted(7), id: 3 }]);
     assert.equal(sent[0].endsAt, now + 170000);
     context.clock += 10000;
+    context.elapsed += 10000;
     events.action_completed({ endCharacterAction: counted(2, 1) });
     assert.equal(sent.length, 1);
     events.actions_updated({ endCharacterActions: [{ id: 2, isDone: true }] });
@@ -98,12 +101,28 @@ test('efficiency includes boosted levels, action level and consumables', () => {
 test('task speed multiplies action speed with a three second floor', () => {
     const { init, sent, events } = page();
     init([counted(100)], { characterQuests: [{ id: 10, category: '/quest_category/random_task',
-        type: '/quest_type/action', status: '/quest_status/in_progress', actionHrid }],
+        type: '/quest_type/action', status: '/quest_status/in_progress', actionHrid, goalCount: 100 }],
         equipmentTaskActionBuffs: [buff('task_action_speed', 0.25)],
         equipmentActionTypeBuffsMap: { [detail.type]: [buff('action_speed', 1)] } });
     assert.equal(sent[0].endsAt, now + 400000);
     events.house_rooms_updated({ houseActionTypeBuffsMap: { [detail.type]: [buff('action_speed', 1)] } });
     assert.equal(sent.at(-1).endsAt, now + 300000);
+});
+
+test('task speed runs out even across separate entries and is recalculated each estimate', () => {
+    const { init, events, sent } = page();
+    const quest = { id: 10, category: '/quest_category/random_task', type: '/quest_type/action',
+        status: '/quest_status/in_progress', actionHrid, goalCount: 5, currentCount: 4 };
+    const bonuses = { characterQuests: [quest], equipmentTaskActionBuffs: [buff('task_action_speed', 0.25)] };
+    init([counted(1000)], bonuses);
+    assert.equal(sent[0].endsAt, now + 9998000);
+    assert.equal(sent[0].about, true);
+    init([counted(1), { ...counted(999), id: 2 }], bonuses);
+    events.visibilitychange();
+    assert.equal(sent.at(-1).endsAt, now + 9998000);
+    events.quests_updated({ endCharacterQuests: [{ ...quest, currentCount: 5 }] });
+    events.visibilitychange();
+    assert.equal(sent.at(-1).endsAt, now + 10000000);
 });
 
 test('offline limit can precede a finite queue finish', () => {
@@ -147,9 +166,33 @@ test('a phone clock adjustment does not move the current turn in game time', () 
     const { context, events, sent, init } = page();
     init([counted(3)]);
     context.clock += hour + 1000;
+    context.elapsed += 1000;
+    events.visibilitychange();
+    assert.equal(sent.at(-1).now, now + 1000);
+    assert.equal(sent.at(-1).synced, false);
+    context.clock -= hour;
+    context.elapsed += 2000;
     events.pong({ serverTimestamp: now + 1000 });
     assert.equal(sent.at(-1).now, now + 1000);
+    assert.equal(sent.at(-1).synced, true);
     assert.equal(sent.at(-1).endsAt, now + 30000);
+});
+
+test('signing out or selecting another character clears actions before the final visibility event', () => {
+    for (const stage of ['login', 'characters']) {
+        const { context, events, sent, init } = page();
+        init([counted(3)]);
+        assert.equal(sent[0].synced, true);
+        context.stage = stage;
+        events.render();
+        events.visibilitychange();
+        events.actions_updated({ endCharacterActions: [counted(2)] });
+        assert.equal(sent.length, 1);
+        context.stage = 'game';
+        init([], { character: { id: 43, name: 'John' } });
+        assert.equal(sent.at(-1).characterId, 43);
+        assert.equal(sent.at(-1).idle, true);
+    }
 });
 
 test('party actions come first and removing the last action posts idle while hidden', () => {

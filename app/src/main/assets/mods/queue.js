@@ -26,14 +26,21 @@ function queueEstimate(now, hours, started, actions, rates) {
     const result = { now, endsAt: null, limitAt: now + Math.round(hours * 3600000), about: false,
         idle: !actions.length, queued: actions.length };
     if (result.idle) return result;
+    const allowances = new Map();
+    const duration = (n, r) => n > 0 ? Math.max(1, n / (1 + r.efficiency)) * r.ms : 0;
     let end = started;
     for (const [i, action] of actions.entries()) {
         const rate = rates[i];
         if (!rate || rate.about) result.about = true;
         if (!rate || !action.hasMaxCount || !Number.isFinite(rate.ms)) return result;
         // Efficiency is a chance to repeat instantly. Even the last repeat needs one real turn.
-        const left = action.maxCount - (action.currentCount || 0);
-        if (left > 0) end += Math.max(1, left / (1 + rate.efficiency)) * rate.ms;
+        const left = Math.max(0, action.maxCount - (action.currentCount || 0));
+        if (!rate.normal) { end += duration(left, rate); continue; }
+        const available = allowances.get(action.actionHrid) ?? rate.taskLeft;
+        const boosted = Math.min(left, available);
+        allowances.set(action.actionHrid, available - boosted);
+        end += duration(boosted, rate) + duration(left - boosted, rate.normal);
+        if (left > boosted) result.about = true;
     }
     if (end <= now + 30 * 86400000) result.endsAt = Math.round(end);
     return result;
@@ -44,10 +51,10 @@ function queueEstimate(now, hours, started, actions, rates) {
         .map((key) => key + 'ActionTypeBuffsMap');
     const skills = new Map(), tasks = new Map(), maps = {};
     let character, hours, actions = [], details, items, taskBuffs, offset, started, last, waitingForName;
-    const gameTime = () => Date.now() + (offset || 0);
+    const gameTime = () => Math.round(performance.now() + (offset ?? performance.timeOrigin));
     function sync(time) {
         const ms = typeof time === 'number' ? time : Date.parse(time);
-        if (Number.isFinite(ms)) offset = ms - Date.now();
+        if (Number.isFinite(ms)) offset = ms - performance.now();
     }
     function client(data) {
         if (typeof data === 'string') data = JSON.parse(data);
@@ -61,7 +68,7 @@ function queueEstimate(now, hours, started, actions, rates) {
         for (const s of m.endCharacterSkills || m.characterSkills || []) skills.set(s.skillHrid, s.level);
         for (const q of m.endCharacterQuests || m.characterQuests || []) {
             if (q.category === '/quest_category/random_task' && q.type === '/quest_type/action' && q.status === '/quest_status/in_progress')
-                tasks.set(q.id, q.actionHrid);
+                tasks.set(q.id, { hrid: q.actionHrid, left: Math.max(0, q.goalCount - (q.currentCount || 0)) });
             else tasks.delete(q.id);
         }
     }
@@ -69,12 +76,14 @@ function queueEstimate(now, hours, started, actions, rates) {
         const hrid = action.actionHrid, detail = details?.[hrid];
         if (!detail || detail.function === '/action_functions/combat' || hrid.startsWith('/actions/combat/')) return null;
         const buffs = sources.flatMap((key) => maps[key]?.[detail.type] || []);
-        if (taskBuffs && [...tasks.values()].includes(hrid)) buffs.push(...taskBuffs);
-        const r = queueRate(action, detail, items, skills, buffs);
+        const taskLeft = Math.max(0, ...[...tasks.values()].filter((q) => q.hrid === hrid).map((q) => q.left));
+        const normal = queueRate(action, detail, items, skills, buffs);
+        const r = taskBuffs?.length && taskLeft > 0
+            ? { ...queueRate(action, detail, items, skills, buffs.concat(taskBuffs)), normal, taskLeft } : normal;
         if (maps.consumableActionTypeBuffsMap?.[detail.type]?.length) r.about = true;
         return r;
     }
-    function send(force = false) {
+    function send(force = false, synced = false) {
         if (!character || !(hours > 0)) return;
         const info = queueEstimate(gameTime(), hours, started, actions, actions.map(rate));
         const actionHrid = actions[0]?.actionHrid || '';
@@ -85,7 +94,7 @@ function queueEstimate(now, hours, started, actions, rates) {
         if (!force && last && last.actionHrid === actionHrid && last.action === action && last.queued === info.queued &&
             last.about === info.about && last.limitAt - last.now === info.limitAt - info.now &&
             Math.abs(last.limitAt - info.limitAt) < 60000 && Math.abs(last.endsAt - info.endsAt) < 5000) return;
-        post('queue', next);
+        post('queue', { ...next, synced });
         last = next;
     }
     function change(rows, completed) {
@@ -112,13 +121,14 @@ function queueEstimate(now, hours, started, actions, rates) {
         actions = m.characterActions || [];
         if (!details) guard(() => client(window.localStorageUtil?.getInitClientData?.()))();
         update(m);
-        send();
+        send(true, offset != null);
     });
     onMessage('pong', (m) => {
         const old = offset;
         sync(m.serverTimestamp);
-        if (old == null && character) started += offset || 0;
-        if (Math.abs(old - offset) > 1000) send(true);
+        if (offset == null) return;
+        if (old == null && character) started += offset - performance.timeOrigin;
+        if (old == null || Math.abs(old - offset) > 1000) send(true, true);
     });
     for (const type of ['actions_updated', 'action_completed', 'character_info_updated', 'skills_updated', 'quests_updated',
         'new_battle', 'house_rooms_updated', 'moo_pass_buffs_updated', 'community_buffs_updated', 'guild_buffs_updated',
@@ -130,6 +140,14 @@ function queueEstimate(now, hours, started, actions, rates) {
             send();
         });
     }
-    watch(() => { if (waitingForName && $(cls('Header_displayName'))) send(); });
+    let previousStage;
+    watch(() => {
+        if (stage !== previousStage && (stage === 'login' || stage === 'characters')) {
+            character = last = waitingForName = null;
+            actions = [];
+        }
+        previousStage = stage;
+        if (waitingForName && $(cls('Header_displayName'))) send();
+    });
     document.addEventListener('visibilitychange', guard(() => { if (document.hidden) send(true); }));
 })();

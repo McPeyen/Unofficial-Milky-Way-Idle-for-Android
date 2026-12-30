@@ -94,7 +94,8 @@ let playing = null;
 const PALETTE = { level: ['#768ae2', '#a272e4', '#dde2f8', '#2fc4a7'], drop: ['#faa21e', '#ffe08a', '#fcc778', '#ffffff'] };
 
 function celebrate(event) {
-    if (!config.celebrations || document.hidden) return;
+    if (document.hidden) return;
+    if (!config.celebrations) return feel({ kind: event.kind === 'drop' ? 'rare' : 'level' });
     if (queue.length > 3) queue.splice(0, queue.length - 3);
     queue.push(event);
     if (!playing) play();

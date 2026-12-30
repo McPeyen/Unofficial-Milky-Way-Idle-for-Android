@@ -186,6 +186,7 @@
     <string name="queue_body">%1$s has work until %2$s.</string>
     <string name="queue_body_about">%1$s has work until about %2$s.</string>
     <string name="offline_body">%1$s works on %3$s until %2$s.</string>
+    <string name="offline_body_queue">%1$s can keep working until about %2$s, or until something runs out.</string>
     <string name="offline_body_about">%1$s works on %3$s until about %2$s, or until something runs out.</string>
 
     <!-- Home screen -->

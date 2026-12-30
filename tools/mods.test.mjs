@@ -20,7 +20,8 @@ function load(t) {
     const classes = new Set();
     const element = () => ({
         setAttribute: noop, append: noop, replaceChildren: noop, addEventListener: noop,
-        remove() { children.splice(children.indexOf(this), 1); this.isConnected = false; },
+        style: { removeProperty: noop, setProperty: noop }, classList: { toggle: noop },
+        remove() { if (this.isConnected) children.splice(children.indexOf(this), 1); this.isConnected = false; },
         getBoundingClientRect: () => ({ width: 200, height: 300 }),
     });
     nodes.set(panel, element());
@@ -30,26 +31,104 @@ function load(t) {
         querySelector: (s) => nodes.get(s) || null, querySelectorAll: (s) => nodes.has(s) ? [nodes.get(s)] : [],
         hasFocus: noop, addEventListener: noop, getElementById: noop, createElement: element, createElementNS: element,
     };
+    const sent = [], storage = new Map(), handlers = new Map();
+    const key = (type, options) => type + (options === true || options?.capture ? '+' : '');
+    const emit = (type, event) => {
+        for (const k of [type + '+', type]) for (const fn of handlers.get(k) || []) fn(event);
+    };
     const context = {
-        document, navigator: {}, localStorage: { getItem: noop }, addEventListener: noop, innerWidth: 390, innerHeight: 780,
+        document, navigator: {}, localStorage: { getItem: noop, setItem: (k, v) => storage.set(k, JSON.parse(v)) },
+        MwiNative: { addEventListener: noop, postMessage: (s) => sent.push(JSON.parse(s)) }, innerWidth: 390, innerHeight: 780,
+        performance, CustomEvent, dispatchEvent: noop, requestAnimationFrame: (fn) => setTimeout(fn, 16), cancelAnimationFrame: clearTimeout,
+        addEventListener(type, fn, options) {
+            const k = key(type, options);
+            if (!handlers.has(k)) handlers.set(k, new Set());
+            handlers.get(k).add(fn);
+        },
+        removeEventListener(type, fn, options) { handlers.get(key(type, options))?.delete(fn); },
         matchMedia: () => narrow, getComputedStyle: () => ({ visibility: 'visible' }),
         console: { warn: (m) => warnings.push(m), error: (...args) => errors.push(args) },
         setTimeout, clearTimeout, EventTarget, HTMLAnchorElement: class {}, MessageEvent: class { get data() { return ''; } },
         MutationObserver: class { constructor(fn) { change = fn; } observe() {} },
     };
     context.window = context;
-    const { app, feature, config } = runInNewContext(`(function(){ 'use strict'; const config = {};
+    const { app, feature, config, slider, listeners } = runInNewContext(`(function(){ 'use strict'; const config = {};
         ${mods}
-        return { app, feature, config };
+        return { app, feature, config, slider, listeners };
     })()`, context);
     const round = () => { change(); tick(200); };
     tick(200);
     t.after(() => assert.deepEqual(errors, []));
     return {
         app, feature, config, nodes, tick, round, classes, children, warnings,
+        sent, storage, emit, slider, element, document,
+        listenerCount: () => [...handlers.values()].reduce((n, set) => n + set.size, 0),
+        message: (type, data) => listeners[type].forEach((fn) => fn(data)),
         health: () => structuredClone(app.health()), width: (fits) => { narrow.matches = fits; for (const fn of resized) fn(); },
     };
 }
+
+test('a second finger returns the sheet to rest and free releases every window listener', (t) => {
+    const { slider, emit, element, children, listenerCount } = load(t);
+    const before = listenerCount(), sheet = element(), opener = { closest: () => true };
+    sheet.offsetHeight = 100;
+    const s = slider({ find: () => sheet, opener: '.handle' });
+    const touch = (type, y, count = 1) => emit(type, {
+        target: opener, timeStamp: 200 - y, touches: Array(count).fill({ clientX: 0, clientY: y }),
+    });
+    s.keep(); s.keep();
+    assert.equal(listenerCount(), before + 4);
+    touch('touchstart', 100); touch('touchmove', 90); touch('touchmove', 40);
+    assert.equal(sheet.style.transform, 'translateY(50.000%)');
+    touch('touchstart', 40, 2); touch('touchend', 40, 0);
+    assert.equal(sheet.style.visibility, 'hidden');
+    assert.equal(children.length, 0);
+    s.free();
+    assert.equal(listenerCount(), before);
+    touch('touchstart', 100); touch('touchmove', 90); touch('touchmove', 30);
+    assert.equal(children.length, 0);
+    s.open();
+    assert.equal(listenerCount(), before + 5);
+    s.free();
+    assert.equal(listenerCount(), before);
+    s.keep();
+    assert.equal(listenerCount(), before + 4);
+    s.free();
+});
+
+test('rewards sound without cards, except while hidden', (t) => {
+    const { app, sent, children, tick, document } = load(t);
+    app.configure({ sound: true, rewards: true, soundVolume: 60, celebrations: false });
+    app.preview('level'); app.preview('drop'); tick(20);
+    assert.deepEqual(sent.filter((m) => m.type === 'sound').map((m) => m.id), ['level', 'rare']);
+    assert.equal(children.length, 0);
+    document.hidden = true;
+    app.preview('level'); tick(20);
+    assert.equal(sent.filter((m) => m.type === 'sound').length, 2);
+});
+
+test('local finish takes over only the game idle alert until disabled', (t) => {
+    const { app, message, storage } = load(t);
+    app.configure({ alerts: ['notifyIdle', 'notifyWhisper'], localFinish: true });
+    message('init_character_data', { character: { id: 42, name: 'Jane' }, characterSkills: [], characterItems: [] });
+    const alerts = () => storage.get('browserNotificationSettings_42');
+    assert.equal(alerts().notifyIdle, false);
+    assert.equal(alerts().notifyWhisper, true);
+    app.configure({ localFinish: false });
+    assert.equal(alerts().notifyIdle, true);
+});
+
+test('bench launch leaves unrelated old files in the temporary directory alone', async () => {
+    const bench = readFileSync(new URL('bench/bench.mjs', import.meta.url), 'utf8');
+    const removed = [], fs = {
+        readdirSync: () => ['mwi-bench-results'], statSync: () => ({ mtimeMs: 0 }),
+        rmSync: (file) => removed.push(file), mkdtempSync() { throw Error('stop before launch'); },
+    };
+    const launch = runInNewContext(bench.slice(bench.indexOf('async function launch()'), bench.indexOf('export async function shutdown')) + '\nlaunch',
+        { fs, os: { tmpdir: () => 'tmp' }, path: { join: (...parts) => parts.join('/') } });
+    await assert.rejects(launch(), /stop before launch/);
+    assert.deepEqual(removed, []);
+});
 
 function sample(t) {
     const page = load(t), calls = [];
