@@ -15,7 +15,7 @@ The rule: what asks the server happens only inside the player's own event for ex
 | `layout.js` "More", launchers of scripts | `click()` on the script's button | the player's own tap on it | whatever that script does | needs the real event since this review |
 | `layout.js`, `menu.js` script commands | call the function a script has registered | a click on the command | whatever that script does | nothing of the game's is pressed |
 | `header.js` the picture on the left | press the avatar | a click on it | nothing | opens a menu |
-| `chat.js` `fold()` | press the arrow that folds the game's chat | the start, a new drawing, the switch of the setting, a swipe; or the player's tap on Chat | with the whisper tab open and something unread: `update_character_setting` with `whisperReadTime` | in that state only the player's tap on Chat presses it. Tested |
+| `chat.js` `fold()` | press the arrow that folds the game's chat | the start, a new drawing, a change between Classic View and Mobile View, a swipe; or the player's tap on Chat | with the whisper tab open and something unread: `update_character_setting` with `whisperReadTime` | in that state only the player's tap on Chat presses it. Tested |
 | `chat.js` the line with the newest whisper | press the whisper tab | the player's own tap on the line | the same | this is what the tap is for. Needs the real event since this review |
 | `chat.js` the sheet | focus the field, take the focus from it | "whisper to", "link to chat", opening and closing | nothing | the field has no handler for either |
 | `core.js` `closeLayer()`: windows of the game | press the cross, or the background | Back, a pull, a tap beside it or on the cross | nothing | all 40 or so close handlers of the client only change what is shown (read). Back is tested on 13 windows |
@@ -27,7 +27,7 @@ The rule: what asks the server happens only inside the player's own event for ex
 | `float.js` `showFight()` | press Combat | the floating window opens in a fight | nothing | only from a page in `QUIET`, and not while a dialog is open. Tested |
 | `float.js` `showFight()` | press the Battle tab | the floating window opens over the Combat zones | nothing | from no other tab. Tested |
 | `float.js` `restore()` | press the page or the zones tab the player had | the floating window closes | nothing | only what `showFight()` has left. Find Party would send `view_party_list`, so it is never left. Tested |
-| `frame.js` the tap once more | `touchstart` and `touchend` | the player's quick tap, while a sheet is up, on something that is no control | nothing | only the game's notes listen. Buttons, links, tabs, fields and drag handles are left out |
+| `frame.js` the tap once more | `touchstart` and `touchend` | the player's quick tap in Mobile View, while a sheet is up, on something that is no control | nothing | only the game's notes listen. Buttons, links, tabs, fields and drag handles are left out |
 | `layout.js` "More" | focus into the sheet, and back to its button | the sheet has opened or closed | nothing | fields that lose the focus only tidy up what was typed (read). A field elsewhere keeps it |
 | `notify.js` | call the `onclick` of a notification | the player's tap on it in Android | nothing | the client only brings its window to the front |
 | `theatre.js`, `dialogs.js` | scroll a field or a list into view | the keyboard, turning the phone | nothing | |
@@ -35,7 +35,7 @@ The rule: what asks the server happens only inside the player's own event for ex
 | `core.js`, `header.js`, `chat.js` | our own events `mwi-app-back`, `mwa-status`, `mwa-chat` | Back, news in the header or the chat | nothing | the game does not know them |
 | `MainActivity.kt` | gives the page the focus | the app comes to the front | nothing | the client listens for the page being visible, not for focus. Coming back it sends its own `ping`, as in any browser |
 
-`celebrate.js`, `feel.js`, `queue.js`, `theme.js` and `motion.js` (apart from the swipe) press nothing.
+`celebrate.js`, `feel.js`, `queue.js`, `theme.js`, `view.js` and `motion.js` (apart from the swipe) press nothing. The card with the two views only tells the app what was chosen. Tested.
 
 ## Left as it is
 

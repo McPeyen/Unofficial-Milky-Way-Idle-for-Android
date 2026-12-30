@@ -9,8 +9,8 @@ after(shutdown);
 const texts = (list) => list.map((e) => `${e.from}: ${e.text}`);
 
 describe('the bench', { concurrency: 3 }, () => {
-    for (const view of ['phone', 'land']) test(`every page opens in ${view}`, async () => {
-        const g = await open({ view });
+    for (const mobileView of [true, false]) for (const view of ['phone', 'land']) test(`every page opens in ${mobileView ? 'Mobile' : 'Classic'} View, ${view}`, async () => {
+        const g = await open({ view, config: { mobileView } });
         try {
             for (const page of pages) {
                 if (page === 'more' && !await g.box('#mwa-bar')) continue;
