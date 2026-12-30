@@ -599,7 +599,7 @@
             }
         const best = [...bins.values()].sort((x, y) => y[0] - x[0])[0]; if (!best) return { back: crown.canvas, face: null }; const hair = [best[1] / best[0], best[2] / best[0], best[3] / best[0]];
         // within reach of the face the back is the colour on top with one darker side, like everything the game draws; ears, buns and horns out at the sides stay
-        const wide = FACE_Y.map((y) => { const row = Math.round((y + M) * RS) * N, side = (dir) => { for (let u = 26; u > 6; u -= 0.25) if (d[(row + px(50 + u * dir)) * 4 + 3] > 128) return Math.min(22.4, u); return 0; }; return [side(-1), side(1)]; });
+        const wide = FACE_Y.map((y) => { const row = Math.round((y + M) * RS) * N, up = Math.round(1.1 * RS) * N, on = (i) => d[i * 4 + 3] > 128, side = (dir) => { for (let u = 26; u > 6; u -= 0.25) { const i = row + px(50 + u * dir); if (on(i) && (on(i - up) || on(i + up))) return Math.min(22.4, u); } return 0; }; return [side(-1), side(1)]; }); // whiskers are not the edge of a head
         const tone = mask ? tonesOf(d, d, 0, N, 21 * RS, 200) : null;
         for (let i = 0; i < N * N; i++) {
             const o = i * 4; if (!d[o + 3] || (w[o + 3] > 110 && !mask)) continue; const H = (tone && tone[(i / N) | 0]) || hair; const x = (i % N) / RS - M - 50, y = ((i / N) | 0) / RS - M, in_ = clamp((21.8 - Math.abs(x)) / 1.4); if (!in_) continue;
@@ -1211,7 +1211,7 @@
             head: baseHull.filter((q) => q[1] < 58),
             weapon: strung ? strung.img : flail ? flail.handle : weaponArt || null, bolt: (strung && strung.bolt) || null,
                 pouch: (strung && strung.pouch) || null, whole: weaponArt || null, ball: flail ? flail.ball : null, back: round.back,
-                face: round.face, wide: round.wide, offDef: look.aid ? Object.assign({ aid: look.aid }, AIDS[look.aid]) : offDef,
+                face: round.face, wide: round.wide, slide: slideOf(round.wide, /frog|koi/.test(avatarId || '')), offDef: look.aid ? Object.assign({ aid: look.aid }, AIDS[look.aid]) : offDef,
             hull: weaponArt ? hullOf(weaponArt) : null,
             wc, icon: weaponArt ? cleanId(look.weapon) : null, off: look.aid ? aidArt(look.aid) : offArt, offId: look.off || look.aid || null,
                 two: !!look.two && !!weaponArt, shape: shapeOf(base.canvas, -M, -M, BOX), glow, def, tool: !!look.tool, twin,
@@ -2175,20 +2175,41 @@
         COL = COLS.map((x) => {
             const u = x - 50, out = Math.abs(u);
             return {
-                u, w: ramp(x, 46.5, 53.5), hem: ramp(out, 10, 26), loose: ramp(out, 19, 40), face: HUMP(u, 22), ear: 0.9 * ramp(out, 18, 26),
+                u, w: ramp(x, 46.5, 53.5), hem: ramp(out, 10, 26),
                 chest: HUMP(u, 13)
             };
         });
-    const ROW = ROWS.map((y) => ({ head: 1 - ramp(y, 40.5, 46.5), leg: y > HIP ? (y - HIP) / (GROUND - HIP) : 0, face: 4.4 * bump(y - 26, 25), chest: 1.7 * bump(y - 56, 18), breath: 0.014 * bump(y - 53, 14) }));
-    /** The whole body over its mesh. feet: [left, right] as [x, y] from where they stand; sway: what hangs loose, trailing behind; m: scale and place */
-    function bodyMesh(J, p, feet, sway, m) {
+    const ROW = ROWS.map((y) => ({ head: 1 - ramp(y, 40.5, 46.5), leg: y > HIP ? (y - HIP) / (GROUND - HIP) : 0, chest: 1.7 * bump(y - 56, 18), breath: 0.014 * bump(y - 53, 14) }));
+    const SLIDE = 3.7, SLOPE = 6.4, IN = 13, OUT = 21; // how far a face goes to the side at a full turn, the width of the skin beside it that takes up the difference, and the two columns of the mesh this skin lies between
+    /**
+     * How a head turns: x: where the columns of the mesh lie on it, to: how far each point goes to the side at a turn of 1. The face goes as
+     * one piece, so both eyes keep the shape they were drawn in; only the skin between it and the edge of this very head is drawn out on
+     * one side and pushed together on the other. The edge itself stays, on a column of its own, or it would show corners, and the ears go
+     * the other way. wide: how far the head reaches, as measured by headRound. tops: eyes on top of the head (a frog, a fish worn as a hat)
+     * go along with all that is round them
+     */
+    function slideOf(wide, tops) {
+        const nc = COLS.length, N = ROWS.length * nc, S = { x: new Float32Array(N), to: new Float32Array(N), loose: new Float32Array(N) }, all = FACE_Y.map((_, i) => (wide ? Math.min(...wide[i]) : 22.4)),
+            bare = all.map((v, i) => (i > 4 && v > 21 ? Math.min(v, all[4] + 1) : v)), half = bare.map((v, i) => (i && i < 10 ? Math.max(v, Math.min(bare[i - 1], bare[i + 1])) : v)); // without the ears beside the eyes, and without the dent below those on top
+        const at = (y) => { let i = 0; while (i < half.length - 2 && y > FACE_Y[i + 1]) i++; return lerp(half[i], half[i + 1], clamp((y - FACE_Y[i]) / (FACE_Y[i + 1] - FACE_Y[i]))); };
+        ROWS.forEach((y, r) => {
+            const edge = tops && y < 20 ? 27 : at(y), face = edge - SLOPE, k = SLIDE * (tops ? 0.65 * ramp(y, -6, 8) : ramp(y, 3, 18)) * (1 - ramp(y, 33, 47));
+            COL.forEach((C, c) => {
+                const o = Math.abs(C.u), i = r * nc + c, far = 44, u = ROW[r].head <= 0 || o >= far ? o : o <= IN ? (o / IN) * face : o <= OUT ? lerp(face, edge, (o - IN) / (OUT - IN)) : lerp(edge, far, (o - OUT) / (far - OUT));
+                S.x[i] = u * Math.sign(C.u); S.loose[i] = ramp(u, 19, 40); S.to[i] = k * clamp((edge - u) / SLOPE) - 0.9 * ramp(u, 18, 26);
+            });
+        });
+        return S;
+    }
+    /** The whole body over its mesh. slide: how its head turns, feet: [left, right] as [x, y] from where they stand; sway: what hangs loose, trailing behind; m: scale and place */
+    function bodyMesh(J, p, slide, feet, sway, m) {
         const V = BODY_V, turn = p.turn || 0, twist = clamp(turn + (p.yaw || 0) * 1.3, -1, 1.9), knee = p.knee || 0, breath = p.breath || 0, ch = Math.cos(J.ha), shh = Math.sin(J.ha), nc = COLS.length;
         let n = 0;
         for (let r = 0; r < ROWS.length; r++) {
             const y = ROWS[r], R = ROW[r], head = R.head, leg = R.leg, bent = Math.sin(Math.PI * clamp(leg)), low = clamp(leg * 1.4), e = leg > 1 ? leg : leg * (0.7 + 0.3 * leg), squat = Math.sqrt(J.tall);
             const s = y > NECK - 8 && y <= HIP + 0.01 ? J.at(Math.max(y, NECK)) : null, cs = s ? Math.cos(s[2]) : 1, ss = s ? Math.sin(s[2]) : 0, girth = J.wide * (1 + breath * R.breath);
             for (let c = 0; c < nc; c++) {
-                const x0 = COLS[c], C = COL[c], u = C.u; let X, Y;
+                const C = COL[c], i = r * nc + c, u = slide.x[i], x0 = 50 + u, loose = slide.loose[i]; let X, Y;
                 if (leg > 0) {
                     const w = C.w, fx = lerp(feet[0][0], feet[1][0], w), fy = lerp(feet[0][1], feet[1][1], w);
                     const span = GROUND + fy - J.hy, bow = clamp(1 - span / (GROUND - HIP), -0.1, 0.5) * 9 * bent * (w * 2 - 1);
@@ -2196,14 +2217,14 @@
                 } else {
                     let hxx = 0, hyy = 0, bx = 0, by = 0;
                     if (head > 0) {
-                        const f = turn * C.face * R.face - turn * C.ear, hx = u + f, hy = (y - NECK) * J.tall, wx = hx / squat;
+                        const hx = u + turn * slide.to[i], hy = (y - NECK) * J.tall, wx = hx / squat;
                         hxx = J.neck[0] + wx * ch - hy * shh; hyy = J.neck[1] + wx * shh + hy * ch;
                     }
                     if (head < 1) {
                         const wx = (u + twist * C.chest * R.chest) * girth;
                         bx = s[0] + wx * cs; by = s[1] + wx * ss;
                     }
-                    X = lerp(bx, hxx, head) + sway[0] * C.loose; Y = lerp(by, hyy, head) + sway[1] * C.loose;
+                    X = lerp(bx, hxx, head) + sway[0] * loose; Y = lerp(by, hyy, head) + sway[1] * loose;
                 }
                 V[n] = X * m[0] + Y * m[2] + m[4]; V[n + 1] = X * m[1] + Y * m[3] + m[5]; V[n + 2] = (x0 + M) / BOX; V[n + 3] = (y + M) / BOX; V[n + 4] = 1; n += 5;
             }
@@ -4894,7 +4915,7 @@
             // the head keeps level, looks where the blow goes, and arrives a little late
             const lookTo = clamp((p.turn === undefined ? 0.62 : p.turn) + clamp(p.dx / 22, -0.5, 0.4) + (cfg.idle && quiet > 0.6 && !act && !this.cyc ? Math.sin(t * 0.00053 + ph) * 0.35 : 0), -1, 1);
             p.turn = this.look.step(dt, lookTo * (1 - this.fall), 11, 0.8);
-            p.tilt = this.nod.step(dt, this.fall ? 15 * sag * (1 - ramp(over, 0.75, 1)) - 7 * ramp(over, 0.75, 1) : clamp(-p.lean * 0.16, -5, 5) + shift * 2, 13, 0.5); // out cold, it hangs forward and comes down last
+            p.tilt = this.nod.step(dt, this.fall ? 15 * sag * (1 - ramp(over, 0.75, 1)) - 7 * ramp(over, 0.75, 1) : clamp(-p.lean * 0.16, -5, 5) + shift * 2 + (this.bow || 0), 13, 0.5); // out cold, it hangs forward and comes down last
             // feet stay where they are until the weight has moved on, then step after it
             const lean = p.dx + p.lean * 0.16; if (Math.abs(lean - this.stand) > (this.body.track || this.trip ? 2.2 : 3.4)) this.stand = lean; else if (Math.abs(lean) < 0.8 && !this.body.track) this.stand = 0;
             const crouch = Math.max(0, p.dy) + Math.max(0, 1 - p.sq) * 26, air = Math.max(0, -p.dy - 2.5), wide = clamp(Math.abs(p.dx) * 0.16 + crouch * 0.35, 0, 5), to = this.stand;
@@ -4968,10 +4989,10 @@
                 const e = Math.hypot(hr[0] - SR[0], hr[1] - SR[1]), least = Math.min(REACH * 0.5, e0);
                 if (k && e < least) hr = [SR[0] + ((hr[0] - SR[0]) / (e || 1)) * least, SR[1] + ((hr[1] - SR[1]) / (e || 1)) * least];
             }
-            const R = reach(SR, hr, false, { hold: def ? 1 : 0, firm: pair, over: p.elb });
-            if (def && !steady) { const at = around(w - R.fore, -224); w += clamp(at, -134, def.wrist || 48) - at; } // a wrist only turns so far
+            const R = reach(SR, hr, false, { hold: def ? 1 : 0, firm: pair || (def && def.firm), over: p.elb });
+            if (def && !steady) { const at = around(w - R.fore, def.wrist > 130 ? -176 : -224); w += clamp(at, -134, def.wrist || 48) - at; } // a wrist only turns so far
             const wdir = (w + (p.tw || 0)) * RAD, ux = Math.cos(w * RAD), uy = Math.sin(w * RAD); let hl = aim(SL, p.la, p.lr, -1), hold = 0;
-            const L0 = (o) => reach(SL, hl, true, Object.assign({ hold: rig.off && rig.offDef.hold ? 1 : 0 }, o)); // the elbow of a second blade goes back and out, never in front of the body
+            const L0 = (o) => reach(SL, hl, true, Object.assign({ hold: rig.off && rig.offDef.hold ? 1 : 0, firm: rig.off && rig.offDef.firm }, o)); // the elbow of a second blade goes back and out, never in front of the body
             if (rig.wc === 'bow' || rig.wc === 'sling') { // the string hand: from in front of the chest back to the jaw, the elbow behind it on the line of the arrow
                 hold = ease(p.grab); if (hold < 0.01) return { J, L: L0(), R, def, wdir, hold: 0, SR, SL };
                 const n = this.nock(R.palm, wdir, p.draw, def, J), q = ramp(n[0] - SL[0], 9, 21), c = Math.cos(wdir), s = Math.sin(wdir), back = [n[0] - c * 15, Math.max(SL[1] - 1.5, n[1] - s * 13 + 1)], low = [lerp(SL[0], n[0], 0.46), Math.max(SL[1], n[1]) + 9];
@@ -5066,8 +5087,8 @@
                 if (f) Ink.mesh(h.frames[(i + 1) % h.frames.length], V, n, I, { show: h.show * f });
             };
             // Turning about its own axis: which side the weapon is on, whether we see its back, and how wide the body is from here
-            const deep = spun ? Math.sin(spun * RAD) : 0, behind = spun && Math.cos(spun * RAD) < 0, J = spun ? Object.assign({}, S.J, { wide: S.J.wide * (0.76 + 0.24 * Math.abs(Math.cos(spun * RAD))) }) : S.J, look = spun ? Object.assign({}, p, { turn: 0 }) : p;
-            let bent = 0; const whole = () => bent || (bent = bodyMesh(J, look, this.feet, sway, d)); // the body as it stands now, for all that is drawn over it
+            const deep = spun ? Math.sin(spun * RAD) : 0, behind = spun && Math.cos(spun * RAD) < 0, J = spun ? Object.assign({}, S.J, { wide: S.J.wide * (0.76 + 0.24 * Math.abs(Math.cos(spun * RAD))) }) : S.J, turned = ((spun % 360) + 360) % 360, still = spun ? 1 - ramp(180 - Math.abs(180 - turned), 0, 70) : 0, look = spun ? Object.assign({}, p, { turn: p.turn * still }) : p; // it sets off from where the head looks, and ends there
+            let bent = 0; const whole = () => bent || (bent = bodyMesh(J, look, rig.slide, this.feet, sway, d)); // the body as it stands now, for all that is drawn over it
             const dark = (dx, dy) => [e[0], e[1], e[2], e[3], e[4] + dx * d[0], e[5] + dy * d[3]], DIM = { tint: [0.07, 0.07, 0.17, 1], show: 0.2 * ghost, atop: true }; let soft = true; // a crisp shadow on whatever something passes over
             const out = this.fall > 0, quiver = rig.off && rig.offDef && rig.offDef.back, closed = !!def && !out, both = S.hold > 0.5 && closed,
                 bow = rig.wc === 'bow', strung = def && def.cord, gone = strung && this.body.track && t >= this.looseAt ? t - this.looseAt : -1,
@@ -5090,7 +5111,7 @@
                 put(behind ? rig.rear : rig.base, BODY_V, whole(), BODY_TRIS);
                 if (behind) pack();
                 if (!spun || !rig.face) return;
-                put(rig.back, BODY_V, whole(), HEAD_TRIS); put(rig.face, FACE_V, faceMesh(J, ((spun % 360) + 360) % 360, d, rig.wide), FACE_TRIS, Object.assign({ atop: true }, o)); // the head stays round: the face goes round it
+                put(rig.back, BODY_V, whole(), HEAD_TRIS); put(rig.face, FACE_V, faceMesh(J, (turned + (Math.asin((p.turn * still * SLIDE) / 19) / RAD) + 360) % 360, d, rig.wide), FACE_TRIS, Object.assign({ atop: true }, o)); // the head stays round: the face goes round it
             };
             const left = () => { // the off arm, and what it carries
                 const aid = rig.offDef && rig.offDef.aid ? rig.offDef : null; limb(rig.armL, S.L, both || closed || !!(aid && aid.fist));
@@ -5098,31 +5119,25 @@
                 if (!rig.off || quiver || (out && !rig.offDef.shield)) return;
                 if (aid) { // what the other hand carries while this one works
                     const at = aid.up ? S.L.at(REACH - aid.up) : S.L.palm,
-                        a = (p.od + (aid.hang ? (this.hang.x * 0.45 + this.trail.x * 0.3) * aid.hang : 0)) * RAD, k = aid.s / 50, ca = Math.cos(a),
-                        sa = Math.sin(a), hx = this.grasp && aid.jaw ? this.grasp[0] - at[0] : 0, hy = hx ? this.grasp[1] - at[1] : 0;
+                        a = (p.od + (aid.hang ? (this.hang.x * 0.45 + this.trail.x * 0.3) * aid.hang : 0)) * RAD,
+                        hx = this.grasp && aid.jaw ? this.grasp[0] - at[0] : 0, hy = hx ? this.grasp[1] - at[1] : 0;
                     if (hx)
                         item(
                             rig.off, null, at[0], at[1], clamp((50 * Math.hypot(hx, hy)) / aid.jaw, aid.s * 0.72, aid.s * 1.3), aid.g,
                             Math.atan2(hy, hx), 0, 0
                         );
                     else item(rig.off, null, at[0], at[1], aid.s, aid.g, a, 0, 0);
-                    if (this.topping)
-                        this.topping((img, x, y, s, q) => {
-                            const X = (x - aid.g[0]) * k, Y = (y - aid.g[1]) * k;
-                            put(
-                                img, HELD_V,
-                                heldMesh(
-                                    e, at[0] + X * ca - Y * sa, at[1] + X * sa + Y * ca - (q.lift || 0), s, [25, 25], a + (q.rot || 0), 0, 0, 0,
-                                    q.sy || 0
-                                ),
-                                HELD_TRIS, { tint: q.tint || tint, show: ghost }
-                            );
-                        }, now);
                     if (aid.fist) arm(rig.armL, S.L, true, true); return;
                 }
                 const [x, y] = S.L.palm, L = J.lean, f = rig.offDef, bob = f.float ? (f.float + Math.sin(t * 0.0032 + this.phase) * 0.8) * (f.page ? p.glow : 0.25 + p.glow) : 0;
                 if (f.blade) item(rig.off, rig.glow.off, x, y, f.s, f.g, this.pairTurn(S) - f.n * RAD, f.n * RAD, this.flex.x * 0.6); else item(rig.off, rig.glow.off, x, y, f.s, [f.g[0], f.g[1] + bob], (p.od + L * (f.shield ? 0.35 : 0.2)) * RAD, 0, 0);
                 if (f.fist || (f.page && p.glow < 0.3)) arm(rig.armL, S.L, true, true); // a book lies in the hand, and rises from it for a spell
+            };
+            /** What lies in the thing the other hand holds, in front of the tool that goes in under it. x, y: its middle, sy: how much of its height is seen. lip: the near side of that thing comes over the tool */
+            const serve = (lip) => {
+                const aid = rig.offDef; if (out || !rig.off || !aid.aid) return;
+                if (lip && aid.lip) put(aidArt(aid.lip), HELD_V, heldMesh(e, S.L.palm[0], S.L.palm[1], aid.s, aid.g, p.od * RAD, 0, 0, 0), HELD_TRIS);
+                if (this.topping) this.topping((img, x, y, s, q) => put(img, HELD_V, heldMesh(e, x, y, s, [25, 25], q.rot || 0, 0, 0, 0, q.sy || 0), HELD_TRIS, { tint: q.tint || tint, show: ghost }), now);
             };
             const right = () => limb(rig.armR, S.R, closed);
             const chain = () => {
@@ -5181,8 +5196,8 @@
                 if (near) main(); else if (!both) left();
                 return;
             }
-            const lead = (p.yaw > 0.5 || (rig.tool && !(def && def.front)) || (rig.wc === 'spear' && !both && rig.offDef && rig.offDef.shield)) && !bow; // the arm nearer to us goes in front of everything, as it always does at work, and a shield covers the shaft behind it
-            body(); trace(true); if (!lead) left(); reach(); if (!out) chain(); head(); fists(); if (lead) { left(); if (both && !def.upright) arm(rig.armL, S.L, true, true); }
+            const lead = (p.yaw > 0.5 || (rig.tool && !(def && def.front && S.R.palm[1] < 61)) || (rig.wc === 'spear' && !both && rig.offDef && rig.offDef.shield)) && !bow; // the arm nearer to us goes in front of everything, as it always does at work unless the tool is busy in what that hand holds, and a shield covers the shaft behind it
+            body(); trace(true); if (!lead) left(); reach(); if (!out) chain(); head(); if (!lead) serve(true); fists(); if (lead) { left(); serve(); if (both && !def.upright) arm(rig.armL, S.L, true, true); }
             if (rig.lids && !spun && (this.fall > 0.08 || now - this.sore < 170 || this.blink(now))) Ink.mesh(rig.lids, BODY_V, whole(), HEAD_TRIS, o);
             if (out) this.dropped(now, dpr, put, o);
         }
@@ -6512,12 +6527,12 @@
      * How each tool is held, read off the game's own icons (50×50). n: direction of the business end, g: grip, tip: where it works.
      * turn: 'x' mirrors the art, 'axis' flips it over its own length so the working side leads. band: keep only the art along the tool.
      * under: within how many degrees of the forearm its end goes below the sleeve, wrist: how far it may be tipped down.
-     * second: where the other hand holds on, over: it lies over the sleeve, front: its arm passes in front of the other one, pivot and close: blades that turn on a pin, and by how much each.
+     * second: where the other hand holds on, over: it always lies over the sleeve, however the wrist turns, front: its arm passes in front of the other one, firm: the hand is exactly where it is put, pivot and close: blades that turn on a pin, and by how much each.
      */
     const TOOLS = {
-        enhancer: { n: 0, g: [20.4, 21.6], tip: [50, 21], s: 44, second: [8.4, 34] }, brush: { n: -45, g: [9, 40.5], tip: [38, 28], s: 42 }, shears: { n: -45, g: [12.4, 37.2], tip: [37.4, 12.4], s: 42, pivot: [22.4, 27.1], close: 14 },
-        hatchet: { n: -62, g: [16, 30], tip: [44.5, 25.5], s: 54, spread: 12 }, hammer: { n: -45, g: [13, 37], tip: [45.5, 26], s: 44, turn: 'axis', under: 181 }, chisel: { n: -45, g: [20, 29.8], tip: [46.6, 3.2], s: 25, butt: [3, 46.8], over: true, wrist: 92 },
-        needle: { n: 110, g: [23.4, 15.1], tip: [11.6, 49], butt: [27.3, 4.4], s: 34, band: 4.4, fist: 3, over: true }, spatula: { n: -45, g: [10.5, 39.4], tip: [37, 13], s: 37, front: true }, pot: { n: 0, g: [3, 27.4], tip: [49.6, 16.2], s: 40, turn: 'x', wrist: 130 },
+        enhancer: { n: 0, g: [23, 28.4], tip: [49.6, 21], s: 30, second: [7.8, 35.6], over: true }, brush: { n: -45, g: [9, 40.5], tip: [38, 28], s: 42 }, shears: { n: -45, g: [12.4, 37.2], tip: [37.4, 12.4], s: 42, pivot: [22.4, 27.1], close: 14, over: true },
+        hatchet: { n: -62, g: [16, 30], tip: [44.5, 25.5], s: 54, spread: 12 }, hammer: { n: -45, g: [13, 37], tip: [45.5, 26], s: 44, turn: 'axis', under: 181 }, chisel: { n: -45, g: [20, 29.8], tip: [46.6, 3.2], s: 22, butt: [3, 46.8], over: true, wrist: 92, firm: true },
+        needle: { n: 110, g: [23.4, 15.1], tip: [11.6, 49], butt: [27.3, 4.4], s: 34, band: 4.4, fist: 3, over: true }, spatula: { n: -45, g: [10.5, 39.4], tip: [37, 13], s: 31, front: true, wrist: 176 }, pot: { n: 0, g: [3, 27.4], tip: [49.6, 16.2], s: 40, turn: 'x', wrist: 130 },
     };
     /** The stabber's icon crosses two sai: lift out one, to be held in each hand */
     function oneSai(img) {
@@ -6560,8 +6575,8 @@
         };
         return [part(-90, 90), part(0, 180), part()];
     }
-    /** A long thin thing is laid flat to be worked on, its lower left end to the left. low: something broader lies there too, seen from the side, this much of its height. k: how much bigger its picture has become for it */
-    function laidFlat(art, low) {
+    /** A long thin thing is laid flat to be worked on, its lower left end to the left. low: something broader lies there too, seen from the side, this much of its height, over: turned upside down. k: how much bigger its picture has become for it */
+    function laidFlat(art, low, over) {
         const n = 56, t = document.createElement('canvas'), c = t.getContext('2d', { willReadFrequently: true }); t.width = t.height = n; c.drawImage(art, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data; let m = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0;
         for (let i = 0; i < n * n; i++) if (d[i * 4 + 3] > 120) { const X = i % n, Y = (i / n) | 0; m++; x += X; y += Y; xx += X * X; yy += Y * Y; xy += X * Y; }
         if (!m) return { art, k: 1 }; x /= m; y /= m; xx = xx / m - x * x; yy = yy / m - y * y; xy = xy / m - x * y; const mid = (xx + yy) / 2, r = Math.hypot((xx - yy) / 2, xy); if (!low && mid + r < 5 * Math.max(0.01, mid - r)) return { art, k: 1 };
@@ -6569,7 +6584,7 @@
         cv.width = cv.height = size;
         q.imageSmoothingQuality = 'high';
         q.translate(size / 2, size / 2);
-        q.scale(1, low || 1);
+        q.scale(1, (low || 1) * (over ? -1 : 1));
         q.rotate(-0.5 * Math.atan2(2 * xy, xx - yy));
         q.drawImage(art, -art.width / 2, -art.height / 2, art.width, art.height);
         return { art: cv, k: 1.42, long: true };
@@ -6582,6 +6597,21 @@
         const on = H.map((y, x) => (y < n ? x : -1)).filter((x) => x >= 0); if (!on.length) return [50, 50]; const a = on[0], b = on[on.length - 1], lo = Math.round(lerp(a, b, from)), hi = Math.round(lerp(a, b, to)), mid = (lo + hi) / 2; let best = mid, low = 1e9;
         for (let x = lo; x <= hi; x++) { const k = H[x] + Math.abs(x - mid) * 0.2; if (k < low) { low = k; best = x; } }
         return [((best + 0.5) / n) * 100, (Math.min(...H.slice(Math.max(0, best - 4), best + 5)) / n) * 100];
+    }
+
+    /** Three places for a chisel along the top of a thing, from a part of its width (0..1) on: [x, y] in hundredths of its picture */
+    function ridgeOf(art, from) {
+        const n = 50, t = document.createElement('canvas'), c = t.getContext('2d', { willReadFrequently: true }); t.width = t.height = n; c.drawImage(art, 0, 0, n, n);
+        const d = c.getImageData(0, 0, n, n).data, H = Array.from({ length: n }, (_, x) => { let y = 0; while (y < n && d[(y * n + x) * 4 + 3] < 130) y++; return y; });
+        const on = H.map((y, x) => (y < n ? x : -1)).filter((x) => x >= 0); if (!on.length) return [[40, 50], [44, 50], [48, 50]];
+        const a = on[0], b = on[on.length - 1];
+        return [0, 1, 2].map((i) => { const x = clamp(Math.round(lerp(a, b, from) + i * 1.7), a, b), y = Math.min(H[x], H[Math.min(b, x + 1)]); return [((x + 0.5) / n) * 100, ((y < n ? y : n / 2) / n) * 100]; });
+    }
+    /** What is carved lies on the bench: long things along it, a bow on its string, what is broad on its back, seen from the side. Jewels are small */
+    function onBench(art, id) {
+        if (/^(ring|earrings|necklace)_|_(ring|earrings|necklace|charm)$/.test(id)) { const flat = laidFlat(art, 0.6); return Object.assign(flat, { k: flat.k * 0.62 }); }
+        const long = /crossbow/.test(id) ? 0.2 : /lumber$/.test(id) ? 0.6 : 0, flat = laidFlat(art, long, /bow$/.test(id) && !long);
+        return flat.long ? flat : laidFlat(art, 0.4);
     }
 
     /** Flat art in the game's manner: size units square, light with one darker side. paint(f, q): f(colour, path) fills a path */
@@ -6619,9 +6649,9 @@
         tongs: { s: 54, g: [7, 25], jaw: 39.6, hold: 1, fist: true, idle: { la: 74, lr: 0.86, od: 16 }, paint(f) {
             f('#5f6b98', 'M1 27.6L27 25.4L40 21.2Q44 20.6 49 23.6L48 25.2Q43.6 23.4 41 24L28 28L1.4 30Z'); f('#8b98c6', 'M1 22.4L27 24.6L40 28.8Q44 29.4 49 26.4L48 24.8Q43.6 26.6 41 26L28 22L1.4 20Z'); f('#c3cdec', 'M24.6 25A2.6 2.6 0 0 1 29.8 25A2.6 2.6 0 0 1 24.6 25Z');
         } },
-        mallet: { s: 30, g: [25, 38], hold: 1, fist: true, idle: { la: 108, lr: 0.9, od: -34 }, paint(f) {
-            f('#9a6a3b', 'M22.8 17H27.2V48.4Q25 50 22.8 48.4Z');
-            f('#7a5230', 'M25 17H27.2V48.4Q26.2 49.2 25 49.2Z');
+        mallet: { s: 26, g: [25, 40], face: [38.4, 12], hold: 1, firm: true, fist: true, idle: { la: 108, lr: 0.9, od: -34 }, paint(f) {
+            f('#9a6a3b', 'M22.8 17H27.2V45Q25 46.4 22.8 45Z');
+            f('#7a5230', 'M25 17H27.2V45Q26.2 45.7 25 45.7Z');
             f('#d19c5e', 'M11.6 5Q25 2.6 38.4 5V19.4Q25 21.8 11.6 19.4Z');
             f('#ab773e', 'M11.6 13.4Q25 15.6 38.4 13.4V19.4Q25 21.8 11.6 19.4Z');
             f('#e6ba80', 'M11.6 5Q25 2.6 38.4 5V7.4Q25 5 11.6 7.4Z');
@@ -6635,12 +6665,18 @@
             f('#b98a5c', 'M12 36H38V42H12Z');
             f('#c79a6b', 'M12 10H38V12H12Z');
         } },
-        pan: { s: 62, g: [6.6, 24.6], hold: 1, fist: true, idle: { la: 62, lr: 0.9 }, over: [36.4, 24.4], paint(f) {
+        pan: { s: 62, g: [6.6, 24.6], hold: 1, fist: true, idle: { la: 62, lr: 0.9 }, over: [36.4, 24.4], lip: 'panLip', paint(f) {
             f('#8d5f38', 'M1.2 22.8Q1 21.6 3 21.8L17 23.2V26.4L3 27Q1 27.2 1.2 26Z'); f('#6f4728', 'M1.2 25L17 24.9V26.4L3 27Q1 27.2 1.2 26Z'); f('#8693c4', 'M16.4 23.2L24.6 24V26.2L16.4 26.4Z');
             f('#6b77a8', 'M23 24.8A13.4 3.2 0 0 0 49.8 24.8L47.2 30.4Q46.4 32 44.4 32H28.4Q26.4 32 25.6 30.4Z');
             f('#545f8d', 'M37 28A13.4 3.2 0 0 0 49.8 24.8L47.2 30.4Q46.4 32 44.4 32H37Z');
             f('#aab6de', 'M23 24.8A13.4 3.2 0 0 1 49.8 24.8A13.4 3.2 0 0 1 23 24.8Z');
             f('#343b61', 'M24.6 24.9A11.8 2.4 0 0 1 48.2 24.9A11.8 2.4 0 0 1 24.6 24.9Z');
+        } },
+        /** The side of the pan towards us, over whatever reaches into it */
+        panLip: { paint(f) {
+            f('#6b77a8', 'M23 24.8A13.4 3.2 0 0 0 49.8 24.8L47.2 30.4Q46.4 32 44.4 32H28.4Q26.4 32 25.6 30.4Z');
+            f('#545f8d', 'M37 28A13.4 3.2 0 0 0 49.8 24.8L47.2 30.4Q46.4 32 44.4 32H37Z');
+            f('#aab6de', 'M23 24.8A13.4 3.2 0 0 0 49.8 24.8L48.2 24.9A11.8 2.4 0 0 1 24.6 24.9Z');
         } },
         towel: { s: 25, g: [25, 7], up: 5.4, hang: 0.4, idle: { la: 74, lr: 0.74 }, paint(f) {
             f('#ffffff', 'M10 8Q25 1.6 40 8L41.4 40Q37.4 44.6 33.6 41.4Q29.4 46.4 25 42Q20.4 46.4 16.4 41.4Q12.6 44.6 8.6 40Z');
@@ -6648,12 +6684,16 @@
             f('#77baec', 'M9 31.4Q25 35.4 41 31.4L41.2 34.4Q25 38.4 8.8 34.4Z');
             f('#e8ecfb', 'M16 5.8L17.4 40.6L18.8 40.4L18 5.2Z');
         } },
-        book: { s: 34, g: [25, 41.4], hold: 0, fist: true, idle: { la: 74, lr: 0.78 }, paint(f) {
-            f('#7a4fc0', 'M1 13Q14 6.4 25 13.4Q36 6.4 49 13V40.6Q36 34.4 25 41.4Q14 34.4 1 40.6Z'); f('#5a3796', 'M25 13.4Q36 6.4 49 13V40.6Q36 34.4 25 41.4Z'); f('#fff6e4', 'M3.4 11.4Q15 5.6 25 12.6V38.4Q15 31.8 3.4 37.6Z'); f('#eadcc0', 'M46.6 11.4Q35 5.6 25 12.6V38.4Q35 31.8 46.6 37.6Z');
-            for (const [y, w] of [[15.6, 13], [19.6, 14], [23.6, 11], [27.6, 13]])
-                f('#b9a384', `M7 ${y}Q${7 + w / 2} ${y - 1.7} ${7 + w} ${y + 0.6}V${y + 1.9}Q${7 + w / 2} ${y - 0.4} 7 ${y + 1.3}Z`);
-            f('#45bd9a', 'M33.4 15H38.4V19.4L42 27.4Q42.2 30 39.4 29.4Q36 28.6 32.4 29.4Q29.6 30 29.8 27.4L33.4 19.4Z');
-            f('#2f9478', 'M36 24.4L40.8 24.8L42 27.4Q42.2 30 39.4 29.4Q37.6 29 36 28.9Z');
+        /** Open towards its reader: we see it from behind and a little from above, the covers, the back and the top of the leaves. k: a leaf on its way over */
+        book: { s: 37, g: [25, 38.6], hold: 0, fist: true, steps: 7, idle: { la: 74, lr: 0.78 }, paint(f, q, k) {
+            f('#fff6e4', 'M3.4 12V7.6Q14 3 25 11.4Q36 3 46.6 7.6V12L25 20Z'); f('#eadcc0', 'M46.6 12V7.6Q36 3 25 11.4V20Z'); // the leaves, bulging on both sides
+            q.strokeStyle = '#c9b48f'; q.lineWidth = 0.6; for (const s of [-1, 1]) for (const d of [1.5, 3]) { q.beginPath(); q.moveTo(25 + s * 21.6, 7.6 + d); q.quadraticCurveTo(25 + s * 11, 3 + d, 25, 11.4 + d); q.stroke(); }
+            if (k > 0 && k < 1) { const a = Math.PI * k, x = 25 - Math.cos(a) * 20, y = 7 - Math.sin(a) * 5.4, b = Math.cos(a) * 3; f(k < 0.5 ? '#ffffff' : '#f3e7cf', `M25 11.4Q${(25 + x) / 2 + b} ${y - 1.6} ${x} ${y}V${y + 7}L25 20Z`); }
+            f('#3fae8f', 'M2 10.4L25 16V44.6L3.6 37.4Q2 36.8 2 35.4Z'); f('#2c8a70', 'M48 10.4L25 16V44.6L46.4 37.4Q48 36.8 48 35.4Z');
+            f('#7fdcc0', 'M2 10.4L25 16V17.6L2 12Z'); f('#4fc0a0', 'M48 10.4L25 16V17.6L48 12Z');
+            f('#fcc778', 'M2 12V18.4L8 13.4ZM2 30.6V35.4Q2 36.8 3.6 37.4L8 38.9Z'); f('#e0a550', 'M48 12V18.4L42 13.4ZM48 30.6V35.4Q48 36.8 46.4 37.4L42 38.9Z');
+            f('#1f6b57', 'M22 15.2L25 16L28 15.2V43.6L25 44.6L22 43.6Z'); f('#fcc778', 'M22 19.4L25 20.2L28 19.4V21.4L25 22.2L22 21.4ZM22 25.4L25 26.2L28 25.4V27.4L25 28.2L22 27.4Z');
+            q.save(); q.transform(1, -0.26, 0, 1, 37.4, 26); q.strokeStyle = '#fcc778'; q.lineWidth = 1.3; q.lineJoin = 'round'; q.beginPath(); q.arc(0, 0, 6.8, 0, TAU); q.moveTo(0, -5); q.lineTo(4.5, 3); q.lineTo(-4.5, 3); q.closePath(); q.moveTo(-3.4, 0); q.lineTo(3.4, 0); q.stroke(); q.restore();
         } },
     };
     const aidKept = new Map();
@@ -6839,10 +6879,37 @@
         [0.56, P({ lean: 5, dx: 6, yaw: 0.4, elb: 0.3 }, [84.5, y - 9.8, -46], TONGS)],
         [0.73, P({ lean: 10, dx: 8.5, dy: 1, sq: 0.97, yaw: 0.4, elb: 1 }, [87, y - 0.2, -1], TONGS)]
     ];
-    const TONGS = [52, 66], CHIP = [80, 58, 46], PAN = [65, 57.8, 0], PAGE = [47, 68.5, -3];
+    /**
+     * At the bench, for the places the edge is set down on, [x, y] in body units. The near hand has the mallet, the far one the chisel. All
+     * follows from the edge: the chisel leans back from it by w degrees, and the mallet's face lies flat on its butt when it lands. A set of keys for every place
+     */
+    const CARVE = (spots, w) => {
+        const C = TOOLS.chisel, A = AIDS.mallet, c = C.s / 50, a = A.s / 50, fore = Math.hypot(C.tip[0] - C.g[0], C.tip[1] - C.g[1]) * c,
+            back = Math.hypot(C.butt[0] - C.g[0], C.butt[1] - C.g[1]) * c, far = (A.g[1] - A.face[1]) * a + 1.2, wide = (A.face[0] - A.g[0]) * a;
+        // between two cuts the edge is off the wood, always at the same place
+        const mid = [spots.reduce((s, q) => s + q[0], 0) / spots.length - 1.4, Math.min(...spots.map((q) => q[1])) - 2.4];
+        // go: how far the edge has gone in, off: how far the mallet is from the butt
+        const hold = ([x, y], go = 0, a = w) => { const u = Math.cos(a * RAD), v = Math.sin(a * RAD); return [x + u * (go - fore), y + v * (go - fore), a]; };
+        const meet = (q, off) => { const u = Math.cos(w * RAD), v = Math.sin(w * RAD), d = back + wide + off; return [q[0] - u * d - v * far, q[1] - v * d + u * far, w]; };
+        return spots.map((s) => {
+            const at = hold(s), deep = hold(s, 2), up = hold(mid, 0, w - 3), m = meet(deep, 1);
+            return [
+                [0, P({ lean: 3.4, dx: 3.4, yaw: 0.03 }, up, [42.4, 63, -20])],
+                [0.16, P({ lean: 2, dx: 3, dy: -0.4, sq: 1.01, yaw: -0.02 }, at, [30, 51.5, -38])],
+                [0.3, P({ lean: 1.4, dx: 2.8, dy: -0.5, sq: 1.012, yaw: -0.04 }, at, [28.6, 49.6, -46])],
+                [0.415, P({ lean: 4, dx: 3.7, dy: 0.5, yaw: 0.07 }, at, [46.6, 61.4, -6])], // late and close to the end: it is fastest when it lands
+                [0.45, P({ lean: 5, dx: 4, dy: 1.2, sq: 0.98, yaw: 0.14 }, at, meet(at, 0))],
+                [0.5, P({ lean: 5.6, dx: 4.4, dy: 1.5, sq: 0.975, yaw: 0.15 }, deep, meet(deep, 0))],
+                [0.6, P({ lean: 5, dx: 4, dy: 0.9, sq: 0.985, yaw: 0.12 }, deep, [m[0] - 5, m[1] + 3.4, w - 15])], // it springs back below the chin, not across it
+                [0.76, P({ lean: 4.4, dx: 3.8, dy: 0.5, yaw: 0.08 }, deep, [51.6, 63, 10])]
+            ];
+        });
+    };
+    const TONGS = [52, 66], PAN = [67, 57.8, 0], PAGE = [48, 67, -5];
     /**
      * The work itself, going round without a pause, for both hands. at: the moments of contact, 0..1, snip: when shears start to close, are
-     * shut, start to open, are open, pour: when a stream starts and stops, lag: how much the arms trail the body, vary: the same stroke at other places, in turn
+     * shut, start to open, are open, pour: when a stream starts and stops, lag: how much the arms trail the body, exact: they do
+     * not, because two hands have to meet, vary: the same stroke at other places, in turn
      */
     const CYCLES = {
         woodcutting: { beat: 1180, at: [0.46], lag: 0.9, keys: [
@@ -6852,24 +6919,25 @@
         foraging: { beat: 960, at: [0.43], snip: [0.3, 0.43, 0.6, 0.86], vary: [[[87, 56, 10], 10, 10], [[83.5, 62, 38], 9, 7], [[92, 55.5, -11], 13, 14]].map(([cut, lean, dx]) => [
             [0, P({ lean: 1, dx: 3 }, [80, 57, -42], [32, 66])], [0.32, P({ lean: lean - 1, dx }, [cut[0] - 2.4, cut[1] - 0.4, cut[2] - 3], [30, 66])], [0.5, P({ lean, dx }, cut, [30, 66])], [0.78, P({ lean: 3, dx: 5 }, [80, 60, -30], [33, 67])]]) },
         cheesesmithing: { beat: 1000, at: [0.42, 0.73], lag: 0.8, keys: SMITH(56.6) },
-        crafting: { beat: 820, at: [0.45], lag: 0.4, keys: [
-            [0, P({ lean: 4, dx: 8, yaw: 0.06 }, CHIP, [31, 63, -54])], [0.29, P({ lean: 7.5, dx: 9.4, dy: 1, yaw: 0.1 }, CHIP, [47, 68, -8])],
-                [0.42, P({ lean: 9, dx: 10.4, dy: 1.5, sq: 0.97, yaw: 0.14 }, [81.1, 59.2, 47], [56.1, 55.4, 46])],
-                [0.6, P({ lean: 7, dx: 9.4, dy: 0.6, yaw: 0.12 }, CHIP, [51, 66, 6])],
-                [0.78, P({ lean: 5.4, dx: 8.6, yaw: 0.08 }, CHIP, [41, 68, -30])]] },
+        crafting: { beat: 1100, at: [0.45], exact: true },
         tailoring: { beat: 1350, at: [0.3], lag: 0.8, keys: [
             [0, P({ lean: 4, dx: 6 }, [81.5, 49.5, 8], [45, 66, 0])], [0.3, P({ lean: 10, dx: 9 }, [83.6, 53.6, 20], [47, 67, 4])], [0.42, P({ lean: 10, dx: 9.4 }, [84.6, 54, 19], [47, 67, 4])], [0.74, P({ lean: 0, dx: 4, turn: 0.76 }, [88, 37, -38], [43, 68, -6])]] },
-        cooking: { beat: 1400, at: [0.3, 0.7], lag: 0.7, keys: [
-            [0, P({ lean: 5, dx: 7 }, [87, 40, -26], PAN)], [0.15, P({ lean: 8, dx: 9, dy: 1.2, sq: 0.97 }, [83, 44, -58], [64, 58, 1])], [0.31, P({ lean: 0, dx: 5, dy: -2, sq: 1.02 }, [82, 35, -84], [69, 55, -15])],
-            [0.5, P({ lean: 4, dx: 7 }, [82, 36, -78], [67, 57, -4])], [0.69, P({ lean: 7, dx: 8, dy: 1, sq: 0.98 }, [84, 38, -32], PAN)], [0.83, P({ lean: 8, dx: 8.4, dy: 1 }, [86, 39, 4], PAN)]] },
+        /** A round at the stove: the pan is shaken on the fire while the spatula goes in under the food, then it is lifted, pushed forward with its far lip down and pulled back with a flick, which throws the food (toss) for the pan to catch again (the first of at) */
+        cooking: { beat: 2000, at: [0.84, 0.2], toss: 0.575, lag: 0.7, keys: [ // the spatula goes in and out over the near rim, upright, beside the pan and not through it
+            [0, P({ lean: 4, dx: 6, yaw: 0.2 }, [80, 44, 98], PAN)], [0.06, P({ lean: 3.4, dx: 5.4, yaw: 0.22 }, [80, 38.6, 84], PAN)], [0.12, P({ lean: 3, dx: 5, yaw: 0.25 }, [80.6, 38.6, 54], [66, 57.8, 0])],
+            [0.2, P({ lean: 5, dx: 6.6, yaw: 0.25 }, [84.6, 41.4, 42], [69.4, 57.8, 0])], [0.28, P({ lean: 3, dx: 5, yaw: 0.25 }, [81, 40, 50], [65, 57.8, 0])],
+            [0.36, P({ lean: 5, dx: 6.6, yaw: 0.25 }, [84.6, 41.4, 42], [69.4, 57.6, 0])], [0.42, P({ lean: 3.4, dx: 5.4, yaw: 0.22 }, [80, 38, 82], [66.6, 56, -1])], [0.47, P({ lean: 4, dx: 6, yaw: 0.24 }, [80, 47, 100], [67, 53, 0])],
+            [0.53, P({ lean: 9, dx: 9.6, dy: 1.4, sq: 0.97, yaw: 0.35 }, [82, 64, 80], [73, 51.6, 7])], [0.62, P({ lean: -2, dx: 3.6, dy: -1.6, sq: 1.03, yaw: 0.1 }, [77, 68, 66], [64.4, 52.6, -16])],
+            [0.72, P({ lean: 2, dx: 5, yaw: 0.2 }, [79, 67, 62], [66.6, 54, -3])], [0.84, P({ lean: 3, dx: 5.6, dy: -0.4, sq: 1.01, yaw: 0.2 }, [80, 66, 66], [67, 54.2, 0])],
+            [0.9, P({ lean: 6, dx: 7, dy: 1.4, sq: 0.97, yaw: 0.2 }, [82, 61, 88], PAN)]] },
         brewing: { beat: 2600, at: [0.13, 0.62], lag: 1, pour: [0.1, 0.56], keys: [
             [0, P({ lean: 2, dx: 5 }, [80.6, 43, 4], [42, 66])], [0.12, P({ lean: 5, dx: 7 }, [84.6, 37, 32], [42, 66])], [0.42, P({ lean: -2, dx: 6, dy: -2.6, sq: 1.03 }, [82.6, 23, 34], [44, 65])],
             [0.55, P({ lean: 4, dx: 6.4 }, [84.4, 34, 32], [42, 66])], [0.66, P({ lean: 3, dx: 5 }, [79.6, 44, 0], [41, 66.5])], [0.84, P({ lean: 0, dx: 4 }, [79, 45, 4], [43, 66])]] },
         alchemy: {
-            beat: 1900, at: [0.3, 0.8],
+            beat: 1900, at: [0.3, 0.8], read: [0.36, 0.74], // read: when the eyes are on the book
             keys: [
                 [0, W(H(82, 44, 0, { lean: 3, dx: 5, glow: 1 }))], [0.3, W(H(88, 50, 0, { lean: 7, dx: 7, glow: 1 }))],
-                [0.6, W(H(84, 60, 0, { lean: 5, dx: 6, glow: 1, turn: 0.5 }))], [0.82, W(H(78, 52, 0, { lean: 3, dx: 5, glow: 1 }))]
+                [0.42, W(H(87, 55, 0, { lean: 5, dx: 6, glow: 1, turn: -0.5 }))], [0.64, W(H(84, 60, 0, { lean: 4, dx: 5.6, glow: 1, turn: -0.5 }))], [0.82, W(H(78, 52, 0, { lean: 3, dx: 5, glow: 1 }))]
             ].map(([t, k]) => { const q = P(k, [84, 50, 0], PAGE); return [t, Object.assign({}, k, { la: q.la, lr: q.lr, od: q.od })]; })
         },
         enhancing: { beat: 1700, at: [0.5], lag: 0.8, keys: [
@@ -6879,7 +6947,14 @@
         ] },
     };
     CYCLES.foraging.keys = CYCLES.foraging.vary[0];
-    for (const [n, at] of [['pot', [79, 50, 3]], ['enhancer', [80, 57, -12]], ['spatula', [78, 44, -72]]]) { const q = P({}, at); TOOLS[n].rest = { ra: q.ra, rr: q.rr, wd: q.wd }; } // at rest these two are not held up like something with a handle
+    /** The cuts go along the piece and back again, two blows at either end */
+    const carve = (cuts) => { // cuts: how much further than the first one, and how high. The butt stays where the mallet comes down: on flat things the chisel stands steeper, on thick ones it lies lower
+        const C = TOOLS.chisel, long = Math.hypot(C.tip[0] - C.butt[0], C.tip[1] - C.butt[1]) * (C.s / 50), w = clamp(Math.asin(clamp((cuts[1][1] - 49.6) / long)) / RAD, 34, 55), x = 73.8 + long * Math.cos(w * RAD);
+        const [a, b, c] = CARVE(cuts.map((q) => [x + q[0], q[1]]), w); CYCLES.crafting.vary = [a, a, b, c, c, b]; CYCLES.crafting.keys = a;
+    };
+    carve([[0, 72], [2, 72], [4, 72]]);
+    for (const [n, at] of [['pot', [79, 50, 3]], ['enhancer', [80, 57, -12]]]) { const q = P({}, at); TOOLS[n].rest = { ra: q.ra, rr: q.rr, wd: q.wd }; } // at rest these two are not held up like something with a handle
+    { const b = { lean: 3, dx: 5, yaw: 0.2 }, q = P(b, [81, 40, 50], PAN); TOOLS.spatula.rest = Object.assign({ ra: q.ra, rr: q.rr, wd: q.wd }, b); Object.assign(AIDS.pan.idle, { la: q.la, lr: q.lr }); } // the cook stays at the stove, the pan on the fire and the spatula in it
     STANCE.tool = { idle: { ra: 40, wd: -58, la: 128, lr: 0.9 }, ready: { ra: 40, wd: -58 } };
     STANCE2.tool = { idle: { ra: 52, rr: 0.8, wd: -56 }, ready: { ra: 52, rr: 0.8, wd: -56 } };
     SPREAD.tool = 11;
@@ -6893,7 +6968,7 @@
     /** tool: the kind of tool, held: false when it stands at the station instead, aid: what the other hand has, station: what the work is done at */
     const SKILLS = {
         milking: { tool: 'brush', aid: 'pail' }, foraging: { tool: 'shears', aid: 'basket' }, woodcutting: { tool: 'hatchet', two: true, z: 1.22 },
-        cheesesmithing: { tool: 'hammer', aid: 'tongs', station: 'anvil', z: 0.75 }, crafting: { tool: 'chisel', aid: 'mallet', station: 'bench' }, tailoring: { tool: 'needle', aid: 'spool', station: 'table' },
+        cheesesmithing: { tool: 'hammer', aid: 'tongs', station: 'anvil', z: 0.75 }, crafting: { tool: 'chisel', aid: 'mallet', station: 'bench', z: 0.86 }, tailoring: { tool: 'needle', aid: 'spool', station: 'table' },
         cooking: { tool: 'spatula', aid: 'pan', station: 'stove', z: 0.82 }, brewing: { tool: 'pot', aid: 'towel', station: 'bar', z: 0.88 }, alchemy: { tool: 'alembic', aid: 'book', station: 'burner', held: false },
         enhancing: { tool: 'enhancer', station: 'altar', two: true },
     };
@@ -7037,7 +7112,7 @@
                     Sprites.get('items', cleanId(item), 256).catch(() => null).then((art) => {
                         if (mine() && art) {
                             piece = prepare(art, item);
-                            if (piece.crest) settle();
+                            if (piece.cuts) carving(); else if (piece.crest) settle();
                             it.extra = PIECES[skill] || null;
                             if (skill === 'cooking') me1.topping = food;
                             if (skill === 'brewing')
@@ -7065,11 +7140,11 @@
         function prepare(art, id) {
             const pal = palette(art),
                 light = 'rgb(' + (pal.main.match(/\d+/g) || [200, 200, 200]).map((v) => Math.round(lerp(+v, 255, 0.55))).join(',') + ')';
-            const flat = /^(cheesesmithing|crafting)$/.test(skill) ? laidFlat(art, /crossbow/.test(id) ? 0.2 : /lumber$/.test(id) && 0.8)
+            const flat = skill === 'crafting' ? onBench(art, id) : skill === 'cheesesmithing' ? laidFlat(art, /crossbow/.test(id) ? 0.2 : /lumber$/.test(id) && 0.8)
                 : /_fabric$|_leather$/.test(id) ? laidFlat(art, 0.6) : { art, k: 1 };
             return Object.assign(
                 { id, theme: ['#ffffff', light, pal.main, pal.dark], halo: null, haloLv: -1, shape: shapeOf(flat.art) }, flat,
-                skill !== 'cheesesmithing' ? {} : flat.long ? { crest: crestOf(flat.art, 0.52, 0.64) } : { k: 0.72, crest: crestOf(flat.art) }
+                skill === 'crafting' ? { cuts: ridgeOf(flat.art, 0.26) } : skill !== 'cheesesmithing' ? {} : flat.long ? { crest: crestOf(flat.art, 0.52, 0.64) } : { k: 0.72, crest: crestOf(flat.art) }
             );
         }
         /** The strokes at the anvil for the piece that lies there: the hammer's face comes to rest on its highest place */
@@ -7080,6 +7155,13 @@
                 ) * Math.hypot(t.tip[0] - t.g[0], t.tip[1] - t.g[1]) * (t.s / 50);
             CYCLES.cheesesmithing.keys = SMITH(clamp(97 - (97.5 - top) * SKILLS.cheesesmithing.z - face + 0.7, 36, 62));
             if (me1.cyc && me1.cyc.of === skill) me1.recut(CYCLES.cheesesmithing.keys);
+        }
+        /** The strokes at the bench for the piece that lies there: every cut is set down on its surface */
+        function carving() {
+            const [px, py, ps] = lies(), z = SKILLS.crafting.z, x0 = piece.cuts[0][0];
+            piece.crest = piece.cuts[0]; // where the first cut is comes to lie under the edge, see arrange
+            carve(piece.cuts.map(([x, y]) => [((x - x0) / 100) * ps * z, 97 - (97.5 - (py + ((y - 50) / 100) * ps)) * z + 0.6]));
+            if (me1.cyc && me1.cyc.of === skill) me1.recut(CYCLES.crafting.keys);
         }
         /** A tree with the colours of its own wood, taken from the log it gives */
         function timber(art, id) { const t = prepare(art, id), log = id.replace(/_?tree$/, ''); t.wood = COLORS.wood; Sprites.get('items', log ? log + '_log' : 'log', 96).catch(() => null).then((cv) => { if (cv) t.wood = woodOf(cv); }); return t; }
@@ -7107,7 +7189,7 @@
         /** The far side of the tool, in body units, as it meets the work */
         function meets() {
             const w = CYCLES[skill], a = me1; if (!a.rig || a.rig.offDef && a.rig.offDef.aid !== SKILLS[skill].aid) return null;
-            const i = w.keys.findIndex((k) => k[0] >= w.at[0] - 0.09), S = a.solve(Object.assign({ hip: 0, tilt: 0, tw: 0 }, a.fit(a.idlePose(), w.keys[Math.max(0, i)][1], 'work'))), off = a.rig.offDef;
+            const i = skill === 'cooking' ? 0 : w.keys.findIndex((k) => k[0] >= w.at[0] - 0.09), S = a.solve(Object.assign({ hip: 0, tilt: 0, tw: 0 }, a.fit(a.idlePose(), w.keys[Math.max(0, i)][1], 'work'))), off = a.rig.offDef;
             if (skill === 'cooking') return [S.L.palm[0] + (off.over[0] - off.g[0]) * (off.s / 50), S.L.palm[1]];
             if (skill === 'alchemy') return [S.R.palm[0] + 15, S.R.palm[1]];
             return a.tipOf(S);
@@ -7238,12 +7320,39 @@
                     }
             },
         };
-        /** Whatever is in the pan. It is tossed on the first beat and lands on the second */
-        function food(put, now) {
-            if (!piece) return; const on = !!doing(), k = birth(now); if (k <= 0) return; let up = 0, off = 0, rot = 0, press = 0;
-            if (on && me1.cyc) { const [a, b] = CYCLES.cooking.at, f = clamp((phase() - a) / (b - a)); if (phase() >= a && phase() < b) { up = Math.sin(f * Math.PI) * 27; off = Math.sin(f * Math.PI) * 9; rot = smooth(f) * TAU; } press = Math.max(0, 1 - Math.abs(phase() - b - 0.03) / 0.06); }
-            const raw = on ? 0.62 * (1 - smooth(progress(now))) : 0; const s = 23 * k; put(piece.art, 36.4 + off, 24.4, s, { lift: ((piece.shape.bottom - 50) / 100) * s * (1 - press * 0.12) - 1.6 + up, rot, sy: 1 - press * 0.12, tint: glare(now) || (raw > 0.01 ? [0.98, 0.93, 0.86, raw] : null) });
+        /** The middle of the pan as it is held just now, x along its floor from there, y up from it, in body units */
+        const dish = (x = 0, y = 0) => {
+            const q = me1.joints.L.palm, d = AIDS.pan, k = d.s / 50, a = me1.p.od * RAD, c = Math.cos(a), s = Math.sin(a), X = (d.over[0] - d.g[0]) * k + x, Y = (d.over[1] - d.g[1]) * k - y;
+            return [q[0] + X * c - Y * s, q[1] + X * s + Y * c];
+        };
+        const inPan = (x, y) => me1.point(...dish(x, y));
+        const HOP = 17, air = { on: false, was: null, t0: 0, ms: 1, x: 0, y: 0, a: 0, lag: null, seen: 0 }; // HOP: how high the food is thrown, air: its way through the air, and how far it trails the pan
+        /**
+         * Whatever is in the pan. It lies there and goes wherever the pan goes, sliding a little; the flick throws it, it turns over once on
+         * its way, its browned underside to us at the top of the arc, and comes down where the pan is by then.
+         */
+        function food(draw, now) {
+            const k = birth(now); if (!piece || !me1.joints || k <= 0) { air.on = false; return; }
+            const { at: [land, push], toss } = CYCLES.cooking, on = !!doing(), f = phase(), free = on && me1.cyc && !me1.body.track && me1.cycW > 0.9, dt = clamp((now - air.seen) / 1000, 0, 0.1), sh = piece.shape, s = 23 * k; air.seen = now;
+            if (free && air.was !== null && air.was < toss && f >= toss && f < land && k >= 1) { const [x, y] = air.last; Object.assign(air, { on: true, x, y, a: air.turn, ms: (land - toss) * me1.cyc.beat }); }
+            air.was = free ? f : null;
+            let q = 1; if (air.on) { if (free && f >= toss) { q = (f - toss) / (land - toss); air.t0 = me1.t - q * air.ms; } else q = (me1.t - air.t0) / air.ms; if (q >= 1 || k < 1) air.on = false; }
+            const [px] = dish(); air.lag = air.lag === null || Math.abs(air.lag - px) > 12 ? px : air.lag + (px - air.lag) * Math.min(1, dt * 9);
+            const near = (a, w) => (free ? smooth(clamp(1 - Math.abs(f - a) / w)) : 0), pry = Math.max(near(push, 0.07), near(push + 0.16, 0.07)), press = near(land + 0.03, 0.05), a = me1.p.od * RAD,
+                mid = ((sh.top + sh.bottom) / 2 - 50) / 100, half = (sh.bottom - sh.top) / 200, sy = 1 - press * 0.14, slide = clamp(air.lag - px, -3, 3) + 2 + pry * 1.4,
+                raw = on ? 0.62 * (1 - smooth(progress(now))) : 0, G = glare(now), skin = G || (raw > 0.01 ? [0.98, 0.93, 0.86, raw] : null);
+            /** Its middle, not that of its picture, at x, y. c: how much of its height is seen, less than nothing from below */
+            const lay = (x, y, r, c, tint) => draw(piece.art, x + Math.sin(r) * mid * s * c, y - Math.cos(r) * mid * s * c, s, { rot: r, sy: c, tint });
+            let [x, y] = dish(slide, half * s * sy - 1.6 + pry * 0.8); const r = a + pry * 0.1;
+            if (!air.on) { air.last = [x, y]; air.turn = r; lay(x, y, r, sy, skin); return; }
+            x = lerp(air.x, x, q); y = lerp(air.y, y, q) - 4 * HOP * clamp(air.ms / 440, 0.7, 1.2) * q * (1 - q);
+            const an = q * TAU, c = Math.cos(an), n = Math.sin(an), thick = 0.3 * s, turn = lerp(air.a, r, q), under = c < 0, C = (under ? -1 : 1) * Math.max(0.24, Math.abs(c)), N = 8;
+            for (let i = 0; i < N; i++) { // seen edge on it is as thick as a slice: a few layers, the one nearest to us last
+                const z = (i / (N - 1) - 0.5) * thick * (under ? -1 : 1), o = -z * n; if (i < N - 1 && Math.abs(n) < 0.12) continue;
+                lay(x - Math.sin(turn) * o, y + Math.cos(turn) * o, turn, C, i < N - 1 ? CRUST : under ? BROWN : skin);
+            }
         }
+        const CRUST = [0.7, 0.44, 0.25, 0.94], BROWN = [0.5, 0.28, 0.13, 0.5];
 
         // ── what runs between the hands and the work ──
         const line = (c, pts, w, col) => {
@@ -7264,10 +7373,7 @@
             brewing(c, now) { if (doing() && piece) steam(c, it.point(at()[0] - 1.5, at()[1] - big() * 0.26), now, 3); },
             cooking(c, now) {
                 if (!doing()) return;
-                const j = me1.joints;
-                if (piece && j) {
-                    const q = me1.point(j.L.palm[0] + 36, j.L.palm[1] - 6); steam(c, q, now, 4, 0.5 + 0.5 * progress(now), '#eef1ff', 30);
-                }
+                if (piece && me1.joints) steam(c, inPan(0, 6), now, 4, 0.5 + 0.5 * progress(now), '#eef1ff', 30);
                 const p = it.point(46, 62.8), u = p.u;
                 for (let i = 0; i < 7; i++)
                     K.tongue(c, p.x + (i - 3) * 6.2 * u, p.y + 1.5 * u, 4 * u, (8 + (i % 3) * 2.6) * u, now, i * 1.8, COLORS.fire);
@@ -7401,11 +7507,12 @@
             crafting() {
                 bump = performance.now();
                 const p = me1.origin();
-                spit(6, p, { dir: -2.2, arc: 0.8, v: [70, 170], g: 380, ms: [360, 620], s: [2.2, 3.8], shape: 'chip', cols: COLORS.wood, drag: 1.4 });
+                spit(3, p, { dir: -1.1, arc: 0.7, v: [70, 150], g: 420, ms: [320, 520], s: [1.5, 2.5], shape: 'chip', cols: COLORS.wood, drag: 1.4 });
+                shaving(p);
                 const S = me1.joints;
                 if (S && S.def) {
                     const b = me1.point(...me1.spot(S.R.palm, S.wdir, S.def)(S.def.butt));
-                    FX.add(1, 0, 170, (c, q) => K.spikes(c, b.x, b.y, 11 * b.u, K.around8(6, 0.3, 0.5), q, COLORS.wood));
+                    FX.add(1, 0, 120, (c, q) => K.spikes(c, b.x, b.y, 5.4 * b.u, K.around8(5, 0.3, 0.5), q, COLORS.wood));
                 }
             },
             tailoring() { const p = me1.origin(); FX.add(1, 0, 200, (c, q) => K.spikes(c, p.x, p.y, 10 * p.u, K.around8(5, 0.4, 0.5), q, COLORS.rose)); spit(3, p, { v: [30, 70], ms: [260, 460], s: [1.6, 2.6], shape: 'star', cols: COLORS.rose, drag: 3 }); },
@@ -7416,7 +7523,7 @@
                         dir: -Math.PI / 2, arc: 1, v: [50, 120], g: 90, ms: [300, 520], s: [1.8, 2.8], shape: 'ember', cols: COLORS.fire, drag: 2
                     });
                 else {
-                    const S = me1.joints, q = S ? me1.point(S.L.palm[0] + 35, S.L.palm[1] - 3) : p;
+                    const q = me1.joints ? inPan(0, 3) : p;
                     spit(6, q, {
                         dir: -Math.PI / 2, arc: 1.2, v: [50, 130], g: 260, ms: [260, 460], s: [1.6, 2.6], shape: 'drop', cols: COLORS.gold, drag: 1.6
                     });
@@ -7425,6 +7532,15 @@
             brewing() {}, enhancing() { surge = performance.now(); },
             alchemy() { const p = it.point(36.6, 30); spit(4, p, { v: [36, 90], ms: [360, 620], s: [2, 3.2], shape: 'star', cols: mood(), drag: 2.6 }); },
         };
+        /** A curl of wood: it rolls up before the edge while that goes in, then jumps off over the piece and falls */
+        function shaving(p) {
+            if (cfg.bits === false) return; const u = p.u, vx = rnd(26, 40), vy = rnd(46, 60), spin = rnd(5, 8), N = 15, P = Array.from({ length: N }, () => [0, 0]);
+            FX.add(1, 0, 620, (c, q, age) => {
+                const grow = clamp(age / 90), t = Math.max(0, age - 90) / 1000, R = 3.1 * u * (0.45 + 0.55 * grow) * (1 - ramp(q, 0.72, 1)), x = p.x + (1.6 * grow + vx * t) * u, y = p.y - (2.2 * grow + vy * t - 190 * t * t) * u; if (R < 0.5) return;
+                for (let i = 0; i < N; i++) { const s = i / (N - 1), a = 2.4 - s * 7.6 * (0.35 + 0.65 * grow) + spin * t, r = R * (1.1 - 0.75 * s); P[i][0] = x + Math.cos(a) * r; P[i][1] = y + Math.sin(a) * r; }
+                const w = (v) => R * 0.3 * Math.min(1, v * 6, (1 - v) * 8); K.band(c, P, (v) => w(v) * 1.35, COLORS.wood[2]); K.band(c, P, w, COLORS.wood[0]);
+            });
+        }
         /** Something on the bush is cut off and drops into the basket; another grows in its place */
         function pick(p) {
             if (!piece || !piece.arts || !me1.joints) return;
@@ -7478,7 +7594,7 @@
             return st ? it.point(st.at[0], Math.max(-6, st.at[1] - st.size / 2 - 7)) : K.spot(it, 0, 0.06); };
         const source = () => {
             const s = SKILLS[skill].station, st = s && STATIONS[s];
-            if (skill === 'cooking' && me1.joints) { const q = me1.joints.L.palm; return me1.point(q[0] + 36, q[1] - 8); }
+            if (skill === 'cooking' && me1.joints) return inPan(0, 8);
             if (/foraging|milking/.test(skill) && me1.joints) { const p = palmL(); return { x: p.x, y: p.y + 10 * p.u, u: p.u }; }
             if (skill === 'alchemy') return it.point(67.4, 56);
             return st ? it.point(...at()) : K.spot(it, skill === 'woodcutting' ? 0 : -0.1, skill === 'woodcutting' ? 0.7 : 0.62);
@@ -7967,9 +8083,11 @@
             const w = CYCLES[skill], cyc = me1.cyc, at0 = w.at[0], from = cyc && cyc.of === skill ? phase() : 0;
             let turns = Math.max(1, Math.round(period / w.beat - (at0 - from))) + at0 - from; if (turns < 0.35) turns += 1;
             const beat = clamp(period / turns, w.beat * 0.6, w.beat * 1.6);
-            if (!cyc || cyc.of !== skill) { me1.cycle(w.keys, beat, { of: skill, rig: me1.rig }); before = 0; }
+            if (!cyc || cyc.of !== skill) { me1.cycle(w.keys, beat, Object.assign({ of: skill, rig: me1.rig }, w.exact ? { lag: 0 } : null)); before = 0; }
             Object.assign(me1.cyc, { beat, t0: me1.t - from * beat });
         }
+        /** How far a leaf of the book has turned: in every second round, while it is being read */
+        const leaf = (f) => (Math.floor((me1.t - me1.cyc.t0) / me1.cyc.beat) % 2 ? clamp((f - 0.48) / 0.2) : 0);
         const phase = (ms = 0) => { const c = me1.cyc; return c ? (((me1.t + ms - c.t0) / c.beat) % 1 + 1) % 1 : 0; };
         const span = (ms) => { const s = Math.round(ms / 1000), m = Math.round(s / 60), h = Math.floor(m / 60); return s < 60 ? s + T('s', '秒') : m < 60 ? m + T('m', '分') : h < 24 ? h + T('h ', '时') + (m % 60) + T('m', '分') : Math.floor(h / 24) + T('d ', '天') + (h % 24) + T('h', '时'); };
         function plate(now) {
@@ -7982,7 +8100,7 @@
         function step(now, ahead = 0) {
             if (!root || !skill) return; arrange(); scenery(); const slimNow = seats.small; if (root.classList.contains('mlc-slim') !== slimNow) root.classList.toggle('mlc-slim', slimNow);
             it.sunk = skill === 'milking' && cfg.scenery !== false;
-            const act = doing(), live = act && me1.rig && it.live, dt = Math.min(0.05, (now - last) / 1000);
+            const act = doing(), live = act && me1.rig && it.live, dt = Math.min(0.05, (now - last) / 1000), eyes = CYCLES[skill].read; me1.bow = eyes && live && me1.cyc && phase() > eyes[0] && phase() < eyes[1] ? -7 : 0; // the head goes down to the book
             last = now;
             flow = clamp(flow + (live && me1.cyc && !me1.body.track && !(ends && ends.bad && now - ended < ends.ms) ? dt * 6 : -dt * 9));
             busy += ((live && now - started < period * 3 + 4000 ? 1 : 0) - busy) * 0.08;
@@ -8001,7 +8119,7 @@
                     q = it.point(px + ((side(row) - 50) / 100) * ps + (piece.long ? 5 : 1.5), piece.long ? at()[1] : 63.5);
                 me1.grasp = [(q.x - me1.m[4]) / me1.m[0], (q.y - me1.m[5]) / me1.m[3]];
             }
-            if (off && off.steps) me1.rig.off = aidArt(off.aid, skill === 'foraging' ? 0.2 + p * 0.8 : p, (piece && piece.arts) || null);
+            if (off && off.steps) me1.rig.off = aidArt(off.aid, skill === 'alchemy' ? leaf(f) : skill === 'foraging' ? 0.2 + p * 0.8 : p, (piece && piece.arts) || null);
             me1.swing = false;
             // once the figure stands there
             if (!me1.body.track)
