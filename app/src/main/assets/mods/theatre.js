@@ -69,8 +69,8 @@
         ${game}${COMBAT}>*>*>${TABS} .MuiTab-root{width:100%;max-width:none;min-width:0!important;min-height:2.6875rem;padding:.125rem .25rem;border-radius:0;font-size:.75rem;line-height:1.2}
         ${game}${COMBAT}>*>*>${cls('TabsComponent_tabPanelsContainer')}>${cls('TabPanel_tabPanel')}{box-sizing:border-box;padding:0 var(--mwa-side) 0 0}
         ${game}${BATTLE}{flex-direction:row}
-        ${game}${COMBAT} ${BATTLE}{width:calc(100% + var(--mwa-side))}
-        ${game}${BATTLE} ${cls('BattlePanel_battleArea')}{flex:1 1 0;width:auto;min-width:0;min-height:0;height:100%}
+        ${game}${COMBAT} ${BATTLE}{width:calc(100% + var(--mwa-side));margin-right:calc(-1*var(--mwa-side))}
+        ${game}${BATTLE} ${cls('BattlePanel_battleArea')}{flex:1 1 0;width:auto;min-width:0;min-height:max-content;height:100%;overflow:clip}
         ${game}${INFO}{box-sizing:border-box;width:var(--mwa-side);height:100%;margin:0;border-top:0;border-left:1px solid var(--color-midnight-400,#323450);border-radius:0;padding:.25rem .125rem 1.5rem}
         ${game}${COMBAT} ${INFO}{padding-top:10rem}
         ${game}${INFO} ${cls('BattlePanel_infoContainer')}{flex-direction:column;align-items:stretch;gap:.25rem}
