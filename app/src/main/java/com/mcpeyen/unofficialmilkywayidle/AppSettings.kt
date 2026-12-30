@@ -2,6 +2,7 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.ColorRes
 import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
@@ -131,12 +132,12 @@ class AppSettings(context: Context) {
     }
 
     /** [bar] colours the system bars so they run into the page; ids match assets/mods/theme.js */
-    enum class Theme(val id: String, val bar: Int) {
-        GAME("game", 0xFF131C37.toInt()),
-        AMOLED("amoled", 0xFF000000.toInt()),
-        NEBULA("nebula", 0xFF1D1030.toInt()),
-        EMBER("ember", 0xFF24120F.toInt()),
-        JADE("jade", 0xFF0B2320.toInt()),
+    enum class Theme(val id: String, val bar: Int, @ColorRes val accent: Int) {
+        GAME("game", 0xFF131C37.toInt(), R.color.accent),
+        AMOLED("amoled", 0xFF000000.toInt(), R.color.text_primary),
+        NEBULA("nebula", 0xFF1D1030.toInt(), R.color.violet),
+        EMBER("ember", 0xFF24120F.toInt(), R.color.warning),
+        JADE("jade", 0xFF0B2320.toInt(), R.color.jade),
     }
 
     companion object {
