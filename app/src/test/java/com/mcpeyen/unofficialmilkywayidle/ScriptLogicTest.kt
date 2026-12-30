@@ -72,6 +72,19 @@ class ScriptLogicTest {
     }
 
     @Test
+    fun onlyClearlyLowerVersionsCountAsOlder() {
+        assertTrue(ScriptVersion.isOlder("1.9", "2.0-beta"))
+        assertTrue(ScriptVersion.isOlder("1.9.9", "1.10"))
+        assertTrue(ScriptVersion.isOlder("v3", "3.0.1"))
+        assertTrue(ScriptVersion.isOlder("20251231", "20260101.2"))
+        assertFalse(ScriptVersion.isOlder("2.0", "2.0-beta"))
+        assertFalse(ScriptVersion.isOlder("2.0-alpha", "2.0"))
+        assertFalse(ScriptVersion.isOlder("2", "2.0.0"))
+        assertFalse(ScriptVersion.isOlder("", "2"))
+        assertFalse(ScriptVersion.isOlder("1", "latest"))
+    }
+
+    @Test
     fun verifyHashesAndReuseOnlyVerifiedContent() = runBlocking {
         val root = Files.createTempDirectory("pins").toFile()
         val url = "https://example.test/lib?v=1"
@@ -297,7 +310,7 @@ class ScriptLogicTest {
     fun timingAndGlobalScopeAreExplicit() {
         fun script(fields: String) = wrapper("// ==UserScript==\n$fields\n// ==/UserScript==\nvar result = this")
         val start = script("// @run-at document-start\n// @grant none")
-        assertFalse(start.contains("DOMContentLoaded"))
+        assertTrue(start.contains("if (!document.head || started) return"))
         assertFalse(start.contains("privateToken"))
         assertTrue(start.contains("call(fn, window, given)"))
         val idle = script("// @run-at document-idle")

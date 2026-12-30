@@ -6,9 +6,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -232,6 +235,37 @@ class GmWrapperTest {
                 view.loadDataWithBaseURL("https://game.test/", html, "text/html", "UTF-8", null)
             }
             result.await("start,body,end,complete")
+        } finally {
+            instrumentation.runOnMainSync { webView?.destroy() }
+        }
+    }
+
+    @Test
+    fun earlyScriptsHaveAHeadAndStillComeBeforeThePagesFirstScript() {
+        assumeTrue(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val result = Signal()
+        fun script(name: String, code: String): String {
+            val body = "// ==UserScript==\n// @grant none\n// @run-at document-start\n// ==/UserScript==\n$code"
+            val info = ScriptInfo(name, name, "", "", true, true, false, 0, null)
+            val source = ScriptSource(info, ScriptMetadata.parse(body), body, emptyList(), emptyMap())
+            return GmScriptInjector.build(source, "unused", "unused", "test")
+        }
+        val html = "<!DOCTYPE html><html><head><script>window.signal.done(steps + document.querySelectorAll('style').length)</script></head><body></body></html>"
+        var webView: WebView? = null
+        try {
+            instrumentation.runOnMainSync {
+                val view = WebView(instrumentation.targetContext)
+                webView = view
+                view.settings.javaScriptEnabled = true
+                view.addJavascriptInterface(result, "signal")
+                val style = "document.head.append(document.createElement('style'));"
+                for (code in listOf("window.steps = 'a'; $style", "window.steps += 'b'; $style")) {
+                    WebViewCompat.addDocumentStartJavaScript(view, script(code.take(18), code), setOf("https://game.test"))
+                }
+                view.loadDataWithBaseURL("https://game.test/", html, "text/html", "UTF-8", null)
+            }
+            result.await("ab2")
         } finally {
             instrumentation.runOnMainSync { webView?.destroy() }
         }

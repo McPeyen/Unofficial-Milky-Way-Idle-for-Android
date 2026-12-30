@@ -14,6 +14,7 @@ import org.json.JSONException
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class UserScriptManager internal constructor(
@@ -26,6 +27,7 @@ class UserScriptManager internal constructor(
         private const val TOOLASHA = "toolasha.js"
         private const val TOOLASHA_URL = "https://greasyfork.org/en/scripts/562662-toolasha/code/script.user.js"
         private const val BUNDLE = "bundled-living-combat.js"
+        private const val REPAIR_INTERVAL = 60 * 60 * 1000L
         private val interval = TimeUnit.HOURS.toMillis(12)
         private var instance: UserScriptManager? = null
 
@@ -41,6 +43,8 @@ class UserScriptManager internal constructor(
 
     private val mutex = Mutex()
     private val updates = Mutex() // held during downloads, so that two rounds never fetch the same script
+    private val working = ConcurrentHashMap<String, Mutex>() // per script: an update and a tap on its switch take turns
+    private val repairs = ConcurrentHashMap<String, Long>() // when its missing libraries were last looked for
     private val config = ScriptConfig(root)
     private val files = ScriptFiles(root, downloader)
     internal val values = GmValues(File(root, "gm-values.db"))
@@ -207,12 +211,15 @@ class UserScriptManager internal constructor(
         val now = System.currentTimeMillis()
         val due = locked {
             entries.filter {
-                it.lacksLibrary() || it.remote && !it.awaitingEnable() &&
+                if (it.lacksLibrary()) force || now - (repairs[it.id] ?: 0) >= REPAIR_INTERVAL
+                else it.remote && !it.awaitingEnable() &&
                     (force || it.checked == 0L || now < it.checked || now - it.checked >= interval)
             }.map { it.id to it.remote }
         }
-        // Your own scripts have no newer version, but switching one on again fetches its libraries
-        due.associate { (id, remote) -> id to if (remote) update(id) else install(id, enabled = true) }
+        // Your own scripts have no newer version, but going through the installation again fetches their libraries
+        due.associate { (id, remote) ->
+            id to (if (remote) update(id) else install(id)).also { if (it is ScriptResult.Failed) repairs[id] = now }
+        }
     }
 
     private fun ScriptEntry.lacksLibrary() =
@@ -243,6 +250,17 @@ class UserScriptManager internal constructor(
         text: String? = null,
         enabled: Boolean? = null,
         updating: Boolean = false,
+    ): ScriptResult =
+        if (filename == null) installNow(null, name, url, text, enabled, updating)
+        else working.getOrPut(filename) { Mutex() }.withLock { installNow(filename, name, url, text, enabled, updating) }
+
+    private suspend fun installNow(
+        filename: String?,
+        name: String?,
+        url: String?,
+        text: String?,
+        enabled: Boolean?,
+        updating: Boolean,
     ): ScriptResult = withContext(Dispatchers.IO) {
         var snapshot: Snapshot? = null
         var pending: File? = null
@@ -258,8 +276,9 @@ class UserScriptManager internal constructor(
             snapshot = before
             val entry = before.entry
             val old = entry?.info
-            val enabling = old != null && enabled == true
-            if (!enabling && old?.isBundled == true) throw IOException("Bundled script is read-only")
+            // Switching it on, or looking for its libraries again
+            val sameCode = old != null && text == null && url == null && !updating
+            if (!sameCode && old?.isBundled == true) throw IOException("Bundled script is read-only")
             if (updating && entry?.remote != true) throw IOException("No update URL")
             val base = when {
                 text != null -> ""
@@ -269,7 +288,7 @@ class UserScriptManager internal constructor(
             }
             val temp = files.temporary()
             pending = temp
-            val body = when {
+            val fetched = when {
                 text != null -> text.also { temp.writeText(it) }
                 url != null -> files.fetch(base, temp)
                 updating -> files.update(checkNotNull(old), before.content, temp)
@@ -277,7 +296,11 @@ class UserScriptManager internal constructor(
                 entry?.remote == true -> files.fetch(base, temp)
                 else -> throw IOException("Script unavailable")
             }
-            ScriptMetadata.validate(body)
+            ScriptMetadata.validate(fetched)
+            // A test version may point to the last official one for its updates
+            val isOlder = updating && before.content != null &&
+                ScriptVersion.isOlder(ScriptMetadata.parse(fetched).version, ScriptMetadata.parse(before.content).version)
+            val body = if (isOlder) checkNotNull(before.content) else fetched
             val meta = ScriptMetadata.parse(body)
             val pins = files.fetchDependencies(meta, base, before.available)
             val now = System.currentTimeMillis()
@@ -288,10 +311,10 @@ class UserScriptManager internal constructor(
                 id, name?.trim().orEmpty().ifBlank { old?.name ?: meta.name.ifBlank { "Untitled script" } },
                 base, meta.version, enabled ?: old?.isEnabled ?: true,
                 text != null || (url == null && old?.isCustom == true), old?.isBundled == true,
-                if (enabling && before.content != null) old?.lastUpdated ?: 0 else now, null
+                if (sameCode && before.content != null) old?.lastUpdated ?: 0 else now, null
             )
             val changed = before.content != body || entry?.pins != pins || before.missingDependency
-            val next = ScriptEntry(info, if (enabling && before.content != null) entry?.checked ?: 0 else now,
+            val next = ScriptEntry(info, if (sameCode && before.content != null) entry?.checked ?: 0 else now,
                 pins, digest(body.toByteArray()))
             // Downloads never hold the mutex. Only publish against the version we started with.
             locked {

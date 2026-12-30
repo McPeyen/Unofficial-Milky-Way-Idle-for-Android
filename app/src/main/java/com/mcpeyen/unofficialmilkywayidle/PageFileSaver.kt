@@ -16,30 +16,40 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-/** Asks where to save a file that a page made (see assets/mods/save.js), one at a time. Create it with the activity. */
+/** Asks where to save files that a page made (see assets/mods/save.js), one at a time. Create it with the activity. */
 class PageFileSaver(private val activity: ComponentActivity, private val tell: (Int) -> Unit) {
-    private class Request(val file: File, val picker: Intent)
+    private class Request(val file: File, val name: String, val mime: String, val done: (Boolean) -> Unit = {})
 
-    /** On disk, because Android may close the app while the file picker is open */
-    private var pending: File? = null
-    private val waiting = ArrayDeque<Request>()
+    /** The first one is being asked about. Kept on disk, because Android may close the app while the file picker is open. */
+    private val queue = ArrayDeque<Request>()
 
     private val launcher = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val file = pending ?: activity.savedStateRegistry.consumeRestoredStateForKey(STATE)?.getString(STATE)?.let(::File)
+        restore()
+        val request = queue.removeFirstOrNull() ?: return@registerForActivityResult
         val target = result.data?.data
-        pending = null
-        if (file != null) {
-            if (result.resultCode == Activity.RESULT_OK && target != null) write(file, target) else file.delete()
+        if (result.resultCode == Activity.RESULT_OK && target != null) {
+            write(request, target)
+        } else {
+            request.file.delete()
+            request.done(false)
         }
-        waiting.removeFirstOrNull()?.let(::ask)
+        askNext()
     }
 
     init {
-        activity.savedStateRegistry.registerSavedStateProvider(STATE) { bundleOf(STATE to pending?.path) }
+        activity.savedStateRegistry.registerSavedStateProvider(STATE) {
+            restore()
+            bundleOf(STATE to queue.flatMap { listOf(it.file.path, it.name, it.mime) }.toTypedArray())
+        }
     }
 
-    /** [message] is what the page sent */
-    fun save(message: JSONObject) {
+    private fun restore() {
+        val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE)?.getStringArray(STATE) ?: return
+        saved.toList().chunked(3).asReversed().forEach { (path, name, mime) -> queue.addFirst(Request(File(path), name, mime)) }
+    }
+
+    /** [message] is what the page sent. [done] hears whether the file was saved, unless the app was closed in between. */
+    fun save(message: JSONObject, done: (Boolean) -> Unit) {
         activity.lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) {
                 try {
@@ -51,39 +61,50 @@ class PageFileSaver(private val activity: ComponentActivity, private val tell: (
                     null
                 }
             }
-            if (file == null) return@launch tell(R.string.shell_save_failed)
-            val picker = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType(message.optString("mime").substringBefore(';').ifBlank { "application/octet-stream" })
-                .putExtra(Intent.EXTRA_TITLE, message.optString("name"))
-            val request = Request(file, picker)
-            if (pending == null) ask(request) else waiting += request
+            if (file == null) {
+                tell(R.string.shell_save_failed)
+                return@launch done(false)
+            }
+            val mime = message.optString("mime").substringBefore(';').ifBlank { "application/octet-stream" }
+            queue += Request(file, message.optString("name"), mime, done)
+            if (queue.size == 1) askNext()
         }
     }
 
-    private fun ask(request: Request) {
-        pending = request.file
+    private fun askNext() {
+        val request = queue.firstOrNull() ?: return
+        val picker = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(request.mime)
+            .putExtra(Intent.EXTRA_TITLE, request.name)
         try {
-            launcher.launch(request.picker)
+            launcher.launch(picker)
         } catch (_: ActivityNotFoundException) {
-            pending = null
+            queue.removeFirst()
             request.file.delete()
             tell(R.string.shell_save_failed)
+            request.done(false)
+            askNext()
         }
     }
 
-    private fun write(file: File, target: Uri) {
+    private fun write(request: Request, target: Uri) {
         activity.lifecycleScope.launch {
             val isSaved = withContext(Dispatchers.IO) {
                 runCatching {
-                    activity.contentResolver.openOutputStream(target, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-                }.isSuccess.also { file.delete() }
+                    activity.contentResolver.openOutputStream(target, "wt")!!.use { out -> request.file.inputStream().use { it.copyTo(out) } }
+                }.isSuccess.also { request.file.delete() }
             }
             tell(if (isSaved) R.string.shell_saved else R.string.shell_save_failed)
+            request.done(isSaved)
         }
     }
 
-    private companion object {
-        const val STATE = "page_file"
+    companion object {
+        private const val STATE = "page_file"
+
+        /** What save.js expects to hear back about [message] */
+        fun answer(message: JSONObject, isSaved: Boolean): String =
+            JSONObject().put("saved", message.optInt("id")).put("ok", isSaved).toString()
     }
 }

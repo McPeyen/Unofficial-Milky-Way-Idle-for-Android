@@ -3,6 +3,7 @@
 // notifications behind it, and stores what the player picked in the app where the game looks for it.
 
 const notes = new Map();
+const latestWithTag = new Map(); // a newer one takes the place of the older one on the phone
 let noteId = 0, permission = config.notifications || 'default', asked = [];
 
 class AppNotification extends EventTarget {
@@ -16,10 +17,15 @@ class AppNotification extends EventTarget {
         if (permission !== 'granted') return;
         notes.set(this.id, this);
         if (notes.size > 50) notes.delete(notes.keys().next().value);
+        if (this.tag) latestWithTag.set(this.tag, this.id);
         post('notify', { id: this.id, title: this.title, body: this.body, tag: this.tag });
     }
     /** The game closes its own after 5 seconds, which nobody would see with the phone in a pocket */
-    close() { if (!document.hidden) { notes.delete(this.id); post('unnotify', { id: this.id, tag: this.tag }); } }
+    close() {
+        if (document.hidden) return;
+        notes.delete(this.id);
+        if (!this.tag || latestWithTag.get(this.tag) === this.id) post('unnotify', { id: this.id, tag: this.tag });
+    }
     static get permission() { return permission; }
     static requestPermission(callback) {
         const answer = permission === 'granted' ? Promise.resolve(permission) : new Promise((resolve) => { asked.push(resolve); post('askNotify'); });

@@ -164,11 +164,17 @@ internal object GmApi {
                     link.href = url;
                     link.download = d.name || 'download';
                     link.hidden = true;
+                    link.addEventListener('mwa-saved', event => {
+                        if (event.detail) invoke(d.onload, {url});
+                        else invoke(d.onerror, {error:'not_saved', details:'The file was not saved'});
+                    });
                     (document.body || document.documentElement).appendChild(link);
-                    try { link.click(); } finally {
+                    let isTaken = false;
+                    try { isTaken = !link.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true})); } finally {
                         link.remove();
                         if (blob) setTimeout(() => URL.revokeObjectURL(url), 0);
                     }
+                    if (isTaken) return {abort() {}};
                 } else if (!bridge.download(url, d.name || '')) {
                     const error = new Error('Download rejected');
                     invoke(d.onerror, error);

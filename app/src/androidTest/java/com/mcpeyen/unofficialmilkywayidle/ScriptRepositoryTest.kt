@@ -3,7 +3,11 @@ package com.mcpeyen.unofficialmilkywayidle
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -27,10 +31,12 @@ class ScriptRepositoryTest {
     private val responses = mutableMapOf<String, String>()
     private val calls = CopyOnWriteArrayList<String>()
     private val url = "https://scripts.test/main"
+    private var onFetch: (String) -> Unit = {}
     private var repo = open()
 
     private fun open() = UserScriptManager(root, legacy, { bundle }) { request, temp ->
         calls.add(request)
+        onFetch(request)
         temp.writeText(responses[request] ?: throw ScriptFailure(ScriptResult.Reason.OFFLINE, "Offline"))
         "text/javascript"
     }
@@ -319,11 +325,72 @@ class ScriptRepositoryTest {
         val revision = repo.revision.value
         assertTrue(repo.updateAll(false).values.single() is ScriptResult.Failed)
         assertEquals(revision, repo.revision.value)
+        assertTrue("Not again right away", repo.updateAll(false).isEmpty())
         responses[library] = "function foo() {}"
-        assertTrue((repo.updateAll(false).values.single() as ScriptResult.Ok).changed)
+        assertTrue((repo.updateAll(true).getValue("own.js") as ScriptResult.Ok).changed)
         assertEquals(revision + 1, repo.revision.value)
         assertEquals(listOf("function foo() {}"), repo.sources().single().libraries)
         assertTrue(repo.updateAll(false).isEmpty())
+    }
+
+    @Test
+    fun aScriptSwitchedOffDuringItsRepairStaysOff() = runBlocking {
+        val library = "https://scripts.test/lib"
+        File(root, "scripts").mkdirs()
+        File(root, "scripts/own.js").writeText("// ==UserScript==\n// @require $library\n// ==/UserScript==\nfoo()")
+        File(root, "scripts_config.json").writeText("""
+            {"scripts":[{"filename":"own.js","name":"Own","custom":true,"enabled":true,"lastUpdated":22}]}
+        """.trimIndent())
+        repo.sources()
+        responses[library] = "function foo() {}"
+        onFetch = { runBlocking { repo.setEnabled("own.js", false) } }
+        repo.updateAll(false)
+        assertEquals(listOf(library), calls)
+        assertFalse(repo.all().single { it.filename == "own.js" }.isEnabled)
+    }
+
+    @Test
+    fun switchingOnAScriptThatIsBeingUpdatedWorks() = runBlocking {
+        responses[url] = "window.tool = 1"
+        val id = (repo.addFromUrl(url, "Tool", false) as ScriptResult.Ok).script.filename
+        responses[url] = "window.tool = 2"
+        var tap: Job? = null
+        onFetch = {
+            onFetch = {}
+            tap = CoroutineScope(Dispatchers.IO).launch { repo.setEnabled(id, true) }
+            Thread.sleep(300)
+        }
+        assertTrue((repo.update(id) as ScriptResult.Ok).changed)
+        checkNotNull(tap).join()
+        assertTrue(repo.all().single { it.filename == id }.isEnabled)
+        assertEquals("window.tool = 2", repo.content(id))
+    }
+
+    @Test
+    fun updatesNeverGoBackToAnOlderVersion() = runBlocking {
+        fun version(number: String, code: String) = "// ==UserScript==\n// @version $number\n// ==/UserScript==\n$code"
+        responses[url] = version("2.0-beta", "1")
+        val id = (repo.addFromUrl(url) as ScriptResult.Ok).script.filename
+        responses[url] = version("1.9", "2")
+        assertFalse((repo.update(id) as ScriptResult.Ok).changed)
+        assertEquals(version("2.0-beta", "1"), repo.content(id))
+        responses[url] = version("2.0", "3")
+        assertTrue((repo.update(id) as ScriptResult.Ok).changed)
+        assertEquals("2.0", repo.all().single { it.filename == id }.version)
+        responses[url] = version("1.0", "4")
+        assertTrue("Choosing a link yourself always counts", (repo.replaceWithUrl(id, "Tool", url) as ScriptResult.Ok).changed)
+    }
+
+    @Test
+    fun aRunningScriptKeepsTheSitesItWasStartedWith() {
+        fun reaching(site: String) = ScriptMetadata.parse("// ==UserScript==\n// @connect $site\n// ==/UserScript==\n1")
+        val bridge = GmBridge(app, repo.values)
+        val first = bridge.token("a.js", reaching("one.test"))
+        assertEquals(first, bridge.token("a.js", reaching("one.test")))
+        assertNotEquals(first, bridge.token("a.js", reaching("two.test")))
+        assertEquals(first, bridge.token("a.js", reaching("one.test")))
+        assertNotEquals(first, bridge.token("b.js", reaching("one.test")))
+        bridge.close()
     }
 
     @Test

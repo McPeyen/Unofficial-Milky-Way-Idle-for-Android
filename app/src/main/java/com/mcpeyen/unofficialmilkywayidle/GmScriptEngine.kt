@@ -83,9 +83,10 @@ internal class GmBridge(
     var cached: SoftReference<List<PageScript>>? = null
     private val main = Handler(Looper.getMainLooper())
     private val requests = GmRequests()
-    private val tokens = ConcurrentHashMap<String, String>()
+    /** What a token stands for. A running script keeps what it was started with, also after an update. */
+    private class Caller(val filename: String, val metadata: ScriptMetadata?)
+    private val callers = ConcurrentHashMap<String, Caller>()
     private val reporters = ConcurrentHashMap<String, String>()
-    private val headers = ConcurrentHashMap<String, ScriptMetadata>()
     @Volatile private var closed = false
     private var view: WebView? = null
 
@@ -120,7 +121,7 @@ internal class GmBridge(
 
     @JavascriptInterface
     fun begin(token: String?): String? = authorized(token) { filename ->
-        requests.abortAll(token!!)
+        for ((other, caller) in callers) if (caller.filename == filename) requests.abortAll(other)
         val sub = Subscription()
         subscriptions[filename] = sub
         sub.hook
@@ -160,9 +161,11 @@ internal class GmBridge(
 
     @Synchronized
     fun token(filename: String, metadata: ScriptMetadata? = null): String {
-        if (metadata != null && !closed) headers[filename] = metadata
-        tokens.entries.firstOrNull { it.value == filename }?.let { return it.key }
-        return UUID.randomUUID().toString().also { if (!closed) tokens[it] = filename }
+        callers.entries.firstOrNull { (_, caller) ->
+            caller.filename == filename &&
+                (metadata == null || caller.metadata?.reachesTheSameSitesAs(metadata) == true)
+        }?.let { return it.key }
+        return UUID.randomUUID().toString().also { if (!closed) callers[it] = Caller(filename, metadata) }
     }
 
     @Synchronized
@@ -173,16 +176,15 @@ internal class GmBridge(
         cached = null
         subscriptions.clear()
         reporters.clear()
-        headers.clear()
-        tokens.clear()
+        callers.clear()
         requests.close()
     }
 
     private inline fun <T> authorized(token: String?, operation: (String) -> T): T? {
         if (token == null || closed) return null
-        val filename = tokens[token] ?: return null
+        val caller = callers[token] ?: return null
         return try {
-            operation(filename)
+            operation(caller.filename)
         } catch (e: Exception) {
             Log.w("GmBridge", "Bridge operation failed", e)
             null
@@ -263,7 +265,7 @@ internal class GmBridge(
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         if (Build.VERSION.SDK_INT >= 29) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
         else request.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, filename)
-        if (mayUseLogin(it, uri.host)) {
+        if (mayUseLogin(token, uri.host)) {
             CookieManager.getInstance().getCookie(url)?.let { cookie -> request.addRequestHeader("Cookie", cookie) }
         }
         requests.userAgent?.let { request.addRequestHeader("User-Agent", it) }
@@ -278,13 +280,13 @@ internal class GmBridge(
 
     @JavascriptInterface
     fun request(token: String?, id: String?, json: String?): Boolean =
-        authorized(token) { filename ->
+        authorized(token) {
             token != null && id != null && json != null &&
-                requests.start(token, id, JSONObject(json)) { host -> mayUseLogin(filename, host) }
+                requests.start(token, id, JSONObject(json)) { host -> mayUseLogin(token, host) }
         } ?: false
 
     /** Any script may ask any site, but only as the signed-in user where its header names that site */
-    private fun mayUseLogin(filename: String, host: String) = headers[filename]?.declares(host) == true
+    private fun mayUseLogin(token: String?, host: String) = token != null && callers[token]?.metadata?.declares(host) == true
 
     @JavascriptInterface
     fun poll(token: String?, id: String?): String? {

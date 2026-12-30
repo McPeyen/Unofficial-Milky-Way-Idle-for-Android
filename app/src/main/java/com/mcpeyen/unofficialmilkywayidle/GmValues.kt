@@ -100,16 +100,19 @@ internal class GmValues(private val file: File) : Closeable {
         old.rawQuery("SELECT rowid, name, namespace, valuename FROM script_has_value", null).use { rows ->
             while (rows.moveToNext()) {
                 val filename = identities[rows.getString(1) to rows.getString(2)] ?: continue
-                try {
-                    val value = old.compileStatement("SELECT value FROM script_has_value WHERE rowid=?").use {
+                val value = try {
+                    old.compileStatement("SELECT value FROM script_has_value WHERE rowid=?").use {
                         it.bindLong(1, rows.getLong(0))
                         it.simpleQueryForString()
                     }
-                    // The old bridge stored strings, even when they happened to look like JSON.
-                    if (value != null) put(filename, rows.getString(3), JSONObject.quote(value))
                 } catch (e: Exception) {
-                    Log.w("GmValues", "Could not import a value of $filename", e)
-                }
+                    Log.w("GmValues", "Could not read an old value of $filename", e)
+                    null
+                } ?: continue
+                // The old bridge stored strings, even when they happened to look like JSON. When this fails, for lack of
+                // space for example, all of it is undone and tried again the next time, without touching newer values.
+                db.execSQL("INSERT OR IGNORE INTO gm_values VALUES (?, ?, ?)",
+                    arrayOf(filename, rows.getString(3), JSONObject.quote(value)))
             }
         }
     }

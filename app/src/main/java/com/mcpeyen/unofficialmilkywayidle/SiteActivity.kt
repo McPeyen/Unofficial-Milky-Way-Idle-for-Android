@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
@@ -35,6 +36,7 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 
 /**
  * A browser for the few sites that belong with the game: the ones the user's scripts also run on, such as the combat
@@ -114,11 +116,17 @@ class SiteActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val greasyFork = PageScript(GREASY_FORK_SCRIPT, setOf(GREASY_FORK))
             val saving = PageScript(PageMods.saving(this@SiteActivity), emptySet())
-            val scripts = listOf(saving) + engine.documentStartScripts() + greasyFork
+            val own = try {
+                engine.documentStartScripts()
+            } catch (e: IOException) { // the page itself still works
+                Log.e("SiteActivity", "Could not prepare the scripts", e)
+                emptyList()
+            }
+            val scripts = listOf(saving) + own + greasyFork
             val everywhere = scripts.flatMapTo(mutableSetOf()) { it.origins }
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-                WebViewCompat.addWebMessageListener(view, "MwiNative", everywhere) { _, message, _, mainFrame, _ ->
-                    if (mainFrame && message.type == WebMessageCompat.TYPE_STRING) onPageMessage(message.data.orEmpty())
+                WebViewCompat.addWebMessageListener(view, "MwiNative", everywhere) { _, message, _, mainFrame, reply ->
+                    if (mainFrame && message.type == WebMessageCompat.TYPE_STRING) onPageMessage(message.data.orEmpty(), reply::postMessage)
                 }
             }
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -163,9 +171,9 @@ class SiteActivity : AppCompatActivity() {
     }
 
     /** These pages can only save files, which the user has to agree to in the file picker */
-    private fun onPageMessage(raw: String) {
+    private fun onPageMessage(raw: String, reply: (String) -> Unit) {
         val message = try { JSONObject(raw) } catch (_: JSONException) { return }
-        if (message.optString("type") == "save") saver.save(message)
+        if (message.optString("type") == "save") saver.save(message) { reply(PageFileSaver.answer(message, it)) }
     }
 
     private fun closeWebView() {

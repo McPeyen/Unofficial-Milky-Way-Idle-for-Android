@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 
 /** Hosts the game page: loads it, keeps it alive, and gives its scripts what a phone can do. */
 class MainActivity : AppCompatActivity() {
@@ -172,8 +173,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         reportPermission() // it may have changed in the system's settings
-        val note = AlertActivity.takeTapped()
-        if (note != 0) js("window.__mwiApp&&window.__mwiApp.notifyClicked($note)")
+        for (note in AlertActivity.takeTapped()) js("window.__mwiApp&&window.__mwiApp.notifyClicked($note)")
     }
 
     override fun onDestroy() {
@@ -230,7 +230,14 @@ class MainActivity : AppCompatActivity() {
     private fun updateScripts() {
         if (withoutScripts || updateJob?.isActive == true || !isOnline()) return
         updateJob = lifecycleScope.launch {
-            val results = scripts.updateAll(force = false).values
+            val results = try {
+                scripts.updateAll(force = false).values
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { // such as no space left. It is tried again the next time.
+                Log.e(TAG, "Could not update the scripts", e)
+                return@launch
+            }
             if (results.none { it is ScriptResult.Ok && it.changed && it.script.isEnabled }) return@launch
             registerScripts()
             lifecycle.withStarted { }
@@ -304,8 +311,8 @@ class MainActivity : AppCompatActivity() {
         view.webChromeClient = PageChrome()
         view.setDownloadListener { url, _, _, _, _ -> openOutside(Uri.parse(url)) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(view, "MwiNative", GameSite.ORIGINS) { _, message, _, mainFrame, _ ->
-                if (mainFrame && message.type == WebMessageCompat.TYPE_STRING) message.data?.let(::onPageMessage)
+            WebViewCompat.addWebMessageListener(view, "MwiNative", GameSite.ORIGINS) { _, message, _, mainFrame, reply ->
+                if (mainFrame && message.type == WebMessageCompat.TYPE_STRING) message.data?.let { onPageMessage(it, reply::postMessage) }
             }
         }
         engine = ScriptEngine.create(this).also {
@@ -330,7 +337,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun js(code: String) { webView?.evaluateJavascript(code, null) }
 
-    private fun onPageMessage(raw: String) {
+    private fun onPageMessage(raw: String, reply: (String) -> Unit) {
         val message = try { JSONObject(raw) } catch (e: JSONException) { return }
         when (message.optString("type")) {
             "start" -> {
@@ -352,7 +359,7 @@ class MainActivity : AppCompatActivity() {
             "notify" -> alerts.show(message.optInt("id"), message.optString("title"), message.optString("body"), message.optString("tag"))
             "unnotify" -> alerts.cancel(message.optInt("id"), message.optString("tag"))
             "askNotify" -> if (alerts.needsPrompt()) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else reportPermission()
-            "save" -> saver.save(message)
+            "save" -> saver.save(message) { reply(PageFileSaver.answer(message, it)) }
         }
     }
 
@@ -492,7 +499,12 @@ class MainActivity : AppCompatActivity() {
     private fun openSite(uri: Uri) {
         lifecycleScope.launch {
             val address = uri.toString()
-            if (uri.scheme == "https" && engine?.matches(address) == true) {
+            val isForScripts = try {
+                uri.scheme == "https" && engine?.matches(address) == true
+            } catch (e: IOException) {
+                false
+            }
+            if (isForScripts) {
                 startActivity(SiteActivity.intent(this@MainActivity, address))
             } else {
                 openOutside(uri)

@@ -40,23 +40,10 @@ internal object GmScriptInjector {
             call(fn, window, given);
         """
         val timing = when (meta.runAt) {
-            "document-start" -> "run();"
-            "document-body" -> """
-                if (document.body) run();
-                else {
-                    let started = false;
-                    const start = () => {
-                        if (!document.body || started) return;
-                        started = true;
-                        observer.disconnect();
-                        run();
-                    };
-                    const observer = new MutationObserver(start);
-                    observer.observe(document, {childList:true, subtree:true});
-                    // A short page can be ready before the observer is told; capturing on window beats document-end scripts
-                    window.addEventListener('DOMContentLoaded', start, {capture:true, once:true});
-                }
-            """
+            // Scripts expect a head to put their styles in, and Android is just too early for that. The observer is
+            // told about it before the page runs its first script, so hooks are still in place in time.
+            "document-start" -> onceThere("document.head")
+            "document-body" -> onceThere("document.body")
             "document-idle", "context-menu" -> """
                 if (document.readyState === 'complete') run();
                 else {
@@ -208,4 +195,21 @@ internal object GmScriptInjector {
         return JSONObject().put("script", script).put("scriptMetaStr", meta.header)
             .put("scriptHandler", "Tampermonkey").put("version", version)
     }
+
+    private fun onceThere(element: String) = """
+        if ($element) run();
+        else {
+            let started = false;
+            const start = () => {
+                if (!$element || started) return;
+                started = true;
+                observer.disconnect();
+                run();
+            };
+            const observer = new MutationObserver(start);
+            observer.observe(document, {childList:true, subtree:true});
+            // A short page can be ready before the observer is told; capturing on window beats document-end scripts
+            window.addEventListener('DOMContentLoaded', start, {capture:true, once:true});
+        }
+    """
 }

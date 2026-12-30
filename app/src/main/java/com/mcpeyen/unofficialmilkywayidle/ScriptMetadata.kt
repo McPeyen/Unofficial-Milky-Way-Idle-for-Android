@@ -1,5 +1,6 @@
 package com.mcpeyen.unofficialmilkywayidle
 
+import java.math.BigInteger
 import java.net.URI
 
 internal object ScriptUrls {
@@ -94,6 +95,8 @@ internal class ScriptMetadata private constructor(
         val game = listOf("www.milkywayidle.com", "www.milkywayidlecn.com").filter { matches("https://$it/") }
         (connects + pages + game).toSet()
     }
+
+    fun reachesTheSameSitesAs(other: ScriptMetadata) = declared == other.declared
 
     /** True for the sites in @connect and the ones it runs on by name, with everything below them */
     fun declares(host: String): Boolean = host.lowercase().let { name -> declared.any { name == it || name.endsWith(".$it") } }
@@ -221,4 +224,20 @@ internal object ScriptPatterns {
             if ('*' in host) add("https://*.$target")
         }
     }
+}
+
+internal object ScriptVersion {
+    /** Only true when the numbers say so. Without a version, or with only another suffix, nobody can tell. */
+    fun isOlder(version: String, than: String): Boolean {
+        val left = numbers(version) ?: return false
+        val right = numbers(than) ?: return false
+        for (i in 0 until maxOf(left.size, right.size)) {
+            val order = left.getOrElse(i) { BigInteger.ZERO }.compareTo(right.getOrElse(i) { BigInteger.ZERO })
+            if (order != 0) return order < 0
+        }
+        return false
+    }
+
+    private fun numbers(version: String) =
+        Regex("""^v?(\d+(?:\.\d+)*)""", RegexOption.IGNORE_CASE).find(version.trim())?.groupValues?.get(1)?.split('.')?.map(::BigInteger)
 }
