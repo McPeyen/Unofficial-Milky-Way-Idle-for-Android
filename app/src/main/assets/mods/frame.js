@@ -1,4 +1,4 @@
-// What the parts of the app's own frame share: one switch, sheets that follow the finger, and the order Back closes them in.
+// What the parts of the app's own frame share: one switch, and sheets that follow the finger. What lies over what is told by core.js.
 // The game draws its chat and dialogs with React, so nothing here moves or wraps an element of the page: a sheet is the
 // element where it always was, pushed off the screen with a transform.
 
@@ -9,11 +9,12 @@ const framed = () => config.frame !== false && canFrame;
 const SIDEWAYS = matchMedia('(min-width:35rem) and (max-device-height:30rem)');
 const sideways = () => framed() && SIDEWAYS.matches;
 
-/** What lies over the page, oldest first. Back and a tap beside it close the newest. */
-const layers = [];
-onBack(() => { const top = layers[layers.length - 1]; if (!top || isCovered(top)) return false; top.close(); return true; });
-/** A menu or dialog of the game that a sheet has opened lies over it and goes first */
-const isCovered = ({ z, find }) => $$('.MuiModal-root,.MuiTooltip-popper,[class*="_modalContainer__"],[class*="_modalWrapper__"]').some((e) => !e.contains(find()) && shown(e) && layerOf(e) > z);
+// A sheet belongs to the page it was opened on. Whatever leads to another one, from inside it or from above, closes it.
+// The market also changes its item without a new page; the window it opens over
+// another page is not one, nor what is left of that window, hidden, once it is closed.
+const pageNow = () => $$(`${cls('NavigationBar_active')} use,${cls('MarketplacePanel_currentItem')} use`).filter((u) => !u.closest(`${cls('_marketplaceModalContainer')},${cls('MainPanel_hidden')}`)).map((u) => u.getAttribute('href')).join();
+let openedOn = '';
+watch(() => { if (layers.length && pageNow() !== openedOn) for (const layer of [...layers]) layer.close(); });
 
 addStyle('mwa-frame', `
     .mwa-veil{position:fixed;inset:0;background:#08090e;opacity:0;touch-action:none}
@@ -41,7 +42,7 @@ const SLACK = 8; // px a finger may wander before it means something
 function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, onRest }) {
     const veil = el('div', 'mwa-veil');
     let p = 0, speed = 0, goal = 0, raf = 0, last = 0, drag = null, isFree = true;
-    const layer = { z, find, close: () => self.close() };
+    const layer = { find, close: () => self.close() };
     const across = () => side() === 'left' || side() === 'right', sign = () => (side() === 'bottom' || side() === 'right' ? 1 : -1);
     const size = () => { const e = find(); return (e && (across() ? e.offsetWidth : e.offsetHeight)) || 1; };
 
@@ -71,7 +72,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         attach();
         const isTurn = to !== goal; goal = to;
         const at = layers.indexOf(layer);
-        if (to && at < 0) layers.push(layer); else if (!to && at >= 0) layers.splice(at, 1);
+        if (to && at < 0) { if (!layers.length) openedOn = pageNow(); layers.push(layer); } else if (!to && at >= 0) layers.splice(at, 1);
         if (to) addEventListener('touchmove', move, { passive: false }); // only now: it makes the page wait before it scrolls
         cancelAnimationFrame(raf); raf = 0;
         if (calm()) rest(); else { last = performance.now(); raf = requestAnimationFrame(step); }
@@ -95,7 +96,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         drag = null;
         if (event.touches.length !== 1) return;
         const sheet = find(), t = event.touches[0], opens = !goal && opener && event.target.closest && event.target.closest(opener);
-        if (!sheet || !(opens || (goal && (sheet.contains(event.target) || event.target === veil) && !isCovered(layer)))) return;
+        if (!sheet || !(opens || (goal && (sheet.contains(event.target) || event.target === veil) && topLayer()?.own === layer))) return;
         const [main, other] = at(t);
         drag = { main, other, target: event.target, opens: !!opens, isOurs: false, from: 0, base: 0, then: main, when: event.timeStamp, isField: /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) };
         for (const type of ['touchend', 'touchcancel']) event.target.addEventListener(type, end, { passive: true }); // the window never hears of a finger whose element is gone
@@ -152,3 +153,24 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
     };
     return self;
 }
+
+// A sheet has to be able to hold back the page's scrolling, and as long as a finger may still scroll the browser keeps timers
+// waiting, about 100 ms. The game's notes on buffs open by a timer of 0 ms that lifting the finger cancels, so over a sheet a
+// quick tap would explain nothing. The game gets such a tap once more, when timers run again. Never on anything that does something.
+let tapped = null;
+// At the document the game listens for a touch beside its menus. One that the tap has just opened must not take the repeat for that.
+for (const type of ['touchstart', 'touchend']) document.addEventListener(type, (event) => { if (event.isRepeat) event.stopImmediatePropagation(); });
+addEventListener('touchstart', (event) => {
+    if (!event.isTrusted) return;
+    const t = event.touches[0];
+    tapped = event.touches.length === 1 ? { target: event.target, when: event.timeStamp, x: t.clientX, y: t.clientY } : null;
+}, { passive: true, capture: true });
+addEventListener('touchend', guard((event) => {
+    const was = tapped, t = event.changedTouches && event.changedTouches[0];
+    if (!event.isTrusted) return;
+    tapped = null;
+    if (!was || !t || event.timeStamp - was.when > 150 || Math.hypot(t.clientX - was.x, t.clientY - was.y) > SLACK) return;
+    if (!was.target.closest || was.target.closest('input,textarea,select,button,a,[role="button"],[role="tab"],[role="option"],[role="menuitem"],[aria-roledescription]') || !topLayer()) return;
+    const again = (type) => { if (was.target.isConnected) was.target.dispatchEvent(Object.assign(new TouchEvent(type, { bubbles: true }), { isRepeat: true })); };
+    setTimeout(() => { again('touchstart'); setTimeout(again, 20, 'touchend'); });
+}), { passive: true, capture: true });

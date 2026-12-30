@@ -119,8 +119,15 @@ bench('what the chat opens lies over it, and goes first with Back', { view: 'pho
     assert.ok(await isOpen(g) && !await g.ev(`!!document.querySelector('[class*="ChatMessage_nameActionMenu__"]')`));
     await g.tap('ChatMessage_linkContainer Item_clickable'); await g.settle(300);
     assert.ok(await onTop('.MuiTooltip-popper'));
-    // Its link to the market leads away from the chat
-    await g.ev(`[...document.querySelectorAll('.MuiTooltip-popper button')].find(b=>/market/i.test(b.textContent)).click()`);
+    // Its link to the market opens a window over the chat. On the market's own page it leads away from the chat.
+    const market = async () => { await g.ev(`[...document.querySelectorAll('.MuiTooltip-popper button')].find(b=>/market/i.test(b.textContent)).click()`); await g.settle(400); };
+    await market();
+    assert.ok(await onTop('[class*="MainPanel_marketplaceModal__"]') && await isOpen(g));
+    assert.equal(await g.back(), true); await g.settle(300);
+    assert.ok(await isOpen(g) && !await g.box('MainPanel_marketplaceModal'));
+    await hide(g); await g.goto('marketplace');
+    await g.ev(`[...document.querySelectorAll('button')].find(b=>b.textContent==='View All Items')?.click()`); await g.settle(); await show(g);
+    await g.tap('ChatMessage_linkContainer Item_clickable'); await g.settle(300); await market();
     await isUp(g, false);
     assert.ok(await g.box('MarketplacePanel_marketplacePanel'));
     // "Whisper" in a player's profile and the like write into the field: the sheet comes by itself, ready to type

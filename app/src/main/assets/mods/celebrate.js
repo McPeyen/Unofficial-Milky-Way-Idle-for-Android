@@ -130,7 +130,7 @@ function play() {
     if (!calm()) burst(host, event.big, cols);
     playing = setTimeout(() => { host.remove(); play(); }, 2800);
 }
-onBack(() => { if (!playing) return false; clearTimeout(playing); queue.length = 0; playing = null; const host = $('#mwa-fx'); if (host) host.remove(); return false; });
+onBack(() => { if (!playing) return false; clearTimeout(playing); queue.length = 0; playing = null; const host = $('#mwa-fx'); if (host) host.remove(); return false; }, Infinity);
 
 function burst(host, big, cols) {
     const canvas = el('canvas'), c = canvas.getContext('2d'), k = Math.min(2, window.devicePixelRatio || 1), w = innerWidth, h = innerHeight;

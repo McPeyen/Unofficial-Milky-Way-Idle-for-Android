@@ -51,7 +51,7 @@
         @media (prefers-reduced-motion:reduce){#mwa-whisper{transition:none}}
     `);
 
-    let isOn = false, isOurs = false, isUp = false, draft = '', place = '', wantsField = false;
+    let isOn = false, isOurs = false, isUp = false, draft = '', wantsField = false;
     // The game starts with the chat as it was left. Unfolding it later takes a press, and in the whisper tab that marks whispers as read.
     if (framed() && config.bottomNav && screen.width <= 768 && localStorage.getItem('isChatCollapsed') === 'collapsed') { localStorage.setItem(FOLD_KEY, '1'); localStorage.setItem('isChatCollapsed', 'expanded'); }
     const panel = () => $(PANEL), field = () => $(`${PANEL} ${INPUT}`);
@@ -82,7 +82,6 @@
     const followList = () => follow($(`${PANEL} ${cls('ChatHistory_chatHistory')}`));
 
     // ── the sheet ──
-    const placeNow = () => $$(`${cls('NavigationBar_active')} use,${cls('MarketplacePanel_currentItem')} use`).map((u) => u.getAttribute('href')).join();
     const sheet = slider({
         find: panel, z: Z, opener: '.mwa-chat',
         side: () => (sideways() ? 'right' : 'bottom'),
@@ -94,7 +93,7 @@
         onTurn(isOpen) {
             const input = field();
             draft = input ? input.value : '';
-            if (isOpen) { place = placeNow(); hidePeek(); } else { wantsField = false; if (input && document.activeElement === input) input.blur(); }
+            if (isOpen) hidePeek(); else { wantsField = false; if (input && document.activeElement === input) input.blur(); }
             seen();
         },
         onRest(isOpen) { if (isOpen && wantsField) { const input = field(); if (input) input.focus(); } wantsField = false; },
@@ -235,8 +234,7 @@
             sheet.keep(); followList();
             const input = field(), text = input ? input.value : '';
             hear(input);
-            if (sheet.isOpen) { if (placeNow() !== place) sheet.close(); } // a link in the chat led to another page
-            else if (text && text !== draft) { wantsField = true; sheet.open(); } // "whisper to" or "link to chat" somewhere else
+            if (!sheet.isOpen && text && text !== draft) { wantsField = true; sheet.open(); } // "whisper to" or "link to chat" somewhere else
             draft = text;
         },
         off() {

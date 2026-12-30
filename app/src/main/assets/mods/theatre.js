@@ -41,8 +41,8 @@
         ${game}${cls('Header_actionName')}{flex-wrap:wrap;height:auto}
         ${game}${cls('Header_communityBuffs')}:has(.tm-buff-remaining){padding-bottom:.75rem}
         ${game}.tm-buff-remaining{bottom:-.75rem!important;padding:0!important}
-        ${game}${HEAD}:has(${QUEST}){transform:none!important;visibility:hidden!important}
-        ${game}${QUEST}{position:fixed;left:var(--mwa-rail);width:auto;right:0;visibility:visible}
+        ${game}${HEAD}:has(${QUEST}){z-index:300;transform:none!important}
+        ${game}${QUEST}{position:fixed;inset:0;width:auto;visibility:visible}
 
         #mwa-now{all:unset;position:fixed;z-index:120;top:0;right:0;box-sizing:border-box;display:flex;align-items:center;gap:.3125rem;height:1.5rem;max-width:min(15rem,30%);padding:0 .5rem;overflow:hidden;border-radius:0 0 0 .5rem;background:var(--color-midnight-800-opacity-80,rgba(25,26,36,.8));color:var(--color-neutral-200,#d0d0d0);font:.6875rem/1.5rem Roboto,sans-serif}
         #mwa-now::after{content:"";position:absolute;inset:0;background:#fff;opacity:0}
@@ -132,16 +132,8 @@
 
     // ── the game's own header ──
     const head = slider({ find: () => $(HEAD), side: () => 'top', z: Z });
-    // What was opened from the header lies over it and goes first
-    addEventListener('mwi-app-back', guard((event) => { if (head.isOpen && closeGameLayer()) event.preventDefault(); }));
-    addEventListener('click', guard((event) => { if (head.isOpen && event.target.closest && event.target.closest(`#mwa-bar,${cls('Header_avatarMenu')} button,${cls('Header_quest')}`)) head.close(); }), true);
-    let shownPage = '';
-    /** A link in the header leads to another page */
-    function follow() {
-        const now = ((currentEntries || []).find((e) => e.active) || {}).key || '';
-        if (now !== shownPage && head.isOpen) head.close();
-        shownPage = now;
-    }
+    closeAfterMenu(head);
+    addEventListener('click', guard((event) => { if (head.isOpen && event.target.closest && event.target.closest('#mwa-bar')) head.close(); }), true); // also when it leads to the same page
 
     // ── turning the phone ──
     // The browser keeps how many pixels a list is scrolled, which is another place once the rows are longer. So the entry
@@ -184,7 +176,7 @@
         update() {
             if (!line.isConnected) { document.body.append(line); line.dataset.at = '-'; tell(); }
             place();
-            follow(); head.keep();
+            head.keep();
         },
         off() {
             head.free(); line.remove(); clearTimeout(tick);
