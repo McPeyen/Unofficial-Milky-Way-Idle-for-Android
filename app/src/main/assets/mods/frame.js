@@ -188,7 +188,7 @@ addEventListener('touchend', guard((event) => {
     const was = tapped, t = event.changedTouches && event.changedTouches[0];
     if (!event.isTrusted) return;
     tapped = null;
-    if (!was || !t || event.timeStamp - was.when > 150 || Math.hypot(t.clientX - was.x, t.clientY - was.y) > SLACK) return;
+    if (!was || !t || !framed() || event.timeStamp - was.when > 150 || Math.hypot(t.clientX - was.x, t.clientY - was.y) > SLACK) return;
     if (!was.target.closest || was.target.closest('input,textarea,select,button,a,[role="button"],[role="tab"],[role="option"],[role="menuitem"],[aria-roledescription],[class*="_dragHandle__"]') || !topLayer()) return;
     const again = (type) => { if (was.target.isConnected) was.target.dispatchEvent(Object.assign(new TouchEvent(type, { bubbles: true }), { isRepeat: true })); };
     setTimeout(() => { again('touchstart'); setTimeout(again, 20, 'touchend'); });
