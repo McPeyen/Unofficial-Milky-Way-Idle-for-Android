@@ -5,7 +5,10 @@ import android.net.Uri
 
 /** The app's own in-page code: assets/mods joined into one document-start script. Works with every userscript off. */
 object PageMods {
-    private val FILES = listOf("core.js", "theme.js", "notify.js", "layout.js", "celebrate.js", "menu.js", "save.js")
+    private val FILES = listOf(
+        "core.js", "frame.js", "theme.js", "notify.js", "layout.js", "header.js", "chat.js", "dialogs.js", "theatre.js",
+        "celebrate.js", "feel.js", "menu.js", "save.js",
+    )
 
     fun source(context: Context, settings: AppSettings, notifications: String): String {
         val body = FILES.joinToString("\n") { read(context, it) }

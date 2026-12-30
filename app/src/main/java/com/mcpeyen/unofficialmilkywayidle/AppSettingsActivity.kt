@@ -64,6 +64,7 @@ class AppSettingsActivity : AppCompatActivity() {
         setUpSwitch(R.id.bottom_nav_switch, R.string.bottom_nav, R.string.bottom_nav_summary, settings.bottomNav) {
             settings.bottomNav = it
         }
+        setUpSwitch(R.id.frame_switch, R.string.frame, R.string.frame_summary, settings.frame) { settings.frame = it }
         setUpSwitch(
             R.id.celebrations_switch, R.string.celebrations, R.string.celebrations_summary, settings.celebrations
         ) { settings.celebrations = it }

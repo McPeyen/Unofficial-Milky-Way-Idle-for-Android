@@ -16,6 +16,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_BOTTOM_NAV, true)
         set(value) = prefs.edit { putBoolean(KEY_BOTTOM_NAV, value) }
 
+    /** The app's own header, chat sheet, pop-ups and landscape mode instead of the game's (phones only) */
+    var frame: Boolean
+        get() = prefs.getBoolean(KEY_FRAME, true)
+        set(value) = prefs.edit { putBoolean(KEY_FRAME, value) }
+
     /** Full-screen effects for level-ups and rare drops */
     var celebrations: Boolean
         get() = prefs.getBoolean(KEY_CELEBRATIONS, true)
@@ -55,6 +60,7 @@ class AppSettings(context: Context) {
     /** What the in-page modules read at document start */
     fun toPageConfig(): JSONObject = JSONObject()
         .put("bottomNav", bottomNav)
+        .put("frame", frame)
         .put("celebrations", celebrations)
         .put("haptics", haptics)
         .put("theme", theme.id)
@@ -82,6 +88,7 @@ class AppSettings(context: Context) {
 
     companion object {
         const val KEY_BOTTOM_NAV = "bottom_nav"
+        const val KEY_FRAME = "frame"
         const val KEY_CELEBRATIONS = "celebrations"
         const val KEY_HAPTICS = "haptics"
         const val KEY_BACKGROUND = "background_mode"

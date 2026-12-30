@@ -138,6 +138,8 @@
     <string name="theme_jade">Jade</string>
     <string name="bottom_nav">Bottom navigation</string>
     <string name="bottom_nav_summary">Puts the game\'s menu at the bottom of the screen, within reach of your thumb.</string>
+    <string name="frame">New layout</string>
+    <string name="frame_summary">A one-line header, chat that slides up, menus at the bottom, and a wide view when you turn your phone.</string>
     <string name="section_feedback">Feedback</string>
     <string name="celebrations">Level-up and rare drop effects</string>
     <string name="celebrations_summary">Shows a full-screen effect when something special happens.</string>

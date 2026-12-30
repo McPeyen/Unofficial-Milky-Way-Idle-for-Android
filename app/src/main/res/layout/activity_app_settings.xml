@@ -83,6 +83,12 @@
                         style="@style/Widget.App.SwitchRow"
                         android:saveEnabled="false"
                         tools:text="@string/bottom_nav" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/frame_switch"
+                        style="@style/Widget.App.SwitchRow"
+                        android:saveEnabled="false"
+                        tools:text="@string/frame" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
