@@ -124,15 +124,15 @@ export function shared(g) {
     };
 }
 
-export async function open({ view = 'phone', page = '', config, scripts = [], action, storage, lang, patch, dpr = 2, wait = true } = {}) {
+export async function open({ view = 'phone', page = '', config, scripts = [], action, storage, lang, patch, first = '', dpr = 2, wait = true } = {}) {
     if (opened >= MAX_PAGES) await new Promise((r) => queue.push(r));
     opened++;
     let done = false;
     const release = () => { if (done) return; done = true; opened--; const next = queue.shift(); if (next) next(); };
-    try { return await openPage({ view, page, config, scripts, action, storage, lang, patch, dpr, wait, release }); } catch (e) { release(); throw e; }
+    try { return await openPage({ view, page, config, scripts, action, storage, lang, patch, first, dpr, wait, release }); } catch (e) { release(); throw e; }
 }
 
-async function openPage({ view, page, config, scripts, action, storage, lang, patch, dpr, wait, release }) {
+async function openPage({ view, page, config, scripts, action, storage, lang, patch, first, dpr, wait, release }) {
     browser = browser || launch();
     const { send, subscribers } = await browser;
     const sizeOf = (v) => (Array.isArray(v) ? v : VIEWS[v]) || (() => { throw new Error('No such view: ' + v); })();
@@ -170,7 +170,8 @@ async function openPage({ view, page, config, scripts, action, storage, lang, pa
     // Fetch.enable comes first: from then on nothing leaves this page without going through serve()
     await Promise.all([s('Fetch.enable', { patterns: [{ urlPattern: '*' }] }), s('Page.enable'), s('Runtime.enable'), size(fullHeight), s('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }), s('Emulation.setFocusEmulationEnabled', { enabled: true }),
         s('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36', platform: 'Linux armv8l' })]);
-    for (const code of startScripts({ config, scripts, action, storage, lang, patch })) await s('Page.addScriptToEvaluateOnNewDocument', { source: code });
+    const [server, ...ours] = startScripts({ config, scripts, action, storage, lang, patch });
+    for (const code of [server, first, ...ours]) if (code) await s('Page.addScriptToEvaluateOnNewDocument', { source: code });
 
     async function ev(code) {
         const r = await s('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true, replMode: false });

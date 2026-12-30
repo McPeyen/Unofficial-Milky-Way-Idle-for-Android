@@ -57,6 +57,7 @@ let actionId = 500;
 const REPLIES = {
     ping: () => say({ type: 'pong', serverTimestamp: now() }),
     get_market_item_order_books: (m) => say({ type: 'market_item_order_books_updated', marketItemOrderBooks: orderBooks(m.getMarketItemOrderBooksData.itemHrid) }),
+    view_party_list: ({ viewPartyListData: d }) => say({ type: 'party_list_updated', actionHrid: d.actionHrid, difficultyTier: d.difficultyTier, partyInfoList: [], linkedPartyInfo: null }),
     get_loot_log: () => say({ type: 'loot_log_updated', lootLog: [{ actionHrid: '/actions/milking/holy_cow', characterActionId: 1, difficultyTier: 0, partyId: 0, primaryItemHash: '', startTime: new Date(Date.now() - 72e5).toISOString(), endTime: now(), actionCount: 610, drops: { '/items/holy_milk::0': 2210, '/items/milking_essence::0': 34 } }] }),
     get_collections: () => say({ type: 'collections_updated', collections: ['milk', 'holy_milk', 'egg', 'holy_sword'].map((id, i) => ({ itemHrid: '/items/' + id, characterID: ME, count: 10 ** (i + 1) })) }),
     get_monsters: () => say({ type: 'monsters_updated', monsters: ['fly', 'rat', 'gobo_stabby'].map((id, i) => ({ monsterHrid: '/monsters/' + id, characterID: ME, difficultyTier: 0, count: 40 * (i + 1) })) }),

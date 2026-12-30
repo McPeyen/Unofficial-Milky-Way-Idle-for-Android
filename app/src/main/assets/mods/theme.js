@@ -41,10 +41,11 @@ function applyTheme() {
     if (themed === config.theme) return;
     const theme = THEMES[config.theme];
     addStyle('mwa-theme', ''); // back to the game's own colours before reading them
-    if (!theme) { themed = config.theme; return; }
+    if (!theme) { themed = config.theme; tellBar(); return; }
     if (!getComputedStyle(document.documentElement).getPropertyValue('--color-midnight-900').trim()) return; // style sheet still loading
     addStyle('mwa-theme', themeCss(theme));
     themed = config.theme;
+    tellBar();
 }
 onConfig(() => whenRoot(applyTheme));
 watch(applyTheme);

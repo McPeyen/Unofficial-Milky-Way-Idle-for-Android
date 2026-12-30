@@ -25,6 +25,7 @@ Pictures go into `tools/bench/out/` by default. Git ignores this folder.
 - `ev(js)`, `until(js)`, `box(sel)`, `shot(file)`, `settle()`, `say(message)` (from the server)
 - `errors`, `ours` (only those of our modules), `native` (messages to the app), `blocked` (requests that were stopped)
 - `Header_avatar` in a selector stands for the class of that stem. Points are `[x, y]`
+- `first: '<js>'` runs before our modules and the game, for example to take away what an old page view does not have (`old.test.mjs`)
 - `close()` every page, `shutdown()` once at the end. More than three pages at a time wait for each other
 
 In the page console, use `__bench.chat('general', 'hi')`, `__bench.fight.start()`, `__bench.fight.hit('p0', 'm1', 300, true)`, `__bench.fight.stop()`, `__bench.finish('holy_milk', 3)`, `__bench.setActions([…])`, `__bench.opened()` or `__bench.welcomeBack()`. Inspect `__bench.sent` to see what the client tried to send.

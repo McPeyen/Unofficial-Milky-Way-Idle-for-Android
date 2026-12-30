@@ -1,6 +1,6 @@
 // The game marks what it sends right after a scripted click, without a real tap, as automated. Nothing of ours may cause that:
 // not Back, not a swipe, not the floating window. And nothing may be sent that the player did not ask for.
-//   node --test tools/bench/tap.test.mjs     about 30 seconds
+//   node --test tools/bench/tap.test.mjs     about 40 seconds
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { open, shutdown } from './bench.mjs';
@@ -13,6 +13,17 @@ async function during(g, what) {
     await what();
     await g.settle(500);
     return JSON.parse(await g.ev(`JSON.stringify(__bench.sent.slice(${from}).filter(m=>m.type!=='ping').map(m=>m.type+(m.isAuto?' (automated)':'')))`));
+}
+
+const seen = (sel) => `[...document.querySelectorAll('${sel}')].find(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden'})`;
+const REPORT = seen('[class*="Chat_chat__"] [class*="Modal_modal__"]'), WHISPERS = `[...document.querySelectorAll('[class*="GamePage_chatPanel__"] [role="tab"]')].at(-1)`, UNREAD = `!!${WHISPERS}.querySelector('.MuiBadge-badge:not(.MuiBadge-invisible)')`;
+/** The chat with its whispers in front, and over it the window that reports one of them */
+async function report(g) {
+    if (!await g.ev('__mwiApp.chat.isOpen')) { await g.tap('.mwa-chat'); await g.settle(500); }
+    await g.ev(`${WHISPERS}.scrollIntoView()`); await g.tap(await g.ev(`(()=>{const r=${WHISPERS}.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`));
+    await g.tap('ChatMessage_chatMessage [class*="ChatMessage_name__"] span'); await g.settle(400);
+    await g.ev(`[...document.querySelectorAll('.MuiTooltip-popper button')].find(b=>b.textContent==='Report').click()`);
+    await g.until(`!!${REPORT}&&!${REPORT}.getAnimations().length`, 3000);
 }
 
 test('nothing is sent without a tap', { concurrency: true }, async (t) => {
@@ -36,6 +47,52 @@ test('nothing is sent without a tap', { concurrency: true }, async (t) => {
                 await g.settle(500);
                 assert.deepEqual(await during(g, async () => { await g.ev('__mwiApp.floating(true)'); await g.settle(900); await g.ev('__mwiApp.floating(false)'); }), [], key);
             }
+        } finally { await g.close(); }
+    });
+    t.test('Find Party stays where it is when the fight floats, the zones make room for it and come back', async () => {
+        const g = await open({ view: 'phone', action: 'combat', page: 'combat' });
+        try {
+            const tab = () => g.ev(`document.querySelector('[class*="CombatPanel_tabsComponentContainer__"] [aria-selected="true"]').textContent`);
+            const pick = (n) => g.ev(`document.querySelectorAll('[class*="CombatPanel_tabsComponentContainer__"] [role="tab"]')[${n}].click()`);
+            const float = () => during(g, async () => { await g.ev('__mwiApp.floating(true)'); await g.settle(900); });
+            await pick(1); await g.say({ type: 'party_list_updated', actionHrid: '/actions/combat/gobo_planet', difficultyTier: 0, partyInfoList: [], linkedPartyInfo: null }); await g.settle(300);
+            const party = await tab();
+            assert.deepEqual(await float(), []); assert.equal(await tab(), party); assert.ok(await g.box('#mwa-watch'), 'the card instead');
+            assert.deepEqual(await during(g, () => g.ev('__mwiApp.floating(false)')), []); assert.equal(await tab(), party);
+            // This is what coming back to it would have done
+            assert.deepEqual(await during(g, async () => { await pick(0); await pick(1); }), ['view_party_list (automated)']);
+            await pick(0); const zones = await tab(); await g.settle(300);
+            assert.deepEqual(await float(), []); assert.match(await tab(), /\d/); assert.equal(await g.box('#mwa-watch'), null);
+            assert.deepEqual(await during(g, () => g.ev('__mwiApp.floating(false)')), []); assert.equal(await tab(), zones);
+        } finally { await g.close(); }
+    });
+    t.test('a whisper that comes in over the window of a report stays unread until the player closes it', async () => {
+        const g = await open({ view: 'phone' });
+        try {
+            // Nothing unread: Back and a pull close it as they do elsewhere
+            await report(g); assert.equal(await g.ev(UNREAD), false);
+            assert.deepEqual(await during(g, () => g.back()), []); assert.equal(await g.ev(`!!${REPORT}`), false);
+            const pull = async () => { const y = await g.ev(`${REPORT}.getBoundingClientRect().y`); await g.swipe([196, y + 10], [196, 770], { ms: 140 }); await g.settle(400); };
+            await report(g); assert.deepEqual(await during(g, pull), []); assert.equal(await g.ev(`!!${REPORT}`), false);
+            // One comes in while it is up, and while it is on its way out
+            await report(g);
+            assert.deepEqual(await during(g, async () => { await g.ev(`__mwiApp.back();__bench.chat('whisper','psst')`); await g.settle(500); }), []);
+            assert.equal(await g.ev(UNREAD), true); assert.equal(await g.ev(`${REPORT}.getBoundingClientRect().bottom>700`), true, 'it comes back');
+            assert.deepEqual(await during(g, async () => { assert.equal(await g.back(), true); assert.equal(await g.back(), true); await pull(); }), []);
+            assert.ok(await g.ev(`!!${REPORT}&&__mwiApp.chat.isOpen&&${UNREAD}`), 'all of it is still there');
+            assert.deepEqual(await during(g, () => g.tap('[class*="Chat_chat__"] [class^="Modal_closeButton__"]')), ['update_character_setting'], 'the tap of the player');
+            assert.equal(await g.ev(`!!${REPORT}`), false);
+        } finally { await g.close(); }
+    });
+    t.test('a tap somewhere else does not open a page that asks the server, a tap on it does', async () => {
+        const g = await open({ view: 'phone', page: 'milking', storage: { mwi_app_pins: '["social","combat","loot"]' } });
+        try {
+            const elsewhere = (what) => during(g, async () => { await g.ev(`document.addEventListener('click',()=>{${what}},{once:true})`); await g.tap([200, 150]); });
+            assert.deepEqual(await elsewhere(`document.querySelector('#mwa-bar button').click()`), []);
+            await g.tap('.mwa-more'); await g.settle(500);
+            assert.deepEqual(await elsewhere(`document.querySelector('#mwa-sheet use[href$="#guild"]').closest('button').click()`), []);
+            await g.back(); await g.settle(400);
+            assert.deepEqual(await during(g, () => g.tap('#mwa-bar button')), ['get_social_info']);
         } finally { await g.close(); }
     });
     t.test('a swipe up on the chat button does not mark whispers as read', async () => {

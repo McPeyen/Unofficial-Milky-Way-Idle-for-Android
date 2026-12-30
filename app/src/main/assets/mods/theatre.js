@@ -83,7 +83,7 @@
 
         ${game}${SKILL}{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch;overflow:hidden}
         ${game}${SKILL}>*{grid-column:2}
-        ${game}${SKILL}>${TITLE}{grid-column:2/-1;grid-row:1;max-width:calc(100% - 12.5rem);box-sizing:border-box;margin:.125rem 1.5rem .25rem .5rem;display:flex;align-items:center;gap:.5rem;font-size:1.0625rem;line-height:1.5rem;white-space:nowrap}
+        ${game}${SKILL}>${TITLE}{grid-column:2/-1;grid-row:1;min-width:0;max-width:calc(100% - min(11rem,24vw) - 1rem);box-sizing:border-box;margin:0 0 .25rem .5rem;display:flex;flex-wrap:wrap;align-items:center;gap:.125rem .5rem;font-size:1.0625rem;line-height:1.5rem;overflow-wrap:anywhere}
         ${game}${SKILL}>${TITLE}>${any(['GatheringProductionSkillPanel_guideTooltipContainer', 'AlchemyPanel_guideTooltipContainer', 'EnhancingPanel_guideTooltipContainer'].map(cls))}{position:static;flex:none;margin:0}
         ${game}${SKILL}>${TITLE}>:is(input,button){box-sizing:border-box;flex:0 1 7rem;min-width:0;width:auto!important;height:1.5rem;margin:0!important;padding:0 .375rem!important;font-size:.6875rem!important}
         ${game}${SKILL}>${ACTIONS}{grid-row:2;min-width:0;max-width:none;overflow:auto;overscroll-behavior:contain}
@@ -92,7 +92,7 @@
         ${game}${SKILL}>.mlc-scene~${ACTIONS}{grid-column:2/-1}
         ${game}${SKILL}>.mlc-scene~${DRINKS}{grid-column:2/-1;grid-row:3;width:auto;border-left:0;border-top:1px solid var(--color-midnight-400,#323450)}
         ${game}${SKILL}>.mlc-scene~${DRINKS}>${any(['GatheringProductionSkillPanel_label', 'AlchemyPanel_label', 'EnhancingPanel_label'].map(cls))}{display:none}
-        ${typing}#root ${SKILL}>:is(${TITLE},${DRINKS},.mlc-scene){display:none}
+        ${typing}#root ${SKILL}>:is(${TITLE},${DRINKS},.mlc-scene):not(:focus-within){display:none}
 
         ${noChat}${CHAT}{position:fixed;z-index:140;top:0;bottom:0;right:0;width:max(22.5rem,45%);height:auto!important;min-height:0;background:var(--color-midnight-700,#20212f);box-shadow:0 0 0 1px var(--color-midnight-400,#323450)}
         ${noChat}${cls('GamePage_chatCollapsed')} ${CHAT}{visibility:hidden}
@@ -172,6 +172,7 @@
         on() {
             layout(); // the bar, at any width
             head.keep();
+            tellBar();
         },
         update() {
             if (!line.isConnected) { document.body.append(line); line.dataset.at = '-'; tell(); }
@@ -181,6 +182,7 @@
         off() {
             head.free(); line.remove(); clearTimeout(tick);
             layout();
+            tellBar();
             if (!NARROW.matches) scriptLayers().forEach((e) => { if (placed.has(e)) release(e); });
         },
     });

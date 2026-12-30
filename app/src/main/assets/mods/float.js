@@ -25,17 +25,20 @@
         if (!stage) return;
         let ok = false;
         if (config.floating !== false && game() && !$('#mwa-sheet.open,#mwa-sound,.mlc-modal') && !layers.length) {
-            try { ok = status().idle === false; } catch (e) { /* wait for a working header */ }
+            try { ok = status().idle === false && !topLayer(); } catch (e) { /* wait for a working header */ }
         }
         if (ok !== reported) { reported = ok; post('watch', { ok }); }
     }
     watch(report);
     onConfig(report);
+    addEventListener('mwa-status', guard(report));
+    addEventListener('click', soon, true); // a task opens by its class alone, which the watchers do not hear of
 
-    let requested = false, previous, tab, scene, card, title, fill, time, timer;
-    const tabs = () => $$(`${cls('CombatPanel_tabsComponentContainer')} [role="tab"]`);
+    let requested = false, previous, hadZones = false, scene, card, title, fill, time, timer;
+    /** Those of Combat itself. The zones have tabs of their own, further in. */
+    const tabs = () => $$(`${cls('CombatPanel_tabsComponentContainer')} [role="tab"]`).filter((e, i, all) => e.closest('[role="tablist"]') === all[0].closest('[role="tablist"]')), isChosen = (e) => e.getAttribute('aria-selected') === 'true';
     function showFight() {
-        if (previous || tab) return;
+        if (previous || hadZones || topLayer()) return;
         const entries = navEntries(), current = entries.find((e) => e.active), fight = entries.find((e) => e.key === 'combat');
         if (!current || !fight || (!fight.active && !QUIET.includes(current.key))) return; // coming back would ask the server
         if (!fight.active) {
@@ -43,19 +46,17 @@
             press(fight.link);
             return;
         }
-        // Already on Combat, but looking at zones or parties. Only the battle tab has a number.
-        const choices = tabs(), active = choices.find((e) => e.getAttribute('aria-selected') === 'true');
-        const battle = choices[choices.length - 1];
-        if (active && active !== battle && /\d/.test(battle.textContent)) { tab = active.textContent; press(battle); }
+        // Already on Combat, but looking at the zones, the first tab. Only the battle tab, the last, has a number.
+        // Every other tab stays: coming back to Find Party asks the server for its list. There the card is shown.
+        const choices = tabs(), battle = choices[choices.length - 1];
+        if (choices.length > 1 && isChosen(choices[0]) && /\d/.test(battle.textContent)) { hadZones = true; press(battle); }
     }
     function restore() {
-        const key = previous, label = tab;
-        previous = tab = null;
+        const key = previous, wasZones = hadZones;
+        previous = null; hadZones = false;
         if (!game()) return;
-        if (label) {
-            const choice = tabs().find((e) => e.textContent === label);
-            if (choice) press(choice);
-        }
+        const choices = tabs();
+        if (wasZones && choices.length > 1 && isChosen(choices[choices.length - 1])) press(choices[0]);
         if (key) {
             const entry = navEntries().find((e) => e.key === key);
             if (entry && !entry.active) press(entry.link);

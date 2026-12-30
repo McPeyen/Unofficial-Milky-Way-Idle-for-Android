@@ -10,6 +10,24 @@ import androidx.core.content.edit
 data class QueueAlarm(val offline: Boolean, val eventAt: Long, val triggerAt: Long)
 internal data class QueueUpdate(val at: Long, val wake: Boolean)
 
+/**
+ * The character whose game this page has lately shown to be running. Only leaving such a page starts a new offline
+ * period: one that has not connected yet, or lost its connection hours ago, says nothing about today.
+ */
+internal class LiveGame(private val clock: () -> Long) {
+    private var id: Long? = null
+    private var at = 0L
+    val character get() = id?.takeIf { clock() - at < FRESH }
+
+    fun heard(character: Long) { id = character; at = clock() }
+    fun lost() { id = null }
+
+    companion object {
+        /** queue.js reports about once a minute for as long as the server talks to it */
+        const val FRESH = 3 * 60_000L
+    }
+}
+
 class QueueAlarms(private val context: Context) {
     private val prefs = context.getSharedPreferences("queue_alarms", Context.MODE_PRIVATE)
     private val snapshots = QueueSnapshots(context)

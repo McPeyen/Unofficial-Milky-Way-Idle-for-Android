@@ -2,7 +2,6 @@
 // The bar only presses the game's own navigation entries, so everything keeps working when entries are added.
 
 const NARROW = matchMedia('(max-width: 48rem)');
-const hasTheatre = () => document.documentElement.classList.contains('mwa-f-theatre'); // the bar stands upright there, see theatre.js
 const PIN_KEY = 'mwi_app_pins';
 const PIN_COUNT = 3;
 const AUTO = 'auto'; // follows the skill you used last
@@ -10,7 +9,7 @@ const AUTO = 'auto'; // follows the skill you used last
 const LAUNCHERS = ['#mwi-risk-of-ruin-launcher'];
 const SKILLS = ['milking', 'foraging', 'woodcutting', 'cheesesmithing', 'crafting', 'tailoring', 'cooking', 'brewing', 'alchemy', 'enhancing'];
 
-/** Pages that open without asking the server for anything, measured on the bench. Only these may open without a real tap. */
+/** Pages that open without asking the server for anything, measured on the bench. Only these may open without the player's own tap on them. */
 const QUIET = [...SKILLS, 'combat', 'loot', 'tasks', 'labyrinth', 'shop', 'cowbell_store', 'house', 'achievements', 'settings'];
 
 const readPins = () => { try { const p = JSON.parse(localStorage.getItem(PIN_KEY)); if (Array.isArray(p) && p.length) return p.slice(0, PIN_COUNT); } catch (e) { /* use the default */ } return [AUTO, 'combat', 'loot']; };
@@ -21,7 +20,7 @@ addStyle('mwa-layout', `
     body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
     input,textarea,[contenteditable],${cls('Chat_chat')},${cls('Chat_chat')} *,${cls('ChatMessage_chatMessage')} *{-webkit-user-select:text;user-select:text}
     ${cls('_closeButton')}{position:relative}
-    ${cls('_closeButton')}::after{content:"";position:absolute;inset:-.75rem}
+    ${cls('_closeButton')}::after{content:"";position:absolute;top:-.75rem;right:-.75rem;bottom:-.75rem;left:-.75rem}
     .mwa-icon{width:1.5rem;height:1.5rem;display:block}
     #mwa-bar,#mwa-sheet{display:none;font-family:Roboto,sans-serif}
     @media (max-width:48rem){
@@ -41,6 +40,7 @@ addStyle('mwa-layout', `
         #mwa-bar button .mwa-icon{transition:transform .18s cubic-bezier(.3,1.6,.6,1)}
         #mwa-bar button:active .mwa-icon{transform:scale(.86)}
         #mwa-bar button.on{color:#fff}
+        #mwa-bar button:focus-visible,#mwa-sheet button:focus-visible{outline:2px solid var(--color-space-400,#768ae2);outline-offset:-2px}
         #mwa-bar button.on::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:2px;border-radius:2px;background:var(--color-space-400,#768ae2)}
         #mwa-bar .mwa-line{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
         .mwa-badge{position:absolute;top:.25rem;left:calc(50% + .5rem);min-width:.9rem;height:.9rem;box-sizing:border-box;padding:0 .2rem;border-radius:1rem;background:var(--color-orange-550,#ee9a1d);color:#131419;font-size:.625rem;font-weight:700;line-height:.9rem;text-align:center}
@@ -113,14 +113,17 @@ const chatOpen = () => !!chatToggle() && !$(cls('GamePage_chatCollapsed'));
 
 let bar = null, sheet = null, more = null, drawn = '';
 
-function go(entry) {
-    if (!isTapped() && !QUIET.includes(entry.key)) return;
+/** event: the player's own, for exactly this page. Without one only a quiet page opens. */
+function go(entry, event) {
+    if (!event?.isTrusted && !QUIET.includes(entry.key)) return;
     buzz('tap');
     if (SKILLS.includes(entry.key)) { lastSkill = entry.key; localStorage.setItem(PIN_KEY + '_skill', lastSkill); }
     press(entry.link);
     closeSheet();
     soon();
 }
+/** By name, because the game may have drawn its navigation anew */
+function goTo(key, event) { const entry = navEntries().find((e) => e.key === key); if (entry) go(entry, event); }
 
 function barButton(icon, label, on, run, badge) {
     const b = el('button', on ? 'on' : '');
@@ -138,10 +141,10 @@ function drawBar(entries) {
     const state = JSON.stringify([slots.map((e) => [e.key, e.label, e.active, e.badge]), talking, pinnedActive, rest, !!chatToggle(), !!app.chat.button]);
     if (state === drawn && bar.isConnected) return;
     drawn = state;
-    bar.replaceChildren(...slots.map((e) => barButton(spriteIcon(e.href), e.label, e.active, () => { const now = navEntries().find((x) => x.key === e.key); if (now) go(now); }, e.badge)));
-    if (chatToggle()) bar.append(app.chat.button || barButton(lineIcon(CHAT_ICON), T('Chat', '聊天'), talking, () => { buzz('tap'); press(chatToggle()); soon(); }));
+    refill(bar, ...slots.map((e) => barButton(spriteIcon(e.href), e.label, e.active, (event) => goTo(e.key, event), e.badge)));
+    if (chatToggle()) bar.append(app.chat.button || barButton(lineIcon(CHAT_ICON), T('Chat', '聊天'), talking, (event) => { buzz('tap'); app.chat.toggle(event); soon(); }));
     more.className = 'mwa-more' + (pinnedActive ? '' : ' on');
-    more.replaceChildren(lineIcon(MORE_ICON), el('span', '', T('More', '更多')), ...(rest > 0 ? [el('i', 'mwa-badge', '')] : []));
+    refill(more, lineIcon(MORE_ICON), el('span', '', T('More', '更多')), ...(rest > 0 ? [el('i', 'mwa-badge', '')] : []));
     bar.append(more);
 }
 
@@ -160,8 +163,9 @@ function togglePin(key) {
 let isHeld = false; // the finger that pinned a tile lets go over the new one drawn in its place
 function drawSheet() {
     const entries = navEntries(), panel = el('div', 'panel'), grid = el('div', 'grid');
-    const keep = $('.panel', sheet), top = keep ? keep.scrollTop : 0;
+    const keep = $('.panel', sheet), top = keep ? keep.scrollTop : 0, hadFocus = !!keep && keep.contains(document.activeElement);
     panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', T('All pages', '全部页面'));
     for (const e of entries) {
         const b = el('button', (e.active ? 'on ' : '') + (pins.includes(e.key) || (pins.includes(AUTO) && e.key === lastSkill) ? 'pinned' : ''));
@@ -176,7 +180,7 @@ function drawSheet() {
         b.addEventListener('pointermove', (event) => { if (Math.hypot(event.clientX - x, event.clientY - y) > SLACK) stop(); }); // the sheet is being pulled
         for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, stop);
         b.addEventListener('contextmenu', (event) => event.preventDefault());
-        b.addEventListener('click', () => { if (isHeld) isHeld = false; else go(e); });
+        b.addEventListener('click', guard((event) => { if (isHeld) isHeld = false; else goTo(e.key, event); }));
         grid.append(b);
     }
     const appRow = el('div', 'row'), minor = el('div', 'row');
@@ -187,7 +191,7 @@ function drawSheet() {
     }
     for (const link of $$(cls('NavigationBar_minorNavigationLink'))) {
         const b = el('button', '', link.textContent.trim()); b.type = 'button';
-        b.addEventListener('click', () => { closeSheet(); press(link); });
+        b.addEventListener('click', (event) => { if (!event.isTrusted) return; closeSheet(); press(link); }); // opening the news marks them as read
         minor.append(b);
     }
     // What scripts register with GM_registerMenuCommand has no other place to show up in the app.
@@ -207,7 +211,7 @@ function drawSheet() {
         const row = el('div', 'row');
         for (const launcher of launchers) {
             const b = el('button', '', launcher.textContent.trim()); b.type = 'button';
-            b.addEventListener('click', () => { closeSheet(); launcher.click(); });
+            b.addEventListener('click', (event) => { if (!event.isTrusted) return; closeSheet(); launcher.click(); });
             row.append(b);
         }
         scripts.prepend(el('div', 'hint', 'Toolasha'), row);
@@ -215,13 +219,20 @@ function drawSheet() {
     panel.append(grid, el('div', 'hint', T('Hold an icon to add it to the bar or take it off', '长按图标可固定到底栏或取消')), appRow);
     if (minor.childElementCount) { minor.style.marginTop = '.375rem'; panel.append(minor); }
     if (scripts.childElementCount) panel.append(scripts);
-    sheet.replaceChildren(el('div', 'mwa-grip'), panel);
+    refill(sheet, el('div', 'mwa-grip'), panel);
     if (top) panel.scrollTop = top;
+    if (hadFocus) focusSheet();
 }
+const focusSheet = () => ($('.grid .on', sheet) || $('button', sheet))?.focus({ preventScroll: true });
 const pagesSheet = slider({
     find: () => sheet, z: 160, opener: '.mwa-more', side: () => (hasTheatre() ? 'left' : 'bottom'),
     onTurn: (isOpen) => sheet.classList.toggle('open', isOpen),
-    onRest: (isOpen) => { if (!isOpen) sheet.replaceChildren(); },
+    onRest(isOpen) {
+        if (isOpen) { focusSheet(); return; }
+        const at = document.activeElement, isOurs = !at || at === document.body || sheet.contains(at);
+        refill(sheet);
+        if (isOurs) more.focus({ preventScroll: true });
+    },
 });
 function openSheet() { if (!sheet) return; if (!$('.panel', sheet)) drawSheet(); pagesSheet.open(); }
 function closeSheet() { pagesSheet.close(); }

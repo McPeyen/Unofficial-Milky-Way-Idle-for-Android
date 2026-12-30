@@ -153,33 +153,59 @@
         const layer = top && !top.own && top.e, box = layer && $(BOX, layer);
         if (!box) return null;
         const isWindow = !layer.matches(`${DIALOG},${MENU}`);
-        if (isWindow && !$(CROSS, layer)) return { layer, box, isFast: true }; // the game wants an answer first
+        if (isWindow && (!$(CROSS, layer) || isPlayersOwn(layer))) return { layer, box, isFast: true }; // the game wants an answer first, or the chat its tap
         return { layer, box, veil: isWindow ? $(VEILS, layer) : layer.matches(MENU) ? veil : $('.MuiBackdrop-root', layer) };
     }
     const topSheet = () => sheetOf(topLayer());
 
     const moved = (box) => new DOMMatrix(getComputedStyle(box).transform).m42;
-    /** Slides a sheet out, then lets the game close it. If the game does not, it comes back. */
+    const runs = new Set(); // sheets that slide out, or have and are to be closed any moment
+    /** What tells one dialog from the next in the same place: a question by its words, a window by what is drawn into it */
+    const contentOf = (layer, box) => (layer.matches(DIALOG) ? box.textContent : ($(BODY, box) || box).firstElementChild);
+    /** Slides a sheet out, then lets the game close it. If the game does not, or shows something else there by now, it comes back. */
     function leave(sheet, ms = 180) {
-        const { layer, box } = sheet, from = moved(box), options = { duration: calm() ? 0 : ms, easing: 'cubic-bezier(.4,0,.7,.4)', fill: 'forwards' };
+        const { layer, box } = sheet;
+        if (leaving.has(layer)) return;
+        const content = contentOf(layer, box), from = moved(box), options = { duration: calm() ? 0 : ms, easing: 'cubic-bezier(.4,0,.7,.4)', fill: 'forwards' };
         const moves = [box.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(100%)' }], options)];
         if (sheet.veil) moves.push(sheet.veil.animate([{ opacity: getComputedStyle(sheet.veil).opacity }, { opacity: 0 }], options));
         release(sheet);
         leaving.add(layer);
+        const run = { layer, moves, timer: 0, isWaiting: true };
+        runs.add(run);
         const close = guard(() => {
-            if (layer.isConnected) closeLayer({ e: layer });
-            setTimeout(() => { leaving.delete(layer); for (const move of moves) move.cancel(); }, 350);
+            run.isWaiting = false;
+            const isSame = () => layer.isConnected && $(BOX, layer) === box && contentOf(layer, box) === content;
+            if (isSame() && !isPlayersOwn(layer)) closeLayer({ e: layer }); else { comeBack(run); return; }
+            if (isSame()) run.timer = setTimeout(comeBack, 350, run); else comeBack(run); // the game fades some of them out
         });
-        if (options.duration) setTimeout(close, options.duration); else close();
+        if (options.duration) run.timer = setTimeout(close, options.duration); else close();
     }
-    function release({ box, veil: back, was }) {
-        for (const name of ['transform', 'transition']) box.style.removeProperty(name);
-        if (back) back.style.opacity = was || '';
+    function comeBack(run) {
+        clearTimeout(run.timer);
+        runs.delete(run); leaving.delete(run.layer);
+        for (const move of run.moves) move.cancel();
+        soon();
+    }
+    onBack(() => [...runs].some((run) => run.isWaiting), Infinity); // one Back, one dialog: not the next one down as well
+    /** Takes back what a pull has changed */
+    function release({ box, veil: back, pace, was }) {
+        if (pace === undefined) return;
+        box.style.removeProperty('transform'); box.style.transition = pace;
+        if (back) back.style.opacity = was;
     }
 
     // ── the finger ──
+    /** Not far enough, or cut short: it springs back */
+    function giveUp() {
+        const was = drag; drag = null;
+        if (!was || !was.isOurs) return;
+        if (!calm()) was.box.animate([{ transform: `translateY(${was.by}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.3,1)' });
+        release(was);
+    }
+    onInterrupt(giveUp);
     const begin = guard((event) => {
-        drag = null;
+        giveUp();
         if (!isOn || event.touches.length !== 1 || !event.target.closest || event.target.closest(PULLED)) return;
         const sheet = topSheet();
         if (!sheet || !sheet.box.contains(event.target)) return;
@@ -194,7 +220,7 @@
             const down = y - drag.y, aside = Math.abs(x - drag.x);
             if (Math.abs(down) < SLACK && aside < SLACK) return;
             if (down <= aside) { drag = null; return; }
-            Object.assign(drag, { isOurs: true, y, height: drag.box.offsetHeight });
+            Object.assign(drag, { isOurs: true, y, height: drag.box.offsetHeight, pace: drag.box.style.transition });
             for (const run of drag.box.getAnimations()) run.cancel(); // still on its way in
             drag.box.style.transition = 'none';
         }
@@ -205,12 +231,8 @@
         if (drag.veil) drag.veil.style.opacity = VEIL * Math.max(0, 1 - by / drag.height);
     }
     const end = guard((event) => {
-        const was = drag; drag = null;
-        if (!was || !was.isOurs) return;
-        const speed = event.type === 'touchcancel' || event.timeStamp - was.when > 80 ? 0 : was.speed; // px in a millisecond
-        if (!was.isFast && event.type === 'touchend' && (speed > 0.5 || (was.by > was.height * 0.35 && speed > -0.2))) { leave(was, Math.max(80, Math.min(180, (was.height - was.by) / Math.max(speed, 1.5)))); return; }
-        if (!calm()) was.box.animate([{ transform: `translateY(${was.by}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.3,1)' });
-        release(was);
+        const was = drag, speed = !was || event.timeStamp - was.when > 80 ? 0 : was.speed; // px in a millisecond
+        if (was && was.isOurs && !was.isFast && event.type === 'touchend' && (speed > 0.5 || (was.by > was.height * 0.35 && speed > -0.2))) { drag = null; leave(was, Math.max(80, Math.min(180, (was.height - was.by) / Math.max(speed, 1.5)))); } else giveUp();
     });
     /** Only while a sheet is up: this makes the page wait before it scrolls */
     function arm(want) {
@@ -266,7 +288,7 @@
     const look = guard((changes) => {
         if (!isOn) return;
         const menu = $(`body>${MENU}`);
-        if (menu && !veil.isConnected && $(cls('Header_avatarMenu'), menu)) runWatchers(); // our own entries, before it is drawn
+        if (menu && !veil.isConnected && $(cls('Header_avatarMenu'), menu)) addMenuEntries();
         showVeil(!!menu);
         arm(!!$(LAYERS));
         for (const { addedNodes } of changes || []) for (const node of addedNodes) if (node.nodeType === 1 && node.matches(NOTE)) place(node);
@@ -284,7 +306,8 @@
         on() { isOn = true; looker.observe(document.body, { childList: true }); look(); },
         update() { arm(!!$(LAYERS)); },
         off() {
-            isOn = false; arm(false);
+            isOn = false; arm(false); looker.disconnect();
+            for (const run of [...runs]) comeBack(run);
             if (drag && drag.isOurs) release(drag);
             drag = null;
             isGoing = false; veil.remove();

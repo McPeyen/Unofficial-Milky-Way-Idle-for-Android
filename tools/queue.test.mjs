@@ -18,6 +18,7 @@ function page() {
         Date: class extends Date { static now() { return context.clock; } }, clock: now - hour,
         performance: { timeOrigin: now - hour, now: () => context.elapsed }, elapsed: 0, stage: 'game',
         window: {}, document: { hidden: true, addEventListener: on }, guard: (fn) => fn,
+        silence: 0, get heardAt() { return context.clock - context.silence; }, // in the page core.js notes every message
         onMessage: on, watch: (fn) => on('render', fn), cls: (stem) => stem,
         $: () => context.header, titled: (s) => s.split('/').pop(),
         post(type, data) { assert.equal(type, 'queue'); sent.push(data); },
@@ -176,6 +177,31 @@ test('a phone clock adjustment does not move the current turn in game time', () 
     assert.equal(sent.at(-1).now, now + 1000);
     assert.equal(sent.at(-1).synced, true);
     assert.equal(sent.at(-1).endsAt, now + 30000);
+});
+
+test('a page that has lost its connection does not claim to be running when it is left', () => {
+    const { context, events, sent, init } = page();
+    init([counted(200)]);
+    context.clock += 2 * hour; context.silence = 2 * hour;
+    context.document.hidden = false; events.visibilitychange(); events.render();
+    context.document.hidden = true; events.visibilitychange();
+    assert.equal(sent.length, 1);
+    context.silence = 0; events.visibilitychange();
+    assert.equal(sent.length, 2);
+});
+
+test('while the server talks the app hears about once a minute that the page is connected', () => {
+    const { context, events, sent, init } = page();
+    init([counted(200)]);
+    const minutes = (n) => { const from = sent.length; for (let i = 0; i < n * 12; i++) { context.clock += 5000; context.elapsed += 5000; events.render(); } return sent.length - from; };
+    assert.ok([4, 5].includes(minutes(5)));
+    context.silence = hour;
+    assert.equal(minutes(5), 0);
+    context.silence = 0; minutes(2);
+    // Somebody looks at it again: at once, and once
+    context.document.hidden = false; events.visibilitychange();
+    const from = sent.length; events.render(); events.render();
+    assert.equal(sent.length, from + 1);
 });
 
 test('signing out or selecting another character clears actions before the final visibility event', () => {

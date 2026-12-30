@@ -72,10 +72,25 @@ test('motion', { concurrency: 3 }, async (t) => {
             assert.ok(await g.ev(`document.querySelector('#try>div').scrollLeft===0`));
             await g.swipe([300, 300], [150, 300]); assert.ok(await g.ev(`document.querySelector('#try>div').scrollLeft`) > 50, 'it scrolls instead');
             await g.ev(`document.getElementById('try').remove()`);
+            // The market over another page lies in the page itself
+            await g.goto('inventory'); await g.ev(`document.querySelector('[class*="Item_clickable__"]:has(use[href$="#large_treasure_chest"])').click()`); await g.settle(300); await g.ev(`[...document.querySelectorAll('.MuiTooltip-popper button')].find(b=>b.textContent==='View Marketplace').click()`); await g.settle(500);
+            const market = await g.box('MainPanel_marketplaceModal');
+            for (const y of [market.y + 12, market.y + 60]) { await still('marketplace', () => right(g, y)); await still('marketplace', () => left(g, y)); }
+            assert.ok(await g.box('MainPanel_marketplaceModal')); await g.back(); await g.settle(400);
             await g.goto('opened'); await still('dialog', () => right(g)); await g.back(); await g.settle(200);
             await g.tap('.mwa-more'); await g.settle(500); await still('sheet', () => right(g, 60)); await g.back(); await g.until(`!document.querySelector('.mwa-veil')`);
             await g.ev(`__mwiApp.keyboard(true)`); await still('keyboard', () => right(g)); await g.ev(`__mwiApp.keyboard(false)`);
             await g.ev('__pulls=0'); await right(g); assert.equal(await key(g), 'combat'); // and now it is one
+        }),
+        on('a shaky tap stays a tap, and a swipe asks again when it ends', { page: 'milking' }, async (g) => {
+            const box = await g.box('SkillAction_skillAction'), at = [box.x + box.w / 2, box.y + box.h / 2];
+            await press(g, 'touchStart', at); await press(g, 'touchMove', [at[0] + 4, at[1] + 1]); await press(g, 'touchEnd'); await g.settle(400);
+            assert.ok(await g.box('Modal_modal'), 'it opens the action'); await g.back(); await g.settle(500);
+            // Another page came up under the finger, or a window
+            await g.swipe([300, 400], [120, 405], { stay: true }); await g.goto('tasks'); await g.lift(); await g.settle(200); assert.equal(await key(g), 'tasks');
+            await g.goto('milking'); await g.swipe([300, 400], [120, 405], { stay: true }); await g.ev(`__bench.say({type:'profile_shared',profile:__bench.profile('Benchy')})`); await g.settle(100); await g.lift(); await g.settle(200);
+            assert.equal(await key(g), 'milking'); assert.ok(await g.box('SharableProfile_modal')); await g.back(); await g.settle(500);
+            await left(g); assert.equal(await key(g), 'combat');
         }),
         on('what a skill brings flies from its tile to the bag, once a second at most', { page: 'milking' }, async (g) => {
             await g.ev('__bench.finish()'); await wait(300);
