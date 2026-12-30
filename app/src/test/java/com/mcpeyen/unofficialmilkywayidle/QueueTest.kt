@@ -2,6 +2,7 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -22,6 +23,18 @@ class QueueTest {
         data: QueueSnapshot = snapshot, away: Long = phone, now: Long = away,
         queue: Boolean = true, offline: Boolean = true, lead: Int = 0, connected: Boolean = false,
     ) = QueueAlarms.decide(data, away, now, queue, offline, lead, connected)
+
+    @Test
+    fun checksNestingBeforeParsingButSkipsQuotedTextAndExports() {
+        val deep = "[".repeat(10000) + "]".repeat(10000)
+        assertNull(parsePageMessage("""{"queue":$deep}"""))
+        assertNull(parsePageMessage("""{/*"*/"queue":$deep}"""))
+        val text = "\"$deep\\\"$deep\\"
+        assertEquals(text, parsePageMessage(JSONObject().put("body", text).toString())?.getString("body"))
+        val data = "a+/A".repeat(500_000)
+        assertEquals(data, parsePageMessage("""{"data":"$data"}""")?.getString("data"))
+        assertNotNull(parsePageMessage(List(100) { "{}" }.joinToString(",", "{\"items\":[", "]}")))
+    }
 
     @Test
     fun rejectsMalformedMessagesAndCoercions() {
@@ -47,6 +60,56 @@ class QueueTest {
         val fast = requireNotNull(QueueSnapshot.parse(message(), game + hour))
         assertEquals(game + 2 * hour, fast.phoneEnd)
         assertEquals(game + 13 * hour, fast.phoneLimit)
+    }
+
+    @Test
+    fun elapsedTimeAnchorsTheDepartureAndSnapshotUntilReboot() {
+        val saved = QueueClock(phone, hour, 7)
+        val raw = snapshot.encode(saved)
+        for (shift in listOf(-3 * hour, 3 * hour)) {
+            val clock = QueueClock(phone + shift + 10000, hour + 10000, 7)
+            val data = requireNotNull(QueueSnapshot.decode(raw, clock))
+            val away = clock.restore(phone + 5000, hour + 5000, 7)
+            assertEquals(phone + shift + 5000, away)
+            assertEquals(hour - 10000, requireNotNull(data.phoneEnd) - clock.wall)
+            assertEquals(12 * hour - 5000, data.offlineAt(away) - clock.wall)
+            assertEquals(snapshot, QueueSnapshot.decode(raw, clock.copy(boot = 8)))
+            assertEquals(snapshot, QueueSnapshot.decode(snapshot.encode(), clock))
+            assertEquals(phone, clock.restore(phone, hour, -1))
+        }
+    }
+
+    @Test
+    fun idleConfirmsOnlyThisCharactersOutstandingWork() {
+        val idle = snapshot.copy(action = "", actionHrid = "", idle = true, queued = 0, endsAt = null)
+        fun finish(previous: QueueSnapshot?, enabled: Boolean = true, away: Long = phone, connected: Boolean = false) =
+            QueueAlarms.decide(idle, away, phone, enabled, true, 0, connected, previous)
+        assertEquals(QueueAlarm(false, phone, phone), finish(snapshot))
+        assertNull(finish(null))
+        assertNull(finish(idle))
+        assertNull(finish(snapshot.copy(characterId = 1)))
+        assertNull(finish(snapshot, enabled = false))
+        assertNull(finish(snapshot, away = 0))
+        assertNull(finish(snapshot, connected = true))
+    }
+
+    @Test
+    fun onlyAllowedRemindersWakeThePhone() {
+        val end = phone + hour
+        assertNull(QueueAlarms.schedule(phone, end, null, false))
+        assertEquals(QueueUpdate(end, false), QueueAlarms.schedule(phone, end, end, false))
+        assertEquals(QueueUpdate(end, false), QueueAlarms.schedule(phone, null, end, true))
+        assertEquals(QueueUpdate(end, true), QueueAlarms.schedule(phone, end, end, true))
+        assertEquals(QueueUpdate(end, false), QueueAlarms.schedule(phone, end + hour, end, true))
+        assertEquals(QueueUpdate(end, false), QueueAlarms.schedule(phone, phone, end, true))
+    }
+
+    @Test
+    fun offlineMessageNamesOnlyASingleAction() {
+        val reminder = QueueAlarm(true, phone, phone)
+        assertEquals(R.string.offline_body_queue, reminder.body(snapshot))
+        assertEquals(R.string.offline_body_about, reminder.body(snapshot.copy(queued = 1)))
+        assertEquals(R.string.queue_body_about, reminder.copy(offline = false).body(snapshot))
     }
 
     @Test

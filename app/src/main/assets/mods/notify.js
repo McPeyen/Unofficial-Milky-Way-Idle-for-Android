@@ -41,6 +41,7 @@ let alertsFor = 0;
 const storeAlerts = () => {
     if (!alertsFor) return;
     const picked = Object.fromEntries(GAME_ALERTS.map((key) => [key, config.alerts.includes(key)]));
+    if (config.localFinish) picked.notifyIdle = false;
     localStorage.setItem('browserNotificationSettings_' + alertsFor, JSON.stringify({ enabled: true, onlyWhenInactive: true, ...picked }));
 };
 onMessage('init_character_data', (m) => { alertsFor = m.character && m.character.id; storeAlerts(); });

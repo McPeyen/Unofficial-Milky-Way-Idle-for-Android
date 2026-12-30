@@ -117,6 +117,7 @@ class AppSettings(context: Context) {
         .put("frame", frame)
         .put("floating", floating)
         .put("celebrations", celebrations)
+        .put("localFinish", queueAlert && !backgroundMode)
         .put("haptics", haptics)
         .put("fightHaptics", fightHaptics)
         .put("sound", sound)

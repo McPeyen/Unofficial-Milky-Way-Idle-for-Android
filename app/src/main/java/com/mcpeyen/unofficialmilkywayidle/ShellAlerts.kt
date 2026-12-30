@@ -15,6 +15,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import java.util.Date
 
+internal fun QueueAlarm.body(snapshot: QueueSnapshot) = when {
+    offline && snapshot.queued > 1 -> R.string.offline_body_queue
+    offline -> if (snapshot.about) R.string.offline_body_about else R.string.offline_body
+    else -> if (snapshot.about) R.string.queue_body_about else R.string.queue_body
+}
+
 /** Android notifications for the game and its local reminders. */
 class ShellAlerts(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
@@ -42,7 +48,7 @@ class ShellAlerts(private val context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
     fun show(id: Int, title: String, body: String, tag: String) {
-        if (!manager.areNotificationsEnabled()) return
+        if ((context.applicationContext as McMilkyWayIdle).visible || !manager.areNotificationsEnabled()) return
         val notification = NotificationCompat.Builder(context, ALERTS)
             .setSmallIcon(R.drawable.shell_ic_alert)
             .setColor(ACCENT)
@@ -75,14 +81,10 @@ class ShellAlerts(private val context: Context) {
     }
 
     fun queue(snapshot: QueueSnapshot, alarm: QueueAlarm) {
-        if (!manager.areNotificationsEnabled()) return
+        if (!canRemind(context)) return
         val title = if (alarm.offline) R.string.offline_ends else R.string.queue_finished
-        val text = when {
-            alarm.offline -> if (snapshot.about) R.string.offline_body_about else R.string.offline_body
-            else -> if (snapshot.about) R.string.queue_body_about else R.string.queue_body
-        }
         val time = DateFormat.getTimeFormat(context).format(Date(alarm.eventAt))
-        val body = context.getString(text, snapshot.name, time, snapshot.action)
+        val body = context.getString(alarm.body(snapshot), snapshot.name, time, snapshot.action)
         val notification = NotificationCompat.Builder(context, QUEUE)
             .setSmallIcon(R.drawable.shell_ic_alert)
             .setColor(ACCENT)
@@ -129,6 +131,12 @@ class ShellAlerts(private val context: Context) {
     }
 
     companion object {
+        fun canRemind(context: Context): Boolean {
+            val manager = NotificationManagerCompat.from(context)
+            return manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(QUEUE)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
         /** Sets what the page sends apart from the app's own notification */
         private const val PAGE = "page:"
         const val CONNECTION_ID = 1_000_000

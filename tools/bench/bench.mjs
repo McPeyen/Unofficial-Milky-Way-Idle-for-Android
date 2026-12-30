@@ -16,10 +16,6 @@ let browser = null, opened = 0;
 const queue = [];
 
 async function launch() {
-    for (const old of fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('mwi-bench-'))) try { // left behind by a run that was stopped
-        const at = path.join(os.tmpdir(), old);
-        if (Date.now() - fs.statSync(at).mtimeMs > 36e5) fs.rmSync(at, { recursive: true, force: true });
-    } catch { /* in use */ }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mwi-bench-'));
     // Second fence next to the one in open(): no host name resolves in this browser, so not even a stray socket gets out
     const child = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-component-update', '--mute-audio', '--hide-scrollbars', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--ignore-gpu-blocklist', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });

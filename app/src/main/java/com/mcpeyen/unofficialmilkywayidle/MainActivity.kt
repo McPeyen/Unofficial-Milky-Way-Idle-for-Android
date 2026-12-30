@@ -65,8 +65,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONException
-import org.json.JSONObject
 import java.io.IOException
 
 /** Hosts the game page: loads it, keeps it alive, and gives its scripts what a phone can do. */
@@ -74,7 +72,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
     private lateinit var scripts: ScriptRepository
     private lateinit var alerts: ShellAlerts
-    private val queues by lazy { QueueSnapshots(this) }
     private val queueAlarms by lazy { QueueAlarms(this) }
     private var queueCharacter: Long? = null
     private lateinit var sounds: GameSounds
@@ -121,14 +118,11 @@ class MainActivity : AppCompatActivity() {
     // A field, because the preferences only hold on to it weakly
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            AppSettings.KEY_BACKGROUND -> {
-                applyBackgroundMode()
-                queueAlarms.refresh()
-            }
-            AppSettings.KEY_QUEUE_ALERT, AppSettings.KEY_OFFLINE_ALERT, AppSettings.KEY_OFFLINE_LEAD -> queueAlarms.refresh()
+            AppSettings.KEY_OFFLINE_ALERT, AppSettings.KEY_OFFLINE_LEAD -> Unit
             AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED, AppSettings.KEY_GAME_STARTS, AppSettings.KEY_SOUND_OFFERED -> Unit
             else -> {
                 if (key == AppSettings.KEY_FLOATING) updateFloating()
+                if (key == AppSettings.KEY_BACKGROUND) applyBackgroundMode()
                 if (key == AppSettings.KEY_SOUND) sounds.sync()
                 applyBars()
                 js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
@@ -181,7 +175,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        queueAlarms.cancel()
         applyBackgroundMode()
         if (webView == null) { // its process was killed while nobody was looking
             createWebView()
@@ -402,7 +395,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onPageMessage(raw: String, reply: (String) -> Unit) {
-        val message = try { JSONObject(raw) } catch (e: JSONException) { return }
+        val message = parsePageMessage(raw) ?: return
         when (message.optString("type")) {
             "start" -> {
                 resetPage()
@@ -432,10 +425,9 @@ class MainActivity : AppCompatActivity() {
             "haptic" -> haptic(message.optString("kind"))
             "queue" -> {
                 val snapshot = QueueSnapshot.parse(message, System.currentTimeMillis()) ?: return
-                if (queues.save(snapshot)) {
-                    queueCharacter = snapshot.characterId
-                    queueAlarms.updated(snapshot.characterId)
-                }
+                val uri = webView?.url?.let(Uri::parse) ?: return
+                if (uri.path != "/game" || uri.getQueryParameter("characterId")?.toLongOrNull() != snapshot.characterId) return
+                if (queueAlarms.updated(snapshot, message.optBoolean("synced"))) queueCharacter = snapshot.characterId
             }
             "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
                 message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
@@ -494,8 +486,14 @@ class MainActivity : AppCompatActivity() {
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
             val uri = url?.let(Uri::parse) ?: return
             if (!GameSite.isGame(uri)) return
-            if (uri.path == "/game" && uri.getQueryParameter("characterId") != null) settings.lastGame = url
-            if (uri.path == "/") settings.lastGame = null // signed out
+            val id = when (uri.path) {
+                "/game" -> uri.getQueryParameter("characterId")?.toLongOrNull() ?: return
+                "/", "/characterSelect" -> null
+                else -> return
+            }
+            settings.lastGame = url.takeIf { id != null }
+            if (queueCharacter != id) queueCharacter = null
+            queueAlarms.selected(id)
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -702,6 +700,8 @@ class MainActivity : AppCompatActivity() {
     private fun setFloating(on: Boolean) {
         if (on == overlay.floating) return
         overlay.floating = on
+        (application as McMilkyWayIdle).floating = on
+        if (on) queueAlarms.stopped(queueCharacter) // nobody is looking at the app itself any more
         floatPage()
         if (on) {
             container.updatePadding(0, 0, 0, 0)
