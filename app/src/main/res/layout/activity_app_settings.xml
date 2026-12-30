@@ -89,6 +89,12 @@
                         style="@style/Widget.App.SwitchRow"
                         android:saveEnabled="false"
                         tools:text="@string/frame" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/floating_switch"
+                        style="@style/Widget.App.SwitchRow"
+                        android:saveEnabled="false"
+                        tools:text="@string/floating" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

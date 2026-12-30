@@ -7,7 +7,9 @@ import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 
 /** The loading screen, and the same screen when something is wrong. Covers the page until there is something to see. */
-class ShellOverlay(private val root: View) {
+class ShellOverlay(parent: View) {
+    private val root: View = parent.findViewById(R.id.shell_overlay)
+    private val caption: TextView = parent.findViewById(R.id.floating_status)
     private val stars: ShellStarfield = root.findViewById(R.id.shell_stars)
     private val logo: View = root.findViewById(R.id.shell_logo)
     private val progress: View = root.findViewById(R.id.shell_progress)
@@ -15,8 +17,14 @@ class ShellOverlay(private val root: View) {
     private val primary: Button = root.findViewById(R.id.shell_primary)
     private val secondary: Button = root.findViewById(R.id.shell_secondary)
 
-    val isShowing: Boolean get() = root.isVisible && !leaving
-    private var leaving = false
+    var isShowing = true
+        private set
+    var floating = false
+        set(value) {
+            field = value
+            root.isVisible = !value && isShowing
+            caption.isVisible = value && isShowing
+        }
 
     init {
         root.findViewById<TextView>(R.id.shell_version).text =
@@ -34,17 +42,20 @@ class ShellOverlay(private val root: View) {
 
     private fun show(text: String, busy: Boolean) {
         if (!isShowing) {
-            leaving = false
+            isShowing = true
             root.animate().cancel()
             stars.rest()
             root.alpha = 1f
-            root.isVisible = true
+            root.isVisible = !floating
             logo.scaleX = 0.9f
             logo.scaleY = 0.9f
             logo.animate().scaleX(1f).scaleY(1f).setDuration(420).start()
         }
         progress.visibility = if (busy) View.VISIBLE else View.INVISIBLE
         status.text = text
+        // A replacement WebView can take a while to reconnect. The full error and buttons wait for expansion.
+        caption.text = if (busy) text else root.context.getString(R.string.floating_problem)
+        caption.isVisible = floating
         button(primary, null)
         button(secondary, null)
     }
@@ -59,11 +70,12 @@ class ShellOverlay(private val root: View) {
 
     fun hide() {
         if (!isShowing) return
-        leaving = true
+        isShowing = false
+        caption.isVisible = false
+        if (floating) return
         stars.warp()
         root.animate().alpha(0f).setStartDelay(120).setDuration(320).withEndAction {
             root.isVisible = false
-            leaving = false
         }.start()
     }
 }

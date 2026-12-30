@@ -2,11 +2,12 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -14,11 +15,13 @@ import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Message
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
 import android.util.Log
+import android.util.Rational
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
@@ -76,6 +79,11 @@ class MainActivity : AppCompatActivity() {
     private var queueCharacter: Long? = null
     private lateinit var sounds: GameSounds
     private var gameShowing = false
+    private var watchable = false
+    private var opening = false
+    private var prompting = false
+    private var updateNotice: Snackbar? = null
+    private var updated = false
     private var countedStart = false
     private var soundOfferUntil = 0L
     private lateinit var overlay: ShellOverlay
@@ -101,7 +109,11 @@ class MainActivity : AppCompatActivity() {
     private val files = PageFilePicker(this)
     private val saver = PageFileSaver(this, ::toast)
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { reportPermission() }
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        prompting = false
+        updateFloating()
+        reportPermission()
+    }
     private val openScripts = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.data?.getBooleanExtra(ScriptManagerActivity.EXTRA_RELOAD, false) == true) load(reload = true)
     }
@@ -116,6 +128,7 @@ class MainActivity : AppCompatActivity() {
             AppSettings.KEY_QUEUE_ALERT, AppSettings.KEY_OFFLINE_ALERT, AppSettings.KEY_OFFLINE_LEAD -> queueAlarms.refresh()
             AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED, AppSettings.KEY_GAME_STARTS, AppSettings.KEY_SOUND_OFFERED -> Unit
             else -> {
+                if (key == AppSettings.KEY_FLOATING) updateFloating()
                 if (key == AppSettings.KEY_SOUND) sounds.sync()
                 applyBars()
                 js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
@@ -140,7 +153,9 @@ class MainActivity : AppCompatActivity() {
         alerts = ShellAlerts(this)
         root = findViewById(R.id.root)
         container = findViewById(R.id.web_container)
-        overlay = ShellOverlay(findViewById(R.id.shell_overlay))
+        overlay = ShellOverlay(root)
+        overlay.floating = isInPictureInPictureMode
+        addOnPictureInPictureModeChangedListener { setFloating(it.isInPictureInPictureMode) }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         fitSystemBars()
@@ -184,7 +199,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) { focusPage(); offerSound() }
+        if (hasFocus && !overlay.floating) { focusPage(); offerSound(); showUpdate() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -199,6 +214,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        opening = false
+        updateFloating()
+        offerNotifications()
+        showUpdate()
         reportPermission() // it may have changed in the system's settings
         for (note in AlertActivity.takeTapped()) js("window.__mwiApp&&window.__mwiApp.notifyClicked($note)")
     }
@@ -216,6 +235,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun load(reload: Boolean) {
         val view = webView ?: return
+        resetPage()
+        updated = false
+        updateNotice?.dismiss()
         pageFailed = false
         waitingForNetwork = false
         retryJob?.cancel()
@@ -267,11 +289,16 @@ class MainActivity : AppCompatActivity() {
             }
             if (results.none { it is ScriptResult.Ok && it.changed && it.script.isEnabled }) return@launch
             registerScripts()
-            lifecycle.withStarted { }
-            Snackbar.make(root, R.string.scripts_updated, SNACKBAR_TIME)
-                .setAction(R.string.reload) { load(reload = true) }
-                .show()
+            updated = true
+            showUpdate()
         }
+    }
+
+    private fun showUpdate() {
+        if (!updated || overlay.floating || !hasWindowFocus()) return
+        updated = false
+        updateNotice = Snackbar.make(root, R.string.scripts_updated, SNACKBAR_TIME)
+            .setAction(R.string.reload) { load(reload = true) }.also { it.show() }
     }
 
     private fun watchForSlowness() {
@@ -306,6 +333,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fail(text: String, offline: Boolean = false) {
+        resetPage()
         pageFailed = true
         waitingForNetwork = offline
         slowJob?.cancel()
@@ -320,6 +348,7 @@ class MainActivity : AppCompatActivity() {
     private fun createWebView() {
         val view = WebView(this)
         webView = view
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateFloating() }
         view.setBackgroundColor(Color.TRANSPARENT)
         container.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         view.settings.apply {
@@ -349,6 +378,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun destroyWebView() {
+        resetPage()
         loadJob?.cancel()
         slowJob?.cancel()
         engine?.detach()
@@ -364,24 +394,37 @@ class MainActivity : AppCompatActivity() {
 
     private fun js(code: String) { webView?.evaluateJavascript(code, null) }
 
+    private fun resetPage() {
+        gameShowing = false
+        watchable = false
+        soundOfferUntil = 0L
+        updateFloating()
+    }
+
     private fun onPageMessage(raw: String, reply: (String) -> Unit) {
         val message = try { JSONObject(raw) } catch (e: JSONException) { return }
         when (message.optString("type")) {
             "start" -> {
-                gameShowing = false
-                soundOfferUntil = 0L
+                resetPage()
                 js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
+                if (overlay.floating) floatPage()
                 reportPermission()
             }
             "stage" -> {
                 slowJob?.cancel()
-                if (!pageFailed) { retries = 0; overlay.hide(); focusPage() }
-                gameShowing = message.optString("stage") == "game"
+                if (!pageFailed) { retries = 0; overlay.hide(); if (!overlay.floating) focusPage() }
+                gameShowing = !pageFailed && message.optString("stage") == "game"
+                if (!gameShowing) watchable = false
+                updateFloating()
                 if (gameShowing) {
                     offerNotifications()
                     offerSound()
                     updateScripts()
                 }
+            }
+            "watch" -> {
+                watchable = message.optBoolean("ok")
+                updateFloating()
             }
             "scripts" -> showScripts()
             "settings" -> openScripts.launch(Intent(this, AppSettingsActivity::class.java))
@@ -394,9 +437,9 @@ class MainActivity : AppCompatActivity() {
                     queueAlarms.updated(snapshot.characterId)
                 }
             }
-            "sound" -> sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
+            "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
                 message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
-            "soundOffered" -> if (gameShowing && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
+            "soundOffered" -> if (gameShowing && !overlay.floating && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
                 settings.soundOffered = true
                 soundOfferUntil = SystemClock.elapsedRealtime() + 20_000L
             }
@@ -408,13 +451,13 @@ class MainActivity : AppCompatActivity() {
             }
             "notify" -> alerts.show(message.optInt("id"), message.optString("title"), message.optString("body"), message.optString("tag"))
             "unnotify" -> alerts.cancel(message.optInt("id"), message.optString("tag"))
-            "askNotify" -> if (alerts.needsPrompt()) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else reportPermission()
+            "askNotify" -> if (alerts.needsPrompt() && !overlay.floating) requestNotifications() else reportPermission()
             "save" -> saver.save(message) { reply(PageFileSaver.answer(message, it)) }
         }
     }
 
     private fun offerSound() {
-        if (!gameShowing || !hasWindowFocus() || settings.soundOffered || settings.sound) return
+        if (!gameShowing || opening || prompting || overlay.floating || !hasWindowFocus() || settings.soundOffered || settings.sound) return
         if (!countedStart) {
             countedStart = true
             if (settings.gameStarts < OFFER_AFTER) settings.gameStarts++
@@ -423,9 +466,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun offerNotifications() {
-        if (!alerts.needsPrompt() || settings.askedForNotifications) return
+        if (!gameShowing || overlay.floating || opening || prompting || !alerts.needsPrompt() || settings.askedForNotifications) return
         if (settings.alerts.isEmpty() && !settings.queueAlert && !settings.offlineAlert) return
         settings.askedForNotifications = true
+        requestNotifications()
+    }
+
+    private fun requestNotifications() {
+        if (prompting) return
+        prompting = true
+        updateFloating()
         askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
@@ -449,6 +499,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            resetPage()
             if (GameSite.isGame(url?.let(Uri::parse))) lateSources.forEach { view.evaluateJavascript(it, null) }
         }
 
@@ -549,7 +600,7 @@ class MainActivity : AppCompatActivity() {
     // ── what a phone can do ──
 
     private fun haptic(kind: String) {
-        if (!hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (overlay.floating || !hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         val fight = kind == "hit" || kind == "crit" || kind == "kill" || kind == "down"
         val enabled = if (fight) settings.fightHaptics else settings.haptics
         if (!enabled) return
@@ -601,9 +652,71 @@ class MainActivity : AppCompatActivity() {
 
     // ── window ──
 
+    // All our screens, links and both file pickers come through here, including ActivityResult launchers.
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        opening = true
+        updateFloating()
+        try {
+            super.startActivityForResult(intent, requestCode, options)
+        } catch (e: RuntimeException) {
+            opening = false
+            updateFloating()
+            throw e
+        }
+    }
+
+    private fun canFloat() = settings.floating && gameShowing && watchable && !opening && !prompting &&
+        !overlay.floating && !overlay.isShowing && !isFinishing
+
+    private fun floatingParams(): PictureInPictureParams.Builder {
+        val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        val page = Rect()
+        if (webView?.getGlobalVisibleRect(page) == true) params.setSourceRectHint(page)
+        return params
+    }
+
+    private fun updateFloating() {
+        if (Build.VERSION.SDK_INT < 31 || !settings.supportsFloating || overlay.floating || isDestroyed) return
+        try {
+            setPictureInPictureParams(floatingParams().setAutoEnterEnabled(canFloat()).build())
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Floating window unavailable", e)
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= 31 || !canFloat() || getSystemService<PowerManager>()?.isInteractive != true) return
+        try {
+            enterPictureInPictureMode(floatingParams().build())
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Could not enter floating window", e)
+        }
+    }
+
+    private fun floatPage() {
+        js("window.__mwiApp&&window.__mwiApp.floating(${overlay.floating})")
+    }
+
+    private fun setFloating(on: Boolean) {
+        if (on == overlay.floating) return
+        overlay.floating = on
+        floatPage()
+        if (on) {
+            container.updatePadding(0, 0, 0, 0)
+            updateNotice?.takeIf { it.isShownOrQueued }?.let { updated = true; it.dismiss() }
+        } else {
+            updateFloating()
+            if (hasWindowFocus()) { focusPage(); offerNotifications(); offerSound(); showUpdate() }
+        }
+        ViewCompat.requestApplyInsets(root)
+    }
+
     /** The page fills what the bars, the notch and the keyboard leave free; the splash runs behind all of them */
     private fun fitSystemBars() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            if (overlay.floating) return@setOnApplyWindowInsetsListener WindowInsetsCompat.CONSUMED
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
             container.updatePadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))

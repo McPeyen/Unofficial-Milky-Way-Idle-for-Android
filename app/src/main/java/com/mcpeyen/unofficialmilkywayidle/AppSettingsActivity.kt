@@ -65,6 +65,9 @@ class AppSettingsActivity : AppCompatActivity() {
             settings.bottomNav = it
         }
         setUpSwitch(R.id.frame_switch, R.string.frame, R.string.frame_summary, settings.frame) { settings.frame = it }
+        if (settings.supportsFloating) {
+            setUpSwitch(R.id.floating_switch, R.string.floating, R.string.floating_summary, settings.floating) { settings.floating = it }
+        } else findViewById<View>(R.id.floating_switch).visibility = View.GONE
         setUpSwitch(
             R.id.celebrations_switch, R.string.celebrations, R.string.celebrations_summary, settings.celebrations
         ) { settings.celebrations = it }
