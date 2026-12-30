@@ -3,6 +3,7 @@ package com.mcpeyen.unofficialmilkywayidle
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -66,10 +67,36 @@ class CharactersTest {
         for (raw in listOf("$site/game?characterId=42", "https://milkywayidlecn.com/game?characterId=1", "https://test.milkywayidle.com/game?characterId=9007199254740991"))
             assertEquals(raw, GameSite.addressOf(raw))
         for (raw in listOf(null, "", "$site/", "$site/game", "$site/game?characterId=", "$site/game?characterId=0", "$site/game?characterId=042", "$site/game?characterId=-1",
-            "$site/game?characterId=4a", "$site/game?characterId=42&x=1", "$site/game?characterId=42#x", "$site/game?characterId=42\n", "$site/game/?characterId=42", "$site/rules?characterId=42",
+            "$site/game?characterId=4a", "$site/game?characterId=1\uD835\uDFCF", "$site/game?characterId=\u0661", "$site/game?characterId=1\u0662", "$site/game?characterId=42&x=1", "$site/game?characterId=42#x", "$site/game?characterId=42\n", "$site/game/?characterId=42", "$site/rules?characterId=42",
             "$site/game?characterId=9007199254740992", "$site/game?characterId=99999999999999999999", "$site:444/game?characterId=42", "http://www.milkywayidle.com/game?characterId=42",
             "https://wiki.milkywayidle.com/game?characterId=42", "https://example.com/game?characterId=42", "https://www.milkywayidle.com@example.com/game?characterId=42",
             "https://www.milkywayidle.com.example.com/game?characterId=42", "javascript:alert(1)")) assertNull("$raw", GameSite.addressOf(raw))
+    }
+
+    @Test fun aSecondWishCountsWhileThePageOfTheFirstIsOnItsWay() {
+        val journey = Journey()
+        val (a, b) = listOf(GameSite.address(site, 1), GameSite.address(site, 2))
+        assertTrue("nothing asked for: the player moves about", journey.hasArrived(a))
+        journey.leaveFor(b)
+        assertFalse("the old page still moves", journey.hasArrived("$site/characterSelect"))
+        assertEquals(b, journey.to)
+        journey.leaveFor(a)
+        journey.started(b) // late news of the first
+        assertFalse(journey.hasArrived("$site/characterSelect"))
+        journey.started(a)
+        assertTrue(journey.hasArrived(a))
+        assertNull(journey.to)
+        assertTrue(journey.hasArrived(b))
+    }
+
+    @Test fun theServerMaySendThePageElsewhere() {
+        val journey = Journey()
+        journey.leaveFor(GameSite.address(site, 1))
+        journey.started("$site/")
+        assertTrue(journey.hasArrived("$site/"))
+        assertNull(journey.to)
+        journey.started("$site/rules")
+        assertNull("a page the player opened is no journey of ours", journey.to)
     }
 
     @Test fun thePageWithAllCharactersReplacesAndPlayingAdds() {

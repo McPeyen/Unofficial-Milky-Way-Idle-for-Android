@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity() {
     private var retryJob: Job? = null
     private var retries = 0
     private var loadedRevision = -1
+    private val journey = Journey()
     private var withoutScripts = false
     private var pageFailed = false
     private var waitingForNetwork = false
@@ -167,7 +168,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, onBack)
         publishShortcuts()
 
-        withoutScripts = intent.action == ACTION_WITHOUT_SCRIPTS
+        withoutScripts = savedInstanceState?.getBoolean(WITHOUT_SCRIPTS) ?: (intent.action == ACTION_WITHOUT_SCRIPTS)
         // Android keeps the intent, and by the time it is brought up again the player may be on another character
         val isNew = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
         if (isNew) characterIn(intent)?.let { settings.lastGame = it }
@@ -190,8 +191,7 @@ class MainActivity : AppCompatActivity() {
         if (intent.action == Intent.ACTION_VIEW) GameSite.addressOf(intent.dataString) else null
 
     private fun openCharacter(address: String) {
-        val now = if (loadJob?.isActive == true) settings.lastGame else GameSite.addressOf(webView?.url)
-        if (webView != null && !pageFailed && now == address) return // it is here already
+        if (webView != null && !pageFailed && GameSite.addressOf(journey.to ?: webView?.url) == address) return // it is here already, or on its way
         settings.lastGame = address
         if (webView == null) createWebView()
         load(reload = false)
@@ -214,6 +214,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(onNetwork)
         slowJob?.cancel()
+        updateJob?.cancel() // onStart looks again
         super.onStop()
     }
 
@@ -224,6 +225,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(COUNTED_START, countedStart)
+        outState.putBoolean(WITHOUT_SCRIPTS, withoutScripts)
         super.onSaveInstanceState(outState)
     }
 
@@ -278,7 +280,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun load(reload: Boolean) {
         val view = webView ?: return
-        val address = settings.lastGame ?: GameSite.HOME // now, because the page that is leaving can still change it
+        val address = settings.lastGame ?: GameSite.HOME
+        val isReload = reload && journey.to == null && GameSite.isGame(view.url?.let(Uri::parse))
+        if (!isReload) journey.leaveFor(address)
         resetPage()
         updated = false
         updateNotice?.dismiss()
@@ -289,9 +293,11 @@ class MainActivity : AppCompatActivity() {
         loadJob?.cancel()
         loadJob = lifecycleScope.launch {
             registerScripts()
-            overlay.loading(R.string.shell_connecting)
-            watchForSlowness()
-            if (reload && GameSite.isGame(view.url?.let(Uri::parse))) view.reload() else view.loadUrl(address)
+            lifecycle.withStarted { // nobody waits for a page that nobody sees
+                overlay.loading(R.string.shell_connecting)
+                watchForSlowness()
+                if (isReload) view.reload() else view.loadUrl(address)
+            }
         }
     }
 
@@ -550,22 +556,24 @@ class MainActivity : AppCompatActivity() {
 
         /** Also called when the game moves between its own pages without loading */
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            if (!journey.hasArrived(url)) return
             val uri = url?.let(Uri::parse) ?: return
             if (!GameSite.isGame(uri)) return
-            val id = when (uri.path) {
-                "/game" -> uri.getQueryParameter("characterId")?.toLongOrNull() ?: return
+            settings.lastGame = when (uri.path) {
+                "/game" -> GameSite.addressOf(url) ?: return
                 "/", "/characterSelect" -> null
                 else -> return
             }
-            settings.lastGame = url.takeIf { id != null }
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            journey.started(url)
             resetPage()
             if (GameSite.isGame(url?.let(Uri::parse))) lateSources.forEach { view.evaluateJavascript(it, null) }
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
+            if (journey.to != null) doUpdateVisitedHistory(view, view.url, false) // it was told of its address before it began
             if (overlay.isShowing && !pageFailed && slowJob?.isActive == true) overlay.loading(R.string.shell_starting)
         }
 
@@ -817,6 +825,7 @@ class MainActivity : AppCompatActivity() {
         const val ACTION_WITHOUT_SCRIPTS = "com.mcpeyen.unofficialmilkywayidle.WITHOUT_SCRIPTS"
         private const val TAG = "MainActivity"
         private const val COUNTED_START = "counted_start"
+        private const val WITHOUT_SCRIPTS = "without_scripts"
         private val COLOR = Regex("#[0-9a-f]{6}")
         private const val OFFER_AFTER = 3
         private const val SLOW_AFTER = 15_000L

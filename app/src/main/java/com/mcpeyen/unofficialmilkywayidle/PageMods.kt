@@ -50,6 +50,24 @@ internal fun parsePageMessage(raw: String): JSONObject? {
     return try { JSONObject(raw) } catch (_: JSONException) { null }
 }
 
+/** Where the page is on its way to. Until it has got there, its address is still that of the page that is leaving. */
+internal class Journey {
+    var to: String? = null
+        private set
+
+    fun leaveFor(address: String) { to = address }
+
+    /** A new page has begun, and the server may have sent it somewhere else than asked */
+    fun started(address: String?) { if (to != null && address != null) to = address }
+
+    /** False while it is only the page that is leaving that moves about */
+    fun hasArrived(address: String?): Boolean {
+        if (to != null && address != to) return false
+        to = null
+        return true
+    }
+}
+
 object GameSite {
     const val HOME = "https://www.milkywayidle.com/"
     /** The game itself. Its wiki shares the domain but belongs in a browser. */
@@ -58,7 +76,7 @@ object GameSite {
     /** Where page modules and userscripts may run, in the form androidx.webkit expects */
     val ORIGINS: Set<String> = HOSTS.map { "https://$it" }.toSet()
 
-    private val ADDRESS = Regex("""(https://[a-z.]+)/game\?characterId=([1-9]\d{0,15})""")
+    private val ADDRESS = Regex("""(https://[a-z.]+)/game\?characterId=([1-9][0-9]{0,15})""") // \d would let the digits of other scripts through
 
     /** The game with one character */
     fun address(origin: String, character: Long) = "$origin/game?characterId=$character"
@@ -66,7 +84,8 @@ object GameSite {
     /** The same, put together anew from what somebody else calls one. Null for anything that is not exactly that. */
     fun addressOf(raw: String?): String? {
         val (origin, id) = ADDRESS.matchEntire(raw ?: return null)?.destructured ?: return null
-        return if (origin in ORIGINS && id.toLong() <= CharacterMessage.MOST_ID) address(origin, id.toLong()) else null
+        val character = id.toLongOrNull()?.takeIf { it <= CharacterMessage.MOST_ID } ?: return null
+        return if (origin in ORIGINS) address(origin, character) else null
     }
 
     fun isGame(uri: Uri?): Boolean {

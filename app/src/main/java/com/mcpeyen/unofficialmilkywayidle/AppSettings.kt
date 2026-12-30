@@ -82,7 +82,7 @@ class AppSettings(context: Context) {
 
     /** The character that was playing, so the app opens straight into the game. The game itself checks the sign-in. */
     var lastGame: String?
-        get() = prefs.getString(KEY_LAST_GAME, null)
+        get() = GameSite.addressOf(prefs.getString(KEY_LAST_GAME, null))
         set(value) = prefs.edit { putString(KEY_LAST_GAME, value) }
 
     var theme: Theme
