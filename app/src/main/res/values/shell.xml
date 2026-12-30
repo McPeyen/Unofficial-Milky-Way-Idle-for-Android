@@ -26,9 +26,4 @@
     <string name="shell_add_script">Add as a game script</string>
     <string name="shell_saved">File saved</string>
     <string name="shell_save_failed">The file couldn\'t be saved.</string>
-    <string name="shell_channel_alerts">Game alerts</string>
-    <string name="shell_channel_connection">Background connection</string>
-    <string name="shell_connected_title">Connected to Milky Way Idle</string>
-    <string name="shell_connected_text">Staying connected so alerts reach you</string>
-    <string name="shell_connected_stop">Disconnect</string>
 </resources>

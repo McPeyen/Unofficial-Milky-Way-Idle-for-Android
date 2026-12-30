@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 const assets = new URL('../app/src/main/assets/', import.meta.url);
 const extras = {
     'milky-way-animated.user.js': 'Milky Way Animated', 'theme.js': 'themes',
-    'celebrate.js': 'celebrations', 'notify.js': 'notifications',
+    'celebrate.js': 'celebrations',
 };
 
 export function collect(file, source) {

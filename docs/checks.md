@@ -18,7 +18,7 @@ The Node tests run offline. If the sandbox blocks subprocesses, add `--test-isol
 
 On the APK, change between Classic View and Mobile View, rotate the phone, open More and press Back. Check that Classic View has the game’s own sidebar, header and chat. Try the affected page with its optional extras enabled.
 
-The Android tests need the phone's animations switched off, or the loading screen never comes to rest, and from Android 13 on `adb shell pm grant <app> android.permission.POST_NOTIFICATIONS`. Run one class at a time.
+The Android tests need the phone's animations switched off, or the loading screen never comes to rest. Run one class at a time.
 
 After an update of the game, go through [what we press](what-we-press.md) and run `node --test tools/bench/tap.test.mjs`: a page or a button that was silent may ask the server now.
 

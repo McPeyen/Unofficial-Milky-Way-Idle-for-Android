@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import androidx.annotation.ColorRes
 import androidx.core.content.edit
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** The app's own switches. Scripts keep their settings in the page; these belong to the shell around it. */
@@ -78,23 +77,6 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_SOUND_OFFERED, false)
         set(value) = prefs.edit { putBoolean(KEY_SOUND_OFFERED, value) }
 
-    /** Keeps the game connected in the background with a permanent notification. Strictly opt-in. */
-    var backgroundMode: Boolean
-        get() = prefs.getBoolean(KEY_BACKGROUND, false)
-        set(value) = prefs.edit { putBoolean(KEY_BACKGROUND, value) }
-
-    var queueAlert: Boolean
-        get() = prefs.getBoolean(KEY_QUEUE_ALERT, true)
-        set(value) = prefs.edit { putBoolean(KEY_QUEUE_ALERT, value) }
-
-    var offlineAlert: Boolean
-        get() = prefs.getBoolean(KEY_OFFLINE_ALERT, true)
-        set(value) = prefs.edit { putBoolean(KEY_OFFLINE_ALERT, value) }
-
-    var offlineLead: Int
-        get() = prefs.getInt(KEY_OFFLINE_LEAD, 0).takeIf { it in OFFLINE_LEADS } ?: 0
-        set(value) = prefs.edit { putInt(KEY_OFFLINE_LEAD, value) }
-
     /** The character that was playing, so the app opens straight into the game. The game itself checks the sign-in. */
     var lastGame: String?
         get() = prefs.getString(KEY_LAST_GAME, null)
@@ -104,26 +86,12 @@ class AppSettings(context: Context) {
         get() = Theme.entries.firstOrNull { it.id == prefs.getString(KEY_THEME, null) } ?: Theme.GAME
         set(value) = prefs.edit { putString(KEY_THEME, value.id) }
 
-    /** What to be told about while the game is out of sight */
-    var alerts: Set<Alert>
-        get() {
-            val keys = prefs.getStringSet(KEY_ALERTS, null) ?: return Alert.entries.filterTo(mutableSetOf()) { it.isDefault }
-            return Alert.entries.filterTo(mutableSetOf()) { it.key in keys }
-        }
-        set(value) = prefs.edit { putStringSet(KEY_ALERTS, value.mapTo(mutableSetOf()) { it.key }) }
-
-    /** Android shows its notification question only so often, so it is asked once and then left to the settings */
-    var askedForNotifications: Boolean
-        get() = prefs.getBoolean(KEY_ASKED, false)
-        set(value) = prefs.edit { putBoolean(KEY_ASKED, value) }
-
     /** What the in-page modules read at document start. SettingChange has the way back. */
     fun toPageConfig(): JSONObject = JSONObject()
         .put("mobileView", mobileView)
         .put("viewOffered", viewOffered)
         .put("floating", floating)
         .put("celebrations", celebrations)
-        .put("localFinish", queueAlert && !backgroundMode)
         .put("haptics", haptics)
         .put("fightHaptics", fightHaptics)
         .put("sound", sound)
@@ -132,24 +100,8 @@ class AppSettings(context: Context) {
         .put("skills", skills)
         .put("rewards", rewards)
         .put("theme", theme.id)
-        .put("alerts", JSONArray(alerts.map { it.key }))
-        .put("background", backgroundMode)
-        .put("queueAlert", queueAlert)
-        .put("offlineAlert", offlineAlert)
-        .put("offlineLead", offlineLead)
         .put("canFloat", supportsFloating)
         .put("version", BuildConfig.VERSION_NAME)
-
-    /** The keys are the game's own names for its notification settings, except the last */
-    enum class Alert(val key: String, val isDefault: Boolean) {
-        IDLE("notifyIdle", true),
-        WHISPER("notifyWhisper", true),
-        MARKET("notifyMarketFilled", true),
-        PARTY("notifyParty", true),
-        LEVEL("notifySkillLevelUp", false),
-        ACHIEVEMENT("notifyAchievement", false),
-        RARE("rareFind", false),
-    }
 
     /** [bar] colours the system bars so they run into the page; ids match assets/mods/theme.js */
     enum class Theme(val id: String, val bar: Int, @ColorRes val accent: Int) {
@@ -161,8 +113,6 @@ class AppSettings(context: Context) {
     }
 
     companion object {
-        /** Minutes before the offline limit */
-        val OFFLINE_LEADS = setOf(0, 15, 60)
         const val KEY_MOBILE_VIEW = "mobile_view"
         const val KEY_VIEW_OFFERED = "view_offered"
         const val KEY_FLOATING = "floating"
@@ -176,13 +126,7 @@ class AppSettings(context: Context) {
         private const val KEY_SOUND_FIGHT = "sound_fight"
         private const val KEY_SOUND_SKILLS = "sound_skills"
         private const val KEY_SOUND_REWARDS = "sound_rewards"
-        const val KEY_BACKGROUND = "background_mode"
-        const val KEY_QUEUE_ALERT = "queue_alert"
-        const val KEY_OFFLINE_ALERT = "offline_alert"
-        const val KEY_OFFLINE_LEAD = "offline_lead"
         const val KEY_THEME = "theme"
         const val KEY_LAST_GAME = "last_game"
-        const val KEY_ASKED = "asked_for_notifications"
-        private const val KEY_ALERTS = "alerts"
     }
 }

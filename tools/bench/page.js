@@ -32,6 +32,7 @@ navigator.sendBeacon = () => true;
 
 if (!IN_APP) window.MwiNative = Object.assign(new EventTarget(), { postMessage(text) { native.push(JSON.parse(text)); if (window.__benchNative) window.__benchNative(text); } });
 window.open = () => null;
+delete window.Notification; // which no page view of Android has
 
 let started = null;
 const ready = new Promise((resolve) => { started = resolve; });

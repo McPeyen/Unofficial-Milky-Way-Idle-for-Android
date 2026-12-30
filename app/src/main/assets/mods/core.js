@@ -64,7 +64,6 @@ whenRoot(() => new MutationObserver(soon).observe(document.documentElement, { ch
 // The game's server messages, read as the game reads them. Nothing is ever sent.
 const GAME_SOCKET = /^wss?:\/\/api(-test)?\.milkywayidle(cn)?\.com\/ws/;
 const listeners = {};
-let heardAt = 0; // the last message of any kind, on the clock of Date.now(), which goes on while the phone sleeps
 const onMessage = (type, fn) => { (listeners[type] = listeners[type] || []).push(guard(fn)); };
 (() => {
     const seen = new WeakSet(), desc = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data'), read = desc.get;
@@ -74,7 +73,7 @@ const onMessage = (type, fn) => { (listeners[type] = listeners[type] || []).push
             try {
                 const socket = this.currentTarget || this.target;
                 if (typeof value === 'string' && !seen.has(this) && socket && typeof socket.url === 'string' && GAME_SOCKET.test(socket.url)) {
-                    seen.add(this); heardAt = Date.now();
+                    seen.add(this);
                     const m = /"type"\s*:\s*"([a-z_]+)"/.exec(value.slice(0, 120)), fns = m && listeners[m[1]];
                     if (fns) setTimeout(guard(() => { const msg = JSON.parse(value); for (const fn of fns) fn(msg); }), 0);
                 }

@@ -4,6 +4,7 @@ import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { open, pages, shutdown } from './bench.mjs';
 import { hasRoboto, isPublic, missingDefaults } from './files.mjs';
+import { ME } from './world.mjs';
 
 after(shutdown);
 const texts = (list) => list.map((e) => `${e.from}: ${e.text}`);
@@ -81,6 +82,23 @@ describe('the bench', { concurrency: 3 }, () => {
 
             await g.turn('land');
             assert.deepEqual(await g.ev('[innerWidth,innerHeight]'), [851, 360]);
+            assert.deepEqual(texts(g.errors), []);
+        } finally { await g.close(); }
+    });
+
+    test('the game does without notifications, also where they were switched on before', async () => {
+        const picked = Object.fromEntries(['Idle', 'Whisper', 'MarketFilled', 'Achievement', 'Party', 'SkillLevelUp'].map((name) => ['notify' + name, true]));
+        const g = await open({ view: 'phone', storage: { ['browserNotificationSettings_' + ME]: JSON.stringify({ enabled: true, onlyWhenInactive: false, ...picked }) } });
+        try {
+            assert.equal(await g.ev(`'Notification' in window`), false);
+            await g.ev(`(()=>{const {me,say,chat,setActions}=__bench,skill=me.characterSkills.find(s=>s.skillHrid==='/skills/milking');
+                chat('whisper','psst');
+                say({type:'skills_updated',endCharacterSkills:[{...skill,level:skill.level+1}]});
+                say({type:'achievements_updated',achievements:[{achievementHrid:'/achievements/defeat_jerry',progress:10,isCompleted:true}]});
+                say({type:'market_listings_updated',endMarketListings:[{...me.myMarketListings[0],status:'/market_listing_status/filled'}]});
+                setActions([])})()`);
+            await g.settle(500);
+            for (const page of ['settings', 'options', 'social']) await g.goto(page);
             assert.deepEqual(texts(g.errors), []);
         } finally { await g.close(); }
     });

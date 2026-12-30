@@ -3,12 +3,8 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="app_webview/" />
-        <exclude domain="sharedpref" path="queue_snapshots.xml" />
-        <exclude domain="sharedpref" path="queue_alarms.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="app_webview/" />
-        <exclude domain="sharedpref" path="queue_snapshots.xml" />
-        <exclude domain="sharedpref" path="queue_alarms.xml" />
     </device-transfer>
 </data-extraction-rules>

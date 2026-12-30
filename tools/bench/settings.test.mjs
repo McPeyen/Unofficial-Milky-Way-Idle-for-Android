@@ -72,15 +72,6 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             assert.equal(await g.box('#mwa-settings'), null);
         }),
 
-        on('an alert that has just been picked stays when other news come first', { page: 'milking' }, async (g) => {
-            await g.ev('__mwiApp.openSettings()'); await g.settle(400);
-            const pick = (value) => g.ev(`document.querySelector('#mwa-settings [value="${value}"]').click()`), sent = () => g.native.filter((m) => m.key === 'alerts').at(-1)?.value;
-            await pick('rareFind'); await g.configure({ soundBlocked: 'volume' }); await pick('notifyIdle');
-            assert.deepEqual(sent(), ['notifyWhisper', 'notifyMarketFilled', 'notifyParty', 'rareFind']);
-            await g.configure({ alerts: sent() }); await g.configure({ alerts: ['notifyIdle'] });
-            assert.deepEqual(await g.ev(`[...document.querySelectorAll('#mwa-settings .alerts input:checked')].map(b=>b.value)`), ['notifyIdle']);
-        }),
-
         on('the arrow keys choose as they do on the game\'s tabs', { page: 'settings' }, async (g) => {
             const key = async (name) => { for (const type of ['keyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowRight: 39 }[name] }); await g.settle(100); };
             await label(g); await tab(g, 'Account'); await g.ev(`document.querySelector('${LIST}>[data-at="Account"]').focus()`);
@@ -88,13 +79,13 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             await key('ArrowLeft'); await game(g, 'Account');
         }),
 
-        on('every control tells the app, and shows what the app answers', { page: 'milking', config: { sound: true, canAskNotify: true } }, async (g) => {
+        on('every control tells the app, and shows what the app answers', { page: 'milking', config: { sound: true } }, async (g) => {
             await g.ev('__mwiApp.openSettings()'); await g.settle(400);
             /** The bar and the chat cover what is not scrolled up yet */
             const touch = async (sel) => { await g.ev(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:'center',behavior:'instant'})`); await g.tap(sel); };
             /** What was sent, without the buzz of a tap */
             const sent = async (what) => { const from = g.native.length; await what(); await g.settle(100); return g.native.slice(from).filter((m) => m.type !== 'haptic' && m.type !== 'bar'); };
-            const DEFAULTS = { floating: false, celebrations: true, fight: true, skills: true, rewards: true, haptics: true, fightHaptics: false, background: false, queueAlert: true };
+            const DEFAULTS = { floating: false, celebrations: true, fight: true, skills: true, rewards: true, haptics: true, fightHaptics: false };
             for (const [key, was] of Object.entries(DEFAULTS)) {
                 assert.equal(await g.ev(`document.querySelector('${control(key)}').checked`), was, key);
                 assert.deepEqual(await sent(() => touch(control(key))), [{ type: 'set', key, value: !was }]);
@@ -128,27 +119,10 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             assert.deepEqual(await sent(() => g.lift()), [{ type: 'set', key: 'soundVolume', value: pulled }, { type: 'soundTest' }]);
             assert.equal(await page(g), 'settings', 'it is no swipe to the next page');
 
-            const boxes = '#mwa-settings .alerts input';
-            assert.deepEqual(await sent(() => touch(`${boxes}[value="rareFind"]`)), [{ type: 'set', key: 'alerts', value: ['notifyIdle', 'notifyWhisper', 'notifyMarketFilled', 'notifyParty', 'rareFind'] }]);
-            assert.deepEqual(await sent(() => touch(`${boxes}[value="notifyIdle"]`)), [{ type: 'set', key: 'alerts', value: ['notifyWhisper', 'notifyMarketFilled', 'notifyParty', 'rareFind'] }]);
-            await g.configure({ alerts: ['notifyWhisper', 'notifyMarketFilled', 'notifyParty', 'rareFind'] }); await g.configure({ alerts: [] }); assert.equal(await g.ev(`document.querySelectorAll('${boxes}:checked').length`), 0);
-
-            const words = () => g.ev(`(()=>{const p=[...document.querySelectorAll('#mwa-settings section')].find(s=>/^Alerts/.test(s.textContent));return[p.querySelector('p').textContent,p.querySelector('button').textContent]})()`);
-            assert.deepEqual(await words(), ['Notifications are off, so alerts and reminders can\'t reach you', 'Allow notifications']);
-            assert.deepEqual(await sent(() => g.ev(`[...document.querySelectorAll('#mwa-settings button')].find(b=>b.textContent==='Allow notifications').click()`)), [{ type: 'allowAlerts' }]);
-            await g.ev(`__mwiApp.notifyPermission('denied',false)`); assert.equal((await words())[1], 'Open notification settings');
-            await g.ev(`__mwiApp.notifyPermission('granted',false)`); assert.deepEqual(await words(), ['Notifications are allowed', 'Open notification settings']);
-
-            const lead = control('offlineLead');
-            assert.deepEqual(await sent(() => g.ev(`(()=>{const s=document.querySelector('${lead}');s.value=15;s.dispatchEvent(new Event('change'))})()`)), [{ type: 'set', key: 'offlineLead', value: 15 }]);
-            await g.configure({ offlineLead: 60 }); assert.equal(await g.ev(`document.querySelector('${lead}').selectedOptions[0].textContent`), '1 hour before');
-            assert.deepEqual(await sent(() => touch(control('offlineAlert'))), [{ type: 'set', key: 'offlineAlert', value: false }]);
-            await g.configure({ offlineAlert: false }); assert.equal(await g.box(lead), null);
-
             assert.deepEqual(await sent(() => g.ev(`[...document.querySelectorAll('#mwa-settings button')].find(b=>b.textContent==='Manage scripts').click()`)), [{ type: 'scripts' }]);
             assert.deepEqual(await g.ev(`(()=>{const a=document.querySelector('#mwa-settings a');return[a.href,a.target]})()`), ['https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android', '_blank']);
             // Nothing without a name
-            assert.deepEqual(await g.ev(`[...document.querySelectorAll('#mwa-settings input,#mwa-settings select')].filter(e=>!(document.getElementById(e.getAttribute('aria-labelledby'))||e.closest('label')).textContent.trim()).length`), 0);
+            assert.deepEqual(await g.ev(`[...document.querySelectorAll('#mwa-settings input')].filter(e=>!(document.getElementById(e.getAttribute('aria-labelledby'))||e.closest('label')).textContent.trim()).length`), 0);
         }),
 
         on('every entry leads to it, and Back to where the player was', { page: 'combat' }, async (g) => {

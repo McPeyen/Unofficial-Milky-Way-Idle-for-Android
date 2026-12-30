@@ -23,7 +23,7 @@ function page() {
     };
     const context = {
         document, config, app, stage: 'game', addEventListener: listen, onMessage: listen,
-        $$: () => [], openLayers: () => document.layers || [], navEntries: () => [], alertAway: noop, buzz: noop, calm: () => true, guard: (fn) => fn,
+        $$: () => [], openLayers: () => document.layers || [], navEntries: () => [], buzz: noop, calm: () => true, guard: (fn) => fn,
         addStyle: noop, onConfig: noop, onBack: (fn) => { back = fn; }, watch: (fn) => { watch = fn; },
         performance: { now: () => now }, requestAnimationFrame: (fn) => { frame = fn; return 1; },
         setTimeout: (fn, ms) => { timer = { fn, ms }; return 1; }, clearTimeout: () => { timer = null; },

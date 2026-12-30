@@ -32,11 +32,9 @@ The rule: what asks the server happens only inside the player's own event for ex
 | `float.js` `restore()` | press the page or the zones tab the player had | the floating window closes | nothing | only what `showFight()` has left. Find Party would send `view_party_list`, so it is never left. Tested |
 | `frame.js` the tap once more | `touchstart` and `touchend` | the player's quick tap in Mobile View, while a sheet is up, on something that is no control | nothing | only the game's notes listen. Buttons, links, tabs, fields and drag handles are left out |
 | `layout.js` "More" | focus into the sheet, and back to its button | the sheet has opened or closed | nothing | fields that lose the focus only tidy up what was typed (read). A field elsewhere keeps it |
-| `notify.js` | call the `onclick` of a notification | the player's tap on it in Android | nothing | the client only brings its window to the front |
 | `theatre.js`, `dialogs.js` | scroll a field or a list into view | the keyboard, turning the phone | nothing | |
 | `save.js` | catch the click on a download link, `mwa-saved` | an export of the game or a script | nothing | the file goes to the app |
 | `core.js`, `header.js`, `chat.js` | our own events `mwi-app-back`, `mwa-status`, `mwa-chat` | Back, news in the header or the chat | nothing | the game does not know them |
-| `MainActivity.kt` | gives the page the focus | the app comes to the front | nothing | the client listens for the page being visible, not for focus. Coming back it sends its own `ping`, as in any browser |
 
 `celebrate.js`, `feel.js`, `queue.js`, `theme.js`, `view.js` and `motion.js` (apart from the swipe) press nothing. The card with the two views only tells the app what was chosen. Tested.
 

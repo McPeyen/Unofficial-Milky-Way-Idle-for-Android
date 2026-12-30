@@ -100,7 +100,7 @@ export async function start({ page = '', effects = true, scripts = [], settings 
     await install();
     await shell(`am force-stop ${APP}; pm clear ${APP}`);
     const text = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const wanted = Object.entries({ asked_for_notifications: true, sound_offered: true, last_game: GAME + GAME_PATH, ...('mobile_view' in settings ? { view_offered: true } : {}), ...settings }).map(([k, v]) => (typeof v === 'string' ? `<string name="${k}">${text(v)}</string>` : `<${typeof v === 'boolean' ? 'boolean' : 'int'} name="${k}" value="${v}" />`));
+    const wanted = Object.entries({ sound_offered: true, last_game: GAME + GAME_PATH, ...('mobile_view' in settings ? { view_offered: true } : {}), ...settings }).map(([k, v]) => (typeof v === 'string' ? `<string name="${k}">${text(v)}</string>` : `<${typeof v === 'boolean' ? 'boolean' : 'int'} name="${k}" value="${v}" />`));
     await run(['-s', serial, 'exec-in', `run-as ${APP} sh -c 'mkdir -p shared_prefs; cat > shared_prefs/app_settings.xml'`], `<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>${wanted.join('')}</map>\n`);
     await shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard');
     const before = await sandboxes();

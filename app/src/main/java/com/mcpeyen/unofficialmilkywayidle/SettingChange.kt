@@ -1,8 +1,6 @@
 package com.mcpeyen.unofficialmilkywayidle
 
-import com.mcpeyen.unofficialmilkywayidle.AppSettings.Alert
 import com.mcpeyen.unofficialmilkywayidle.AppSettings.Theme
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -24,9 +22,6 @@ internal class SettingChange private constructor(val key: String, val value: Any
             "fight" to AppSettings::fight,
             "skills" to AppSettings::skills,
             "rewards" to AppSettings::rewards,
-            "background" to AppSettings::backgroundMode,
-            "queueAlert" to AppSettings::queueAlert,
-            "offlineAlert" to AppSettings::offlineAlert,
         )
 
         /** Null for an unknown key, and for a value of another type or out of range */
@@ -38,15 +33,9 @@ internal class SettingChange private constructor(val key: String, val value: Any
             }
             return when (key) {
                 "soundVolume" -> (value as? Int)?.takeIf { it in 0..100 }?.let { volume -> SettingChange(key, volume) { it.soundVolume = volume } }
-                "offlineLead" -> (value as? Int)?.takeIf { it in AppSettings.OFFLINE_LEADS }?.let { lead -> SettingChange(key, lead) { it.offlineLead = lead } }
                 "theme" -> Theme.entries.firstOrNull { it.id == value }?.let { theme -> SettingChange(key, theme) { it.theme = theme } }
-                "alerts" -> (value as? JSONArray)?.let(::alerts)?.let { picked -> SettingChange(key, picked) { it.alerts = picked } }
                 else -> null
             }
         }
-
-        /** Null as soon as one of them is unknown */
-        private fun alerts(keys: JSONArray): Set<Alert>? =
-            (0 until keys.length()).mapTo(mutableSetOf()) { n -> Alert.entries.firstOrNull { it.key == keys.opt(n) } ?: return null }
     }
 }

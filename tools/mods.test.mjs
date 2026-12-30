@@ -31,13 +31,13 @@ function load(t) {
         querySelector: (s) => nodes.get(s) || null, querySelectorAll: (s) => nodes.has(s) ? [nodes.get(s)] : [],
         hasFocus: noop, addEventListener: noop, getElementById: noop, createElement: element, createElementNS: element,
     };
-    const sent = [], storage = new Map(), handlers = new Map();
+    const sent = [], handlers = new Map();
     const key = (type, options) => type + (options === true || options?.capture ? '+' : '');
     const emit = (type, event) => {
         for (const k of [type + '+', type]) for (const fn of handlers.get(k) || []) fn(event);
     };
     const context = {
-        document, navigator: {}, localStorage: { getItem: noop, setItem: (k, v) => storage.set(k, JSON.parse(v)) },
+        document, navigator: {}, localStorage: { getItem: noop, setItem: noop },
         MwiNative: { addEventListener: noop, postMessage: (s) => sent.push(JSON.parse(s)) }, innerWidth: 390, innerHeight: 780,
         performance, CustomEvent, dispatchEvent: noop, requestAnimationFrame: (fn) => setTimeout(fn, 16), cancelAnimationFrame: clearTimeout,
         addEventListener(type, fn, options) {
@@ -61,7 +61,7 @@ function load(t) {
     t.after(() => assert.deepEqual(errors, []));
     return {
         app, feature, config, nodes, tick, round, classes, children, warnings,
-        sent, storage, emit, slider, element, document,
+        sent, emit, slider, element, document,
         listenerCount: () => [...handlers.values()].reduce((n, set) => n + set.size, 0),
         message: (type, data) => listeners[type].forEach((fn) => fn(data)),
         health: () => structuredClone(app.health()), width: (fits) => { narrow.matches = fits; for (const fn of resized) fn(); },
@@ -110,17 +110,6 @@ test('rewards sound without cards, except while hidden', (t) => {
     document.hidden = true;
     app.preview('level'); tick(20);
     assert.equal(sent.filter((m) => m.type === 'sound').length, 2);
-});
-
-test('local finish takes over only the game idle alert until disabled', (t) => {
-    const { app, message, storage } = load(t);
-    app.configure({ alerts: ['notifyIdle', 'notifyWhisper'], localFinish: true });
-    message('init_character_data', { character: { id: 42, name: 'Jane' }, characterSkills: [], characterItems: [] });
-    const alerts = () => storage.get('browserNotificationSettings_42');
-    assert.equal(alerts().notifyIdle, false);
-    assert.equal(alerts().notifyWhisper, true);
-    app.configure({ localFinish: false });
-    assert.equal(alerts().notifyIdle, true);
 });
 
 test('bench launch leaves unrelated old files in the temporary directory alone', async () => {

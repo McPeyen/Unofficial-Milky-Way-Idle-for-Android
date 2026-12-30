@@ -22,7 +22,6 @@
         ${our}small{display:block;color:var(--color-space-300,#98a7e9);font-size:.75rem;line-height:1.35}
         ${our}fieldset{min-width:0;margin:0;padding:0;border:0;transition:opacity .15s}
         ${our}fieldset:disabled{opacity:.45}
-        ${our}.good{color:var(--color-jade-500,#2fc4a7)}
         ${our}.warn{color:var(--color-orange-550,#ee9a1d)}
 
         ${our}label{position:relative;display:flex;align-items:center;box-sizing:border-box;gap:.75rem;min-height:3rem;padding:.375rem 0;cursor:pointer}
@@ -55,14 +54,6 @@
         ${our}[type="range"]::-webkit-slider-runnable-track{height:.375rem;border-radius:1rem;background:linear-gradient(to right,var(--color-space-400,#768ae2) var(--at),var(--color-midnight-300,#393a5b) var(--at))}
         ${our}[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:1.25rem;height:1.25rem;margin-top:-.4375rem;border-radius:50%;background:var(--color-space-100,#dde2f8)}
 
-        ${our}.alerts{display:grid;grid-template-columns:repeat(auto-fill,minmax(10em,1fr));gap:0 .75rem}
-        ${our}.alerts label{min-height:2.75rem}
-        ${our}.alerts input{width:1.25rem;height:1.25rem;border:2px solid var(--color-neutral-400,#a1a1a1);border-radius:.25rem}
-        ${our}.alerts input:checked{border:0;background:var(--color-space-600,#4357af)}
-        ${our}.alerts input:checked::after{content:"";position:absolute;top:.1875rem;left:.4375rem;width:.25rem;height:.5625rem;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
-
-        ${our}select{-webkit-appearance:none;appearance:none;flex:none;box-sizing:border-box;max-width:55%;height:2.5rem;margin:0;padding:0 1.5rem 0 .5rem;border:0;border-radius:.125rem;background:var(--color-space-100,#dde2f8) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E") no-repeat right 0 center/1.5rem;color:#000;font:inherit;font-weight:500;text-overflow:ellipsis}
-        ${our}option{background:#fff;color:#000}
         ${our}button{display:flex;align-items:center;justify-content:center;width:auto;min-width:min(100%,14rem);height:auto;min-height:2.75rem;margin:.625rem auto;padding:.375rem 1rem;font-size:inherit;line-height:1.25;white-space:normal}
         ${our}a{display:flex;align-items:center;justify-content:center;min-height:2.75rem;color:var(--color-space-300,#98a7e9);text-align:center}
     `);
@@ -163,42 +154,6 @@
         toggle('haptics', T('Taps and rewards', '点击与奖励'), T('Vibrate on taps, level-ups and rare finds.', '点击、升级和稀有发现时振动。')),
         toggle('fightHaptics', T('Fights', '战斗'), T('Vibrate when you hit, land a critical hit, make a kill or go down.', '命中、暴击、击杀或倒下时振动。')));
 
-    function alerts() {
-        const state = text('p', ''), allow = button('', () => post('allowAlerts')), list = el('div', 'alerts'), boxes = [];
-        const picked = () => boxes.filter((b) => b.checked).map((b) => b.value).join();
-        let asked = null; // what the player has picked last, until the app has answered with it: other news may come first
-        state.setAttribute('role', 'status');
-        list.setAttribute('role', 'group'); list.setAttribute('aria-label', T('Tell me about', '提醒我'));
-        for (const [key, name] of [['notifyIdle', T('Going idle', '角色空闲')], ['notifyWhisper', T('Whispers', '私聊')], ['notifyMarketFilled', T('Filled market listings', '市场挂单成交')], ['notifyParty', T('Party battles starting', '队伍战斗开始')],
-            ['notifySkillLevelUp', T('Level-ups', '升级')], ['notifyAchievement', T('Achievements', '成就')], ['rareFind', T('Rare finds', '稀有发现')]]) {
-            const label = el('label'), box = el('input');
-            box.type = 'checkbox'; box.value = key;
-            box.addEventListener('change', guard(() => { asked = picked(); set('alerts', asked ? asked.split(',') : []); }));
-            label.append(box, text('span', name));
-            boxes.push(box); list.append(label);
-        }
-        updates.push(() => {
-            const isAllowed = config.notifications === 'granted', words = isAllowed ? T('Notifications are allowed', '已允许通知') : T('Notifications are off, so alerts and reminders can\'t reach you', '通知已关闭，因此你无法收到提醒');
-            if (state.textContent !== words) state.textContent = words;
-            state.className = isAllowed ? 'good' : 'warn';
-            allow.textContent = config.canAskNotify ? T('Allow notifications', '允许通知') : T('Open notification settings', '打开通知设置');
-            const kept = boxes.map((b) => b.value).filter((key) => config.alerts.includes(key));
-            if (asked === null || asked === kept.join()) { asked = null; for (const box of boxes) box.checked = kept.includes(box.value); }
-        });
-        return section(T('Alerts', '通知'), state, allow, text('h3', T('Tell me about', '提醒我')), list,
-            toggle('background', T('Stay connected in the background', '在后台保持连接'), T('Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running. It shows a permanent notification and uses more battery. The reminders below pause meanwhile.', '离开应用后不久，Android 会暂停游戏，之后便收不到通知。开启后游戏会继续运行，但会显示常驻通知并更耗电。期间下方的提醒会暂停。')));
-    }
-
-    function reminders() {
-        const lead = el('select'), line = row('offlineLead', lead, T('Offline reminder time', '离线提醒时间'));
-        for (const [minutes, words] of [[0, T('At the limit', '到达上限时')], [15, T('15 minutes before', '提前 15 分钟')], [60, T('1 hour before', '提前 1 小时')]]) { const o = text('option', words); o.value = minutes; lead.append(o); }
-        lead.addEventListener('change', guard(() => set('offlineLead', +lead.value)));
-        updates.push(() => { lead.value = config.offlineLead; line.hidden = !config.offlineAlert; });
-        return section(T('Reminders', '提醒'),
-            toggle('queueAlert', T('Your queue is finished', '队列已完成'), T('A reminder when your character runs out of work while the app is closed.', '应用关闭时，角色没有工作可做便提醒你。')),
-            toggle('offlineAlert', T('Offline progress ends', '离线进度结束'), T('A reminder when your character reaches the offline limit and stops.', '角色到达离线上限并停止时提醒你。')), line);
-    }
-
     function about() {
         const link = text('a', T('Project page on GitHub', 'GitHub 项目页面'));
         link.href = PROJECT; link.target = '_blank'; link.rel = 'noopener';
@@ -217,7 +172,7 @@
         tab.addEventListener('click', guard(() => show(true)));
         panel = el('div'); panel.id = 'mwa-settings';
         panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', tab.id);
-        panel.append(look(), sound(), vibration(), alerts(), reminders(), section(T('Scripts', '脚本'), button(T('Manage scripts', '管理脚本'), () => post('scripts'))), about());
+        panel.append(look(), sound(), vibration(), section(T('Scripts', '脚本'), button(T('Manage scripts', '管理脚本'), () => post('scripts'))), about());
     }
     /** Only one tab may call itself the chosen one. The others get it back before anybody else hears of the tap. */
     function veil() { for (const other of $$(`${LIST}>[aria-selected="true"]`)) if (other !== tab) { other.setAttribute('aria-selected', 'false'); veiled.push(other); } }

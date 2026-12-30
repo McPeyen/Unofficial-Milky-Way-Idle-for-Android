@@ -126,36 +126,6 @@
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>
 
-    <!-- Floating window and reminders -->
+    <!-- Floating window -->
     <string name="floating_problem">Open the app to check the game.</string>
-    <string name="queue_channel">Queue and offline limit</string>
-    <string name="queue_finished">Your queue is finished</string>
-    <string name="offline_ends">Offline progress ends</string>
-    <string name="queue_body">%1$s has work until %2$s.</string>
-    <string name="queue_body_about">%1$s has work until about %2$s.</string>
-    <string name="offline_body">%1$s works on %3$s until %2$s.</string>
-    <string name="offline_body_queue">%1$s can keep working until about %2$s, or until something runs out.</string>
-    <string name="offline_body_about">%1$s works on %3$s until about %2$s, or until something runs out.</string>
-
-    <!-- Home screen -->
-    <string name="widget_title">Action queue</string>
-    <string name="widget_description">See the last action and how long your character can keep working.</string>
-    <string name="widget_open">Open the game once</string>
-    <string name="widget_idle">Idle</string>
-    <string name="widget_since">since %1$s</string>
-    <string name="widget_since_about">since about %1$s</string>
-    <string name="widget_last_update">Last update</string>
-    <string name="widget_named">%1$s · %2$s</string>
-    <string name="widget_days">%1$d days ago</string>
-    <string name="widget_age">%1$dd old</string>
-    <string name="widget_waiting">%1$d waiting</string>
-    <string name="widget_more">+%1$d</string>
-    <string name="widget_end">Ends %1$s</string>
-    <string name="widget_end_about">Ends about %1$s</string>
-    <string name="widget_until">→ %1$s</string>
-    <string name="widget_approx">≈ %1$s</string>
-    <string name="widget_sample_action">Milking</string>
-    <string name="widget_sample_waiting">+2</string>
-    <string name="widget_sample_time">1:24:36</string>
-    <string name="widget_sample_end">→ 14:05</string>
 </resources>

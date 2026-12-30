@@ -108,14 +108,7 @@ internal object GmApi {
                 for (let i = 0; i < raw.length; ++i) result[i] = raw.charCodeAt(i);
                 return result;
             }
-            function notification(text, title, image, onclick) {
-                if (typeof window.Notification !== 'function') return;
-                const d = typeof text === 'object' ? text : {text, title, image, onclick};
-                const n = new window.Notification(d.title || info.script.name, {body:d.text, icon:d.image});
-                n.onclick = d.onclick;
-                n.onclose = d.ondone;
-                return n;
-            }
+            function notification() {} // the app shows none, but scripts call it without asking
             const commands = new Map();
             const menuChanged = () => window.dispatchEvent(new CustomEvent('mwi-menu-commands'));
             function registerMenuCommand(caption, run, options) {
