@@ -6,7 +6,7 @@ import android.net.Uri
 /** The app's own in-page code: assets/mods joined into one document-start script. Works with every userscript off. */
 object PageMods {
     private val FILES = listOf(
-        "core.js", "frame.js", "theme.js", "notify.js", "layout.js", "header.js", "chat.js", "dialogs.js", "theatre.js",
+        "core.js", "frame.js", "theme.js", "notify.js", "layout.js", "header.js", "chat.js", "dialogs.js", "theatre.js", "motion.js",
         "celebrate.js", "feel.js", "queue.js", "float.js", "menu.js", "save.js",
     )
 
