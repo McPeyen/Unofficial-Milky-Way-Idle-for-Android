@@ -30,11 +30,11 @@
         ${on}#mwa-bar button.on{background:var(--color-midnight-500,#2c2e45)}
         ${on}#mwa-bar button.on::before{top:22%;bottom:22%;left:0;right:auto;width:3px;height:auto;border-radius:0 3px 3px 0}
         ${on}#mwa-bar .mwa-badge{top:calc(50% - 1.25rem)}
-        ${on}#mwa-sheet .panel{top:0;right:auto;width:min(60%,32rem);max-height:none;padding:.75rem;border-top:0;border-right:1px solid var(--color-midnight-300,#393a5b);border-radius:0 1rem 1rem 0;animation-name:mwa-left}
-        ${on}#mwa-sheet .grip{display:none}
+        ${on}#mwa-sheet{top:0;right:auto;width:min(60%,32rem);max-height:none;border-top:0;border-right:1px solid var(--color-midnight-300,#393a5b);border-radius:0 1rem 1rem 0}
+        ${on}#mwa-sheet .panel{padding:.75rem}
+        ${on}#mwa-sheet .mwa-grip{display:none}
         ${on}#mwa-sheet .grid{grid-template-columns:repeat(auto-fill,minmax(4.75rem,1fr))}
         ${on}#mwa-sheet .grid button{min-height:3.75rem}
-        @keyframes mwa-left{from{transform:translateX(-40%);opacity:.4}}
         ${LAUNCHERS.map((l) => on + l).join()}{display:none!important}
 
         ${game}${HEAD}{position:fixed;z-index:${Z};top:0;left:var(--mwa-rail);right:0;width:auto;visibility:hidden;background:var(--color-midnight-700,#20212f);border-radius:0 0 1rem 1rem;box-shadow:0 0 0 1px var(--color-midnight-400,#323450);touch-action:none}

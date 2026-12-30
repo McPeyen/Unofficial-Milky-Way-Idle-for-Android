@@ -75,6 +75,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         if (to) addEventListener('touchmove', move, { passive: false }); // only now: it makes the page wait before it scrolls
         cancelAnimationFrame(raf); raf = 0;
         if (calm()) rest(); else { last = performance.now(); raf = requestAnimationFrame(step); }
+        veil.style.pointerEvents = to ? '' : 'none'; // what is on its way out is not in the way
         if (isTurn && onTurn) onTurn(goal === 1);
     }
 

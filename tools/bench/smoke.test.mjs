@@ -54,7 +54,7 @@ describe('the bench', { concurrency: 3 }, () => {
             await g.tap('#mwa-bar button:last-child');
             assert.ok(await g.box('#mwa-sheet .panel'));
             assert.equal(await g.back(), true);
-            assert.equal(await g.box('#mwa-sheet .panel'), null);
+            await g.until(`!document.querySelector('#mwa-sheet .panel')`, 1000);
             assert.equal(await g.back(), false);
 
             await g.ev(`(document.querySelector('[class*="Chat_chatInput__"]')||{focus(){}}).focus()`);
