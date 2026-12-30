@@ -71,15 +71,16 @@ const PAGES = {
     dictionary: ['loot', async (g) => { await click('Item_clickable', 8)(g); await g.ev(`[...document.querySelectorAll('[class*="Item_actionMenu__"] button')].find(b=>/dictionary|字典|词典|图鉴/i.test(b.textContent)).click()`); }],
     orderbook: ['marketplace', click('MarketplacePanel_marketItems Item_clickable')],
     options: ['settings', tab(1)], // the tab our own entries are added to
-    avatar: ['', click('Header_avatar')], // the menu of the character
+    avatar: ['', async (g) => click(await g.ev(`!!document.getElementById('mwa-top')`) ? '#mwa-top .face' : 'Header_avatar')(g)], // the menu of the character
+    header: ['', async (g) => { if (await g.ev(`!!document.getElementById('mwa-top')`)) { await click('#mwa-top .purse')(g); await g.settle(400); } }], // the full header, which upright phones open as a sheet
     profile: ['', (g) => g.ev(`__bench.say({type:'profile_shared',profile:__bench.profile('Benchy')})`)],
-    queue: ['', click('QueuedActions_queuedActions')],
-    chatmenu: ['', click('ChatMessage_clickable', -1)], // the menu of a player in the chat
+    queue: ['', async (g) => { await PAGES.header[1](g); await click('QueuedActions_queuedActions')(g); }],
+    chatmenu: ['', async (g) => { await g.ev('window.__mwiApp&&__mwiApp.chat&&__mwiApp.chat.open()'); await g.settle(500); await click('ChatMessage_clickable', -1)(g); }], // the menu of a player in the chat
     opened: ['loot', (g) => g.ev('__bench.opened()')], // what was in a chest
     offline: ['', (g) => g.ev('__bench.welcomeBack()')], // the greeting after a night away
     more: ['', click('#mwa-bar button:last-child')], // our own sheet, only up to 768 px
 };
-export const pages = ['milking', 'combat', 'zones', 'zone', 'inventory', 'item', 'dictionary', 'action', 'marketplace', 'orderbook', 'foraging', 'cheesesmithing', 'alchemy', 'enhancing', 'tasks', 'labyrinth', 'shop', 'cowbells', 'lootlog', 'house', 'room', 'guild', 'social', 'achievements', 'leaderboard', 'settings', 'options', 'avatar', 'profile', 'queue', 'chatmenu', 'opened', 'offline', 'more'];
+export const pages = ['milking', 'combat', 'zones', 'zone', 'inventory', 'item', 'dictionary', 'action', 'marketplace', 'orderbook', 'foraging', 'cheesesmithing', 'alchemy', 'enhancing', 'tasks', 'labyrinth', 'shop', 'cowbells', 'lootlog', 'house', 'room', 'guild', 'social', 'achievements', 'leaderboard', 'settings', 'options', 'avatar', 'header', 'profile', 'queue', 'chatmenu', 'opened', 'offline', 'more'];
 
 export async function open({ view = 'phone', page = '', config, scripts = [], action, storage, lang, patch, dpr = 2, wait = true } = {}) {
     if (opened >= MAX_PAGES) await new Promise((r) => queue.push(r));

@@ -39,6 +39,9 @@ function queueEstimate(now, hours, started, actions, rates) {
     return result;
 }
 
+/** For the header: the first action, how many wait behind it, its speed, and when its turn began. Null before the game has started. */
+let runningNow = () => null;
+
 (() => {
     const sources = ['mooPass', 'community', 'house', 'guild', 'achievement', 'consumable', 'equipment', 'personal']
         .map((key) => key + 'ActionTypeBuffsMap');
@@ -130,6 +133,7 @@ function queueEstimate(now, hours, started, actions, rates) {
             send();
         });
     }
+    runningNow = () => (character ? { action: actions[0], waiting: Math.max(0, actions.length - 1), rate: actions[0] && rate(actions[0]), started: started - (offset || 0) } : null);
     watch(() => { if (waitingForName && $(cls('Header_displayName'))) send(); });
     document.addEventListener('visibilitychange', guard(() => { if (document.hidden) send(true); }));
 })();

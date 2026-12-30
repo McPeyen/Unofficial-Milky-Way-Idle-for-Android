@@ -13,6 +13,7 @@
             color:#fff;text-align:center;font:600 27px/1.2 Roboto,sans-serif;padding:24px}
         #mwa-watch strong{max-height:3.6em;overflow:hidden;overflow-wrap:anywhere}
         #mwa-watch div{width:100%;height:12px;border-radius:6px;background:#ffffff26;overflow:hidden;margin:20px 0 12px}
+        #mwa-watch div[hidden]{display:none}
         #mwa-watch i{display:block;height:100%;background:#85dbc4;transform-origin:left}
         #mwa-watch small{color:#c9d2f7;font-variant-numeric:tabular-nums}
     `);
@@ -75,7 +76,9 @@
         }
         if (!card.isConnected) document.body.append(card);
         let { progress, endsAt } = info;
-        if (progress == null && !info.idle) {
+        if (progress) progress = progress.ms ? ((Date.now() - progress.from) / progress.ms) % 1 : progress.value;
+        if (info.hp) progress = info.hp.now / (info.hp.max || 1);
+        if (!app.status && !info.idle) { // the header part is missing: read the game's own bar
             const bar = $(`${cls('Header_progressBarContainer')} ${cls('ProgressBar_innerBar')}`);
             const timing = bar?.getAnimations?.()[0]?.effect?.getComputedTiming();
             progress = timing?.progress ?? (parseFloat(bar?.style.width) / 100);
@@ -85,6 +88,7 @@
         const left = info.idle ? '' : remaining(endsAt);
         if (title.textContent !== name) title.textContent = name;
         if (time.textContent !== left) time.textContent = left;
+        fill.parentElement.hidden = !info.idle && progress == null;
         fill.style.transform = `scaleX(${info.idle ? 0 : Math.max(0, Math.min(1, progress || 0))})`;
     }
 

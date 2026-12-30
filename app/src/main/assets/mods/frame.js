@@ -80,7 +80,9 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
     function scrolled(target, sheet) {
         for (let n = target; n && n !== sheet.parentElement; n = n.parentElement) {
             const start = across() ? n.scrollLeft : n.scrollTop;
-            if (sign() > 0 ? start > 0 : across() ? start < n.scrollWidth - n.clientWidth - 1 : start < n.scrollHeight - n.clientHeight - 1) return true;
+            if (sign() > 0) { if (start > 0) return true; continue; }
+            const isMore = across() ? start < n.scrollWidth - n.clientWidth - 1 : start < n.scrollHeight - n.clientHeight - 1;
+            if (isMore && /auto|scroll/.test(getComputedStyle(n)[across() ? 'overflowX' : 'overflowY'])) return true; // others only spill over
         }
         return false;
     }

@@ -7,9 +7,9 @@ The game's real web client with our modules on it, on this PC. No account and no
     node tools/bench/shot.mjs --view=phone,land --page=combat,inventory --out=<dir>
 
 - Views: `phone` 393x780, `small` 360x640, `land` 851x360, `landwide` 915x412, `fold` 840x760, `tablet` 1280x752, or `all`
-- Pages: `all`, or names from `PAGES` in `bench.mjs`. Besides the game's pages there are layers: `item`, `dictionary`, `action`, `zone`, `room`, `orderbook`, `avatar`, `profile`, `queue`, `chatmenu`, `opened`, `offline`, `more` (our sheet). Any icon name of the game's navigation works too, such as `cooking`
+- Pages: `all`, or names from `PAGES` in `bench.mjs`. Besides the game's pages there are layers: `item`, `dictionary`, `action`, `zone`, `room`, `orderbook`, `avatar`, `header` (the full header, opened), `profile`, `queue`, `chatmenu`, `opened`, `offline`, `more` (our sheet). Any icon name of the game's navigation works too, such as `cooking`
 - `--set='{"theme":"nebula"}'` app settings, `--bare` the game without our modules, `--lang=zh`, `--action=milking|crafting|enhancing`
-- `--script=living-combat,stand-in,<file>` userscripts. `stand-in` places elements like those of Toolasha and MWITools
+- `--script=living-combat,stand-in,<file>` userscripts. `stand-in` places elements like those of Toolasha and MWITools, `tools/bench/header-scripts.user.js` adds what they put into the header
 - `--do='<js>'` runs in the page before each picture, `--wait=<ms>` waits before it (Living Combat: 1500)
 
 `report.json` next to the pictures has the boxes of header, content, chat and bar and all console errors. `from: "mods.js"` is ours. The pages of one view share one page load, so a fight started by `combat` goes on behind the pages after it.

@@ -50,7 +50,7 @@ function load(t) {
         ${read('float')}
         return app;
     })()`, ctx);
-    const info = { action: 'Cheese', progress: 0.4, endsAt: 107000, idle: false };
+    const info = { action: 'Cheese', progress: { value: 0.4 }, endsAt: 107000, idle: false };
     app.status = () => info;
     const round = () => { changed(); t.mock.timers.tick(200); };
     round();
@@ -146,7 +146,7 @@ test('the card counts down without mutations, clamps progress and clears on idle
     assert.equal(title.textContent, 'Cheese');
     assert.equal(bar.children[0].style.transform, 'scaleX(0.4)');
     assert.equal(left.textContent, '00:07');
-    info.progress = 1.2;
+    info.progress = { value: 1.2 };
     t.mock.timers.tick(1000);
     assert.equal(left.textContent, '00:06');
     assert.equal(bar.children[0].style.transform, 'scaleX(1)');
