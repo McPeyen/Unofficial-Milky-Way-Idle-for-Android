@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,6 +31,11 @@ class GameSounds(
     private var loading: Job? = null
     private var pool: SoundPool? = null
     private var queue: SoundQueue? = null
+    private var wanted = "" // the stream the page has asked for
+    private var flowing = "" // the one that is heard, on this voice of the pool and this loud
+    private var voice = 0
+    private var level = 0f
+    private var fading: Job? = null
 
     val blocked: String
         get() = if (audio?.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) "volume" else ""
@@ -53,6 +59,8 @@ class GameSounds(
     private fun release() {
         loading?.cancel()
         loading = null
+        fading?.cancel()
+        voice = 0
         pool?.release()
         pool = null
         queue = null
@@ -84,7 +92,7 @@ class GameSounds(
                     // Decoding finishes asynchronously, sometimes before the last file has been queued.
                     bank.setOnLoadCompleteListener { _, sample, status ->
                         if (queue === next) {
-                            if (status == 0) next.ready(sample) else Log.w(TAG, "Could not decode sample $sample ($status)")
+                            if (status == 0) { next.ready(sample); refresh() } else Log.w(TAG, "Could not decode sample $sample ($status)")
                         }
                     }
                     files.mapValues { (id, res) ->
@@ -97,6 +105,7 @@ class GameSounds(
                 pool = candidate
                 candidate = null
                 next.register(loaded)
+                refresh()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RuntimeException) {
@@ -108,7 +117,44 @@ class GameSounds(
     }
 
     /** The page that asked is gone. A reward still being decoded must not sound over the next one. */
-    fun forget() { queue?.forget() }
+    fun forget() {
+        queue?.forget()
+        stream("")
+    }
+
+    /** One endless sound, until another one is asked for, or none. It is remembered while the app is away. */
+    fun stream(id: String) {
+        wanted = id.takeIf { it in STREAMS }.orEmpty()
+        refresh()
+    }
+
+    /** After a change of the settings, of what is wanted, or of what is ready. A loop that starts or stops at once would crack, so it fades. */
+    fun refresh() {
+        if (fading?.isActive == true) return // it looks again at every step
+        fading = scope.launch {
+            while (true) {
+                val bank = pool ?: break
+                if (voice == 0) {
+                    val sample = queue?.decoded(wanted) ?: break // once it is ready this is called again
+                    if (streamVolume() == 0f) break
+                    voice = bank.play(sample, 0f, 0f, 2, -1, 1f)
+                    if (voice == 0) break
+                    flowing = wanted
+                    level = 0f
+                }
+                val goal = if (flowing == wanted) streamVolume() else 0f
+                level += (goal - level).coerceIn(-FADE_STEP, FADE_STEP)
+                bank.setVolume(voice, level, level)
+                if (level != goal) { delay(FADE_EVERY); continue }
+                if (goal > 0f) break
+                bank.stop(voice)
+                voice = 0
+            }
+        }
+    }
+
+    private fun streamVolume() =
+        if (!foreground || activity.isInPictureInPictureMode || !settings.sound || !settings.skills) 0f else settings.soundVolume / 100f
 
     fun play(id: String, gain: Double, pan: Double, rate: Double) {
         if (!gain.isFinite() || !pan.isFinite() || !rate.isFinite() || !enabled(id)) return
@@ -143,14 +189,17 @@ class GameSounds(
         val FIGHT = listOf("swing_light", "swing_heavy", "bow", "cast", "hit_slash", "hit_smash", "hit_stab",
             "hit_arrow", "hit_magic", "crit", "heal", "kill", "down", "wave")
         val SKILLS = listOf(PREVIEW, "milking", "foraging", "woodcutting", "cheesesmithing", "crafting", "tailoring",
-            "cooking", "brewing", "alchemy", "enhancing")
+            "cooking", "brewing")
+        val STREAMS = listOf("alchemy", "enhancing")
         val REWARDS = listOf("rare", "level")
+        const val FADE_EVERY = 20L
+        const val FADE_STEP = 0.03f // two thirds of a second from silence to full
         var files: Map<String, Int>? = null
 
         @Synchronized
         fun resources(context: Context): Map<String, Int> {
             files?.let { return it }
-            val ids = (SKILLS + FIGHT + REWARDS).associateWith {
+            val ids = (SKILLS + STREAMS + FIGHT + REWARDS).associateWith {
                 context.resources.getIdentifier("sfx_$it", "raw", context.packageName)
             }
             val missing = ids.filterValues { it == 0 }.keys
@@ -173,6 +222,9 @@ internal class SoundQueue(private val now: () -> Long) {
     }
 
     fun forget() = waiting.clear()
+
+    /** Its sample, once it can be played */
+    fun decoded(id: String): Int? = samples[id]?.takeIf { it in decoded }
 
     fun ready(sample: Int) {
         decoded.add(sample)

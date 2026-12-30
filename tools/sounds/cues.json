@@ -165,21 +165,6 @@
       "text": "thick liquid bubbling in a cauldron, two soft bubble pops"
     },
     {
-      "id": "alchemy",
-      "name": "Alchemy",
-      "category": "misc",
-      "duration": 1,
-      "text": "fizzy bubbles in a glass, short effervescent fizz",
-      "n": 10
-    },
-    {
-      "id": "enhancing",
-      "name": "Enhancing",
-      "category": "impact-metal",
-      "duration": 0.9,
-      "text": "small hammer tapping an enchanted metal blade, bright ring with a magical shimmer"
-    },
-    {
       "id": "done",
       "name": "Done",
       "category": "misc",

@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         MWI Living Combat
-// @namespace    mwi-living-combat
-// @version      0.6.0
+// @name         Milky Way Animated
+// @namespace    milky-way-animated
+// @version      0.7.0
 // @description  Your character, in its costume and with its own weapon and tools in hand, acts out every attack, ability and skill. New combat cards, turn order and effects, each with its own switch in Settings. Display only: it never sends anything to the game server.
 // @author       McPeyen
 // @license      MIT
@@ -32,16 +32,16 @@
  *  - Your own gear is always known. Party gear is only known once you have opened that player's
  *    View Loadout or profile; until then, and whenever a loadout is hidden, they hold a plain weapon matching their stats.
  *  - Cards, turn order, numbers and scenery are laid over the game's own, which is only measured and hidden, never moved.
- *    Everything can be switched off on its own under Settings > Living Combat, and the game's own look comes straight back.
+ *    Everything can be switched off on its own under Settings > Milky Way Animated, and the game's own look comes straight back.
  */
 (function () {
     'use strict';
-    if (window.MWILivingCombat) return;
+    if (window.MilkyWayAnimated) return;
 
-    const VERSION = '0.6.0';
+    const VERSION = '0.7.0';
     const BUILD = 'app'; // build.mjs writes 'app' here for the Android app
     const PHONE = BUILD === 'app';
-    const TAG = '[Living Combat]';
+    const TAG = '[Milky Way Animated]';
     const isZH = (() => { try { return (localStorage.getItem('i18nextLng') || '').toLowerCase().startsWith('zh'); } catch (e) { return false; } })();
     const T = (en, zh) => (isZH ? zh : en);
 
@@ -62,11 +62,11 @@
     };
 
     // ───────────────────────── settings ─────────────────────────
-    const SETTINGS_KEY = 'mwi_living_combat_settings';
+    const SETTINGS_KEY = 'milky_way_animated_settings';
     const calmByDefault = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const DEFAULTS = {
         on: true, casts: true, grip2h: true, glow: 'full', fx: true, power: 'normal', shake: !calmByDefault, work: true, enemies: true, status: true,
-        idle: !calmByDefault, buttons: true, dash: true, pause: true, trails: true, hits: true, bits: true, hud: true, rail: true, numbers: true,
+        idle: !calmByDefault, dash: true, pause: true, trails: true, hits: true, bits: true, hud: true, rail: true, numbers: true,
         callouts: true, chips: true, scenery: true, drops: true, gains: true
     };
     DEFAULTS.fps = 0; // frames a second, 0 for the screen's own rate
@@ -76,7 +76,7 @@
 
     // ───────────────────────── gear memory ─────────────────────────
     const SLOTS = ['head', 'body', 'legs', 'feet', 'hands', 'back', 'main_hand', 'two_hand', 'off_hand'];
-    const GEAR_KEY = 'mwi_living_combat_gear';
+    const GEAR_KEY = 'milky_way_animated_gear';
     const GEAR_MAX_AGE = 14 * 24 * 3600 * 1000;
     const me = { id: null, name: null, gear: {}, tools: {}, stock: new Map(), stocked: false };
     /** name → { loadout?: {t, hidden, gear}, profile?: {t, hidden, gear} } */
@@ -1259,7 +1259,7 @@
         /** The canvas, or null where the browser has no WebGL: the game's own art is then left as it is */
         function canvas() {
             if (cv || dead) return cv;
-            const c = document.createElement('canvas'); c.className = 'mlc-ink';
+            const c = document.createElement('canvas'); c.className = 'mwan-ink';
             try { gl = c.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: false, stencil: false }); if (!gl) throw new Error('no WebGL 2'); setup(); cv = c; } catch (e) { dead = true; console.warn(TAG, 'characters stay still:', e.message); return null; }
             c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); at = null; });
             c.addEventListener('webglcontextrestored', () => { try { setup(); } catch (e) { /* the next restore tries again */ } });
@@ -1318,10 +1318,11 @@
 
     // ───────────────────────── motion: one smooth engine for everybody ─────────────────────────
     /** A weight on a spring. w: how fast it answers, z: 1 settles straight away, less lets it swing a little */
+    const SLOW = 0.12; // the longest picture in seconds that bodies keep up with. It is taken in small steps
     class Spring {
         constructor(x = 0) { this.x = x; this.v = 0; }
         step(dt, to, w, z = 1) {
-            for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 0.008) { const h = Math.min(0.008, left); this.v += (w * w * (to - this.x) - 2 * z * w * this.v) * h; this.x += this.v * h; }
+            for (let left = Math.min(dt, SLOW); left > 1e-6; left -= 0.008) { const h = Math.min(0.008, left); this.v += (w * w * (to - this.x) - 2 * z * w * this.v) * h; this.x += this.v * h; }
             return this.x;
         }
         get still() { return Math.abs(this.x) < 0.03 && Math.abs(this.v) < 0.3; }
@@ -1375,7 +1376,7 @@
                 this.track = null;
             }
             const w = 14;
-            for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 0.008) {
+            for (let left = Math.min(dt, SLOW); left > 1e-6; left -= 0.008) {
                 const h = Math.min(0.008, left);
                 for (const f of this.f) { this.v[f] += (w * w * (target[f] - this.x[f]) - 2 * w * this.v[f]) * h; this.x[f] += this.v[f] * h; }
             }
@@ -2459,7 +2460,7 @@
     // ───────────────────────── what the game says abilities do ─────────────────────────
     /** The game keeps its own rules in the page. Only read, once per game update, for hand slots and effect durations */
     const GameData = (() => {
-        const KEY = 'mwi_living_combat_rules';
+        const KEY = 'milky_way_animated_rules';
         let rules = null, tries = 0;
         function digest(o) {
             const r = { ab: {}, two: [], act: {}, boss: [], rare: [] };
@@ -2529,8 +2530,10 @@
             if (s && !s.off) { s.until = Math.max(s.until, until); return s; }
             return (u.status[key] = { t0: now + wait, until, off: 0, tick: -1e9, seed: Math.random() * 100 });
         },
-        /** What a blow brings shows once it has landed, ms from now */
-        hold(u, ms) { const now = performance.now(); for (const k in u.status) { const s = u.status[k]; if (!s.off && s.t0 > now) s.t0 = now + ms; } },
+        /** What a blow brings shows once it has landed, ms from now. Returns it: every blow has its own */
+        hold(u, ms) { const now = performance.now(), own = Object.values(u.status).filter((s) => !s.off && !s.held && s.t0 > now); for (const s of own) { s.held = true; s.t0 = now + ms; } return own; },
+        /** It has landed */
+        show(own) { const now = performance.now(); for (const s of own) if (!s.off && s.t0 > now) s.t0 = now; },
         off(u, key) { const s = u.status[key]; if (s && !s.off) s.off = performance.now(); },
         has(u, key) { const s = u.status[key]; return !!s && !s.off && performance.now() >= s.t0; },
         /** 0..1, easing in and out; 0 for good once it is over */
@@ -2635,7 +2638,7 @@
      * Says on the page what is just being shown, at the instant it is seen, so that sound, vibration or another script can
      * join in. docs/moments.md lists the kinds. Nobody has to listen, and nothing here ever goes to the game.
      */
-    const moment = (kind, detail) => { if (cfg.on) try { window.dispatchEvent(new CustomEvent('mwi-living-combat', { detail: Object.assign({ kind }, detail) })); } catch (e) { /* a listener's fault is not ours */ } };
+    const moment = (kind, detail) => { if (cfg.on) try { window.dispatchEvent(new CustomEvent('milky-way-animated', { detail: Object.assign({ kind }, detail) })); } catch (e) { /* a listener's fault is not ours */ } };
 
     // ───────────────────────── effects: tools ─────────────────────────
     /**
@@ -4471,9 +4474,9 @@
             c.restore();
         }
         /** A glint that runs up to the point of a weapon just before an ability falls */
-        function gleam(c, a, left, e) {
+        function gleam(c, a, left, e, k) {
             if (left > 210 || left < 0 || !a.joints || !a.joints.def) return;
-            const q = 1 - left / 210, p = a.origin(), z = Math.sin(Math.PI * q) * 13 * p.u, cols = COLORS[e] || COLORS.steel;
+            const q = 1 - left / 210, p = a.origin(), z = Math.sin(Math.PI * q) * 13 * p.u * k, cols = COLORS[e] || COLORS.steel;
             stamp(c, S.star, p.x, p.y, z * 1.3, q * 1.2, cols[2]);
             stamp(c, S.star, p.x, p.y, z * 0.8, q * 1.2, '#ffffff');
         }
@@ -4505,14 +4508,24 @@
         function lasting(c, now, u, side, a) {
             if (cfg.status) { const worn = Status.worn(u, now); for (const key in u.status) { const k = Status.level(u, key, now) * (worn[key] || 0), show = SHOW[key]; if (k > 0.01 && show) { c.save(); show(c, a, k, now, side, u.status[key]); c.restore(); } } }
             sparkle(c, a, now, side);
-            if (!cfg.casts || u.hp <= 0 || !u.interval || u.stunned || u.auto || !u.next) return;
-            const ab = ABILITIES[u.next]; if (!ab || a.body.track) return; const p = clamp((now - u.prepAt) / u.interval), left = u.interval * (1 - p), mv = MOVES[ab.m], spell = mv && (mv.t === 'cast' || mv.t === 'pray');
-            if (spell || (mv && mv.t === 'shoot' && COLORS[ab.e] && ab.e !== 'wind')) {
-                const k = a.rig ? smooth(clamp((p - 0.1) / 0.3)) : smooth(clamp((p - 0.35) / 0.3));
-                if (k > 0.02) { if (!side && spell) circle(c, a, now, k, ab.e); gather(c, a, now, k * (spell ? 1 : 0.62), ab.e, p, side); }
-            } else if (side && a.rig && mv && mv.t === 'melee')
-                gleam(c, a, left, ab.e);
+            readied(c, now, u, side, a);
         }
+        /** The light of what somebody is getting ready. Once they do not go on with it, it fades where it is; when it is let go, the move takes over */
+        function readied(c, now, u, side, a) {
+            if (a.body.track) { a.lit = null; return; }
+            const ab = cfg.casts && readies(u) && !u.auto && ABILITIES[u.next], mv = ab && MOVES[ab.m];
+            if (mv) {
+                const p = clamp((now - u.prepAt) / u.interval), left = u.interval * (1 - p), spell = mv.t === 'cast' || mv.t === 'pray', glint = a.rig && mv.t === 'melee';
+                const k = spell || (mv.t === 'shoot' && COLORS[ab.e] && ab.e !== 'wind') ? smooth(clamp((p - (a.rig ? 0.1 : 0.35)) / 0.3)) : glint && left <= 210 ? 1 : 0;
+                if (k > 0 && (!a.lit || k >= waning(a.lit, now))) a.lit = { k, p, left, spell, glint, e: ab.e, at: now };
+            }
+            const l = a.lit, k = l ? waning(l, now) : 0; if (k <= 0.02) return;
+            if (l.glint) { if (side) gleam(c, a, l.left, l.e, k); return; }
+            if (!side && l.spell) circle(c, a, now, k, l.e);
+            gather(c, a, now, k * (l.spell ? 1 : 0.62), l.e, l.p, side);
+        }
+        /** How bright such a light still is */
+        const waning = (l, now) => l.k * smooth(clamp(1 - (now - l.at) / 260));
         /** Hurt by something that lasts */
         FX.tick = (u, key) => {
             const a = u.actor;
@@ -4585,7 +4598,7 @@
             k.hop = Math.max(0, hop);
         }
         /** How high up there is room: to the turn-order bar, or else to where the page cuts the picture off */
-        get roof() { const r = Stage.area && $('.mlc-rail', Stage.area), s = this.unit.side; return Stage.pad + Math.max(s && s.scrollTop > 2 ? s.offsetTop : 0, r ? r.offsetHeight * ($('.mlc-plaque:not(:empty)', r) ? 1 : 0.75) : 0); }
+        get roof() { const r = Stage.area && $('.mwan-rail', Stage.area), s = this.unit.side; return Stage.pad + Math.max(s && s.scrollTop > 2 ? s.offsetTop : 0, r ? r.offsetHeight * ($('.mwan-plaque:not(:empty)', r) ? 1 : 0.75) : 0); }
         /** The highest place of head and weapon at a moment of the move, as it would be on its own card with nothing but the move's own spring off the ground */
         peak(t) {
             const r = this.seat; if (!this.joints) { const p = this.body.peek(t), s = this.shape, k = r.w / 100, z = this.zoom || 1; return r.y + k * (s.bottom + p.y - z * (s.bottom - s.top) * p.sy); }
@@ -4604,20 +4617,14 @@
         /** Where a dash has got to at a moment: x, y, height */
         tripAt(time) {
             const k = this.trip, t = k ? time - k.t0 : 0; if (!k) return [0, 0, 0];
+            if (t < k.hold && k.high !== undefined) { const q = clamp(t / k.out), e = outCubic(q); return [lerp(k.from[0], k.to[0], e), lerp(k.from[1], k.to[1], e), k.high * (1 - q * q)]; }
             if (t < k.hold) { const q = clamp(t / k.out), e = k.hop > 24 ? smooth(q) : q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2; return [lerp(k.from[0], k.to[0], e), lerp(k.from[1], k.to[1], e), Math.sin(Math.PI * q) * k.hop]; }
             const q = clamp((t - k.hold) / k.back), e = 1 - smooth(q); return [k.to[0] * e, k.to[1] * e, this.bust ? 0 : Math.sin(Math.PI * q) * 15];
         }
-        /** Struck when its own blow has already landed: it lets go and makes for home at once */
-        shaken() { const k = this.trip, t = k ? this.t - k.t0 : 0; if (k && t > k.free && t < k.hold) k.hold = t; }
-        /** It goes down away from home. A creature breaks up where it is, after its last blow; a hero is thrown back to where they belong */
-        downed(stay) {
-            const k = this.trip, t = k ? this.t - k.t0 : 0; if (!k) return;
-            if (!stay) { if (t < k.hold) k.hold = Math.max(t, k.free); } else if (t < k.hold) k.hold = Math.max(t, k.free) + 1700;
-            else
-                this.trip = Object.assign({}, k, {
-                    from: [this.go[0], this.go[1]], to: [this.go[0], this.go[1]], way: () => null, t0: this.t, out: 1, free: 0, hold: 1700, hop: 0
-                });
-        }
+        /** Struck when its own blow has already landed: it lets go and makes for home at once. Not when it has gone down */
+        shaken() { const k = this.trip, t = k ? this.t - k.t0 : 0; if (k && k.high === undefined && t > k.free && t < k.hold) k.hold = t; }
+        /** A hero goes down away from home: after their last blow they are thrown back to where they belong */
+        downed() { const k = this.trip, t = k ? this.t - k.t0 : 0; if (k && t < k.hold) k.hold = Math.max(t, k.free); }
         /** In the middle of a move: what it swings or stretches may cross its own bars, in front of them. Not in a beam of light, which would wash them out */
         get acting() { return !!this.body.track && !(this.move && this.move.lit); }
         /** Off its own card, or off the ground: it passes in front of everybody's bars */
@@ -4778,7 +4785,7 @@
         /** The ability being readied, its move, and how far along the bar is */
         readying(now) {
             const u = this.unit;
-            if (!u.interval || u.hp <= 0 || u.stunned) return null;
+            if (!readies(u)) return null;
             const spell = !u.auto && u.next, ab = spell ? ABILITIES[u.next] || autoAttack(u) : autoAttack(u);
             return { ab, spell, mv: MOVES[moveOf(ab, u)], p: clamp((now - u.prepAt) / u.interval) };
         }
@@ -5558,12 +5565,23 @@
             }
             return far * (this.zoom || 1);
         }
+        /** It goes down: whatever it was doing ends there. It comes to rest a little further on, out of the air if it was in it, and breaks up where it lies */
+        downed() {
+            this.body.track = null; this.jobs = []; if (!this.trip) return;
+            const out = 150, [x, y] = this.go, was = this.tripAt(this.t - 8), v = [x - was[0], y - was[1]].map((d) => (d / 8) * (out / 3)), k = Math.min(1, (24 * this.u) / (Math.hypot(v[0], v[1]) || 1)); // at the speed it had
+            this.trip = Object.assign({}, this.trip, { from: [x, y], to: [x + v[0] * k, y + v[1] * k], way: () => null, t0: this.t, out, free: 0, hold: 1700, high: this.lift });
+        }
+        /** Whoever has gone down away from home does not come back: once nothing is left of them they are simply no longer out there */
+        travel(dt) {
+            const k = this.trip; if (!k || k.high === undefined || this.unit.hp > 0 || this.t - k.t0 < k.hold) { super.travel(dt); return; }
+            this.trip = null; this.go = [0, 0]; this.lift = this.speed = 0;
+        }
         landed() { this.press.v += 1.8; if (FX.dust && !this.air) FX.dust(this, 0.7); }
         update(now, dt0) {
             if (!this.seat || !this.art) return;
             const u = this.unit, alive = u.hp > 0, dt = this.clock(now, dt0), t = this.t, held = u.stunned, sick = cfg.status && alive ? u.status : {}, moving = this.moves(), slow = sick.chilled ? 0.45 : held ? 0.3 : 1;
             // draws itself back in the last moments before its blow
-            const left = u.prepAt + u.interval - now, ready = moving && u.interval > 250 && alive && !held ? 1 - ramp(left, 60, Math.min(520, u.interval * 0.5)) : 0;
+            const left = u.prepAt + u.interval - now, ready = moving && u.interval > 250 && readies(u) ? 1 - ramp(left, 60, Math.min(520, u.interval * 0.5)) : 0;
             if (
                 moving && cfg.idle && alive && !held && !this.solid && !this.body.track && left > 1100
                 && t > (this.next || (this.next = t + this.rest))
@@ -5689,6 +5707,12 @@
     }
     // ───────────────────────── battle state ─────────────────────────
     const battle = { id: null, wave: 0, players: [], monsters: [] };
+    /** Is there anybody left to hit? us: it is the party that asks. key: 'hp' for what has been seen so far, 'real' for what the server has said, which is ahead of it until a blow has landed */
+    const anyLeft = (us, key = 'hp') => (us ? battle.monsters : battle.players).some((u) => u[key] > 0);
+    /** Is somebody getting ready for their next move? Not while there is nobody left to hit, though the server may go on with it */
+    const readies = (u) => u.interval > 0 && u.hp > 0 && !u.stunned && anyLeft(u.isPlayer);
+    /** Will what they are getting ready find nobody? So it is once the last one is seen to be down, and already before that for what the server has begun or wasted since */
+    const idles = (u) => !anyLeft(u.isPlayer) || (u.spent === u.prepAt && !anyLeft(u.isPlayer, 'real'));
 
     function makeUnit(raw, isPlayer) {
         const ch = raw.character || {};
@@ -5775,23 +5799,27 @@
             }
         }
         if (!cfg.on || !Stage.ready()) { settle(); return; }
+        for (const e of seenNow) if (e.u.prepAt === now && !anyLeft(e.u.isPlayer, 'real') && !(e.acted && blows(e, seenNow).length)) e.u.spent = now;
         const claimed = new Set();
         for (const e of seenNow) if (e.acted) act(e, seenNow, claimed);
         for (const e of seenNow) {
             if (claimed.has(e)) continue;
             if (!e.struck) { land(e); continue; }
-            // Damage over time, thorns: react without an attacker
-            const sore = !e.miss && Object.keys(OVER_TIME).filter((k) => Status.has(e.u, k));
-            if (sore) sore.forEach((k) => { e.u.status[k].tick = now; FX.tick(e.u, k); });
-            e.u.actor.hurt(e.miss ? 'dodge' : sore && sore.length ? 'tick' : e.crit ? 'crit' : 'hit');
-            land(e, sore && sore.length ? sore[0] : null, !!(sore && sore.length));
+            alone(e);
         }
         Stage.kick();
+    }
+    /** Damage over time, thorns: somebody is hurt without an attacker */
+    function alone(e) {
+        const sore = !e.miss && Object.keys(OVER_TIME).filter((k) => Status.has(e.u, k));
+        if (sore) sore.forEach((k) => { e.u.status[k].tick = performance.now(); FX.tick(e.u, k); });
+        Status.show(e.held || Status.hold(e.u, 0)); e.u.actor.hurt(e.miss ? 'dodge' : sore && sore.length ? 'tick' : e.crit ? 'crit' : 'hit');
+        land(e, sore && sore.length ? sore[0] : null, !!(sore && sore.length));
     }
 
     let count = 0;
     /** Everybody as the server has them, without waiting for a blow that will not be drawn */
-    function settle() { for (const u of battle.players.concat(battle.monsters)) { u.hp = u.real; u.stunned = !!u.dazed; } }
+    function settle() { for (const u of battle.players.concat(battle.monsters)) { if (u.hp > 0 && u.real <= 0) u.actor.downed(); u.hp = u.real; u.stunned = !!u.dazed; } }
     /** A change of somebody's hit points is seen to happen. e: what it was done with */
     function land(x, e, tick) {
         const u = x.u, by = x.by ? whose(x.by) : u.isPlayer ? 'foe' : battle.players.length > 1 ? 'ally' : 'me', style = x.by ? x.by.style : '',
@@ -5800,12 +5828,12 @@
         x.done = true;
         const alive = u.hp > 0; /* by: whoever did it, or whose side they are on */
         if (u.dazed !== undefined) u.stunned = u.dazed;
-        if (x.seq > (u.seq || 0)) { u.seq = x.seq; u.hp = x.hp; } // a later one may have got there first
+        if (x.seq > (u.seq || 0) && (x.struck || x.delta || u.left)) { u.seq = x.seq; u.hp = x.hp; } // a later one may have got there first. One that brings nothing new must not get ahead of a blow on its way
         if (x.miss) HUD.pop(u, 'miss', 0); else if (x.delta < 0) HUD.pop(u, tick ? 'tick' : x.crit ? 'crit' : 'hit', -x.delta, e); else if (x.delta > 0) HUD.pop(u, 'heal', x.delta);
         if (x.mana > 0) HUD.pop(u, 'mana', x.mana);
         if (x.miss) tell('miss', u, { who: by, on: whose(u) }); else if (x.struck) tell('hit', u, { who: by, on: whose(u), crit: x.crit, share, style }); else if (x.delta > 0) tell('heal', u, { on: whose(u), share });
         if (alive && u.hp <= 0) { if (u.isPlayer) { if (!u.left) tell('down', u, { on: whose(u) }); } else tell('kill', u, { who: by, boss: GameData.boss(u.hrid) }); }
-        if (alive && u.hp <= 0 && Stage.placed(u)) { u.actor.downed(!u.isPlayer); FX.slain(u.actor); }
+        if (alive && u.hp <= 0) { u.actor.downed(); if (Stage.placed(u)) FX.slain(u.actor); }
     }
 
     const ROOM = [[0, 0], [40, -19], [46, 15], [72, -3], [76, -26], [80, 22]]; // where the first, the second… of several stand that strike the same one: further off, and further back or nearer to us
@@ -5859,12 +5887,20 @@
         return Math.abs(w[0]) < 20 && Math.abs(w[1]) < a.seat.h * 0.4 ? null : way;
     }
 
+    /** Helps its own side and strikes nobody, whoever else is struck in the same message */
+    const aids = (e) => !!ABILITIES[e.ability] && SUPPORT.has(ABILITIES[e.ability].f);
+    /** Those on the other side who have been struck by it, or by somebody who struck at the same time */
+    const blows = (e, all) => (aids(e) ? [] : all.filter((x) => x.struck && x.u.isPlayer !== e.u.isPlayer));
+    /** Does its work without an enemy. An ability the table does not know may have been a blow */
+    const helps = (plan, id) => SUPPORT.has(plan.f) && plan.f !== 'taunt' && (plan.f !== 'buff' || !!ABILITIES[id] || !!(GameData.ability(id) || {}).aid);
     function act(e, all, claimed) {
-        const u = e.u, mine = (x) => x.u.isPlayer === u.isPlayer; u.actor.prey = all.filter((x) => !mine(x) && x.struck).map((x) => x.u.actor);
-        const foes = all.filter((x) => !mine(x) && x.struck);
+        const u = e.u, mine = (x) => x.u.isPlayer === u.isPlayer;
+        const foes = blows(e, all);
         const healed = all.filter((x) => mine(x) && x.delta > 0 && x.u !== u);
         const plan = recipe(u, e.ability, foes, healed);
-        const actor = u.actor; actor.landing = null;
+        if (!all.some((x) => !mine(x) && x.struck) && !anyLeft(u.isPlayer, 'real') && !helps(plan, e.ability)) return; // it was begun with nobody left to hit, and went to waste: nothing of it is seen
+        const actor = u.actor; actor.landing = null; actor.prey = foes.map((x) => x.u.actor);
+        const cut = () => !u.isPlayer && u.hp <= 0; // an enemy that has gone down since does not finish what it began. What it did to others still counts
         if ((!u.isPlayer && !cfg.enemies) || !Stage.placed(u)) return;
         actor.dye = plan.e === 'steel' ? null : plan.e;
         const wc = u.isPlayer && actor.rig && actor.rig.wc, big = plan.plain && cfg.casts && wc && CRIT[wc] && foes.some((x) => x.crit && !x.miss), name = big ? CRIT[wc] : moveOf(plan, u), mv = MOVES[name], dir = u.isPlayer ? 1 : -1;
@@ -5880,26 +5916,36 @@
         const start = Math.max(0, wait - (actor.rig && way ? ((EARLY[name] || 0) * actor.pace) : 0)), from = actor.origin();
         /** p: where its middle is just then, unless a spot on it has been picked */
         const live = (o) => { let at = null; return Object.defineProperty(o, 'p', { get: () => at || o.a.centre(), set: (v) => { at = v; }, enumerable: true, configurable: true }); };
-        const target = (x) => live({ a: x.u.actor, u: x.u, miss: x.miss, crit: x.crit, after: x.after || 0, eta: x.eta });
+        const target = (s) => live({ s, a: s.x.u.actor, u: s.x.u, miss: s.x.miss, crit: s.x.crit, after: s.after, eta: s.eta });
         const friend = (x) => live({ a: x.actor, u: x });
         // whoever the blade is in comes first
         const first = prey.length ? prey.map((x) => x.u.actor).sort(
             (p, q) => Math.abs(p.seat.x - actor.seat.x) - Math.abs(q.seat.x - actor.seat.x)
         )[0].seat : from,
             off = (x) => (x.u.actor.seat ? Math.hypot(x.u.actor.seat.x - first.x, x.u.actor.seat.y - first.y) : 1e9);
-        const order = foes.slice().sort((p, q) => off(p) - off(q)), step = cfg.fx ? { meteor: 85, spring: 60, vines: 45, rain: 40, leaves: 40, cloud: 35, arc: 28, slam: plan.arc ? 28 : 0 }[plan.f] || 0 : 0;
-        FX.later(Math.max(0, start - (mv.t === 'melee' ? 110 : 0)), () => tell('swing', u, { who: whose(u), ability: e.ability, style: u.style })); // a blade is heard on its way, just before it lands
-        order.forEach((x, i) => {
-            claimed.add(x); x.by = u; x.after = i * step;
-            const trip = (at) => (Stage.placed(x.u) && cfg.fx ? FX.eta(plan.f, at, x.u.actor.centre()) : 0), guess = start + trip(from) + x.after; Status.hold(x.u, guess);
-            if (x.miss) FX.later(Math.max(0, guess - 135), () => x.u.actor.evade()); // out of the way just before it arrives
-            FX.later(start, () => FX.later((x.eta = trip(actor.origin())) + x.after, () => { // how long it takes is known once it leaves the weapon
-                land(x, plan.e); if (x.miss) return;
-                x.u.actor.hurt(x.crit ? 'crit' : 'hit', plan.e); x.u.actor.shaken();
+        const each = /^(meteor|spring|vines|leaves|cloud)$/.test(plan.f), step = cfg.fx ? { meteor: 85, spring: 60, vines: 45, rain: 40, leaves: 40, cloud: 35, arc: 28, slam: plan.arc ? 28 : 0 }[plan.f] || 0 : 0; // each: one after another, and not all at once
+        const shots = foes.slice().sort((p, q) => off(p) - off(q)).map((x, i) => ({ x, after: i * step }));
+        /** A shot leaves or it does not: that is settled at the moment it would, and what has left goes on without whoever sent it */
+        const leaves = (s) => { const k = each ? s : shots[0]; if (k.gone === undefined) k.gone = !cut(); return k.gone; }, coming = (s) => { const { gone } = each ? s : shots[0]; return gone === undefined ? !cut() : gone; };
+        // struck in the same message, and not by anybody on the other side: by the thorns of whom it strikes. So its blow lands first
+        const own = e.struck && shots.length && !all.some((x) => x.acted && !mine(x) && !aids(x)); let flying = shots.length, latest = 0;
+        FX.later(Math.max(0, start - (mv.t === 'melee' ? 110 : 0)), () => { if (!cut()) tell('swing', u, { who: whose(u), ability: e.ability, style: u.style }); }); // a blade is heard on its way, just before it lands
+        for (const s of shots) {
+            const { x, after } = s; claimed.add(x);
+            const trip = (at) => (Stage.placed(x.u) && cfg.fx ? FX.eta(plan.f, at, x.u.actor.centre()) : 0), guess = start + trip(from) + after; x.held = (x.held || []).concat(Status.hold(x.u, guess)); latest = Math.max(latest, guess);
+            if (x.miss) FX.later(Math.max(0, guess - 135), () => { if (coming(s)) x.u.actor.evade(); }); // out of the way just before it arrives
+            const lands = () => {
+                const first = !x.done; if (own && !--flying) FX.later(60, () => alone(e)); // two may have struck in one message: whoever gets there first has done it
+                if (first) { x.by = u; Status.show(x.held); land(x, plan.e); } if (x.miss) return;
+                if (first) { x.u.actor.hurt(x.crit ? 'crit' : 'hit', plan.e); x.u.actor.shaken(); }
                 if (!x.u.isPlayer && e.ability) Status.landed(x.u, e.ability);
-                if (mv.t === 'melee' && (mv.heavy || x.crit)) { const ms = 45 + 25 * (mv.heavy || 0); actor.freeze(ms); x.u.actor.freeze(ms); }
-            }));
-        });
+                if (mv.t === 'melee' && (mv.heavy || x.crit) && !cut()) { const ms = 45 + 25 * (mv.heavy || 0); actor.freeze(ms); x.u.actor.freeze(ms); }
+            };
+            FX.later(start, () => { // how long it takes is known once it leaves the weapon
+                s.eta = trip(actor.origin()); FX.later(each ? after : 0, () => { if (leaves(s)) FX.later(s.eta + (each ? 0 : after), lands); else lands(); });
+            });
+        }
+        if (own) { claimed.add(e); e.held = Status.hold(u, latest + 60); }
         const team = u.isPlayer ? battle.players : battle.monsters;
         const support = SUPPORT.has(plan.f);
         if (e.ability) HUD.call(u, e.ability, plan.e, start);
@@ -5907,14 +5953,15 @@
         const gains = all.filter((x) => mine(x) && !x.struck && !claimed.has(x) && (x.delta > 0 || x.mana > 0) && (support || x.u === u)); gains.forEach((x) => { claimed.add(x); FX.later(start + (plan.f === 'drain' ? 560 : !support ? 90 : plan.toss && x.u !== u ? 240 : 0), () => land(x)); });
         FX.later(start, () => {
             if (!Stage.placed(u)) return;
-            let targets = foes.filter((x) => Stage.placed(x.u)).map(target);
+            let targets = shots.filter((s) => Stage.placed(s.x.u)).map(target);
             const self = friend(u);
             if (plan.f === 'aura' || plan.all) targets = team.filter((x) => x.hp > 0 && Stage.placed(x)).map(friend);
             else if (support) {
-                targets = healed.filter((x) => Stage.placed(x.u)).map((x) => friend(x.u));
+                targets = /^(heal|revive)$/.test(plan.f) ? healed.filter((x) => Stage.placed(x.u)).map((x) => friend(x.u)) : []; // anything else is for whoever does it
                 if (!targets.length) targets = [self];
             }
             if (/^(buff|aura)$/.test(plan.f) && e.ability) { const rule = GameData.ability(e.ability), ms = 1000 * ((rule && rule.aid) || (plan.f === 'aura' ? 120 : 20)); for (const t of targets) t.u.buffs[e.ability] = { t0: performance.now(), until: performance.now() + ms, ms }; }
+            if (shots.length && !each ? !leaves(shots[0]) : cut()) return;
             const launch = actor.origin(), order = (x) => (x.u && x.a.seat ? (mv.t === 'melee' ? off(x) : Math.abs(x.p.x - launch.x)) : 0);
             if (!support) targets.sort((x, y) => order(x) - order(y));
             /** Where a blow meets a body: level with the weapon, just inside the near side. Others it hits are hit in the middle */
@@ -5926,9 +5973,9 @@
             };
             if (mv.t === 'melee') targets.forEach((x, n) => { x.p = touch(x, n); });
             /** The next blows of a move that has several come when the arm gets there, and only as many as it makes. A creature has no arm to go by: so many ms on */
-            const again = (n, ms, fn) => { if (!actor.rig || !actor.landing) { if (!n) FX.later(ms, fn); } else if (actor.more && actor.more[n] !== undefined) actor.after(actor.more[n], fn); };
+            const again = (n, ms, fn) => { if (!actor.rig || !actor.landing) { if (!n) FX.later(ms, () => { if (!cut()) fn(); }); } else if (actor.more && actor.more[n] !== undefined) actor.after(actor.more[n], fn); };
             const opts = Object.assign({}, plan, { id: e.ability, caster: self, stone: !!(actor.rig && actor.rig.wc === 'sling'), touch, again });
-            if (/^(meteor|spring|vines|leaves|cloud)$/.test(plan.f)) targets.forEach((t) => FX.later(t.after, () => FX.play(plan.f, launch, [t], opts, dir))); // one after another
+            if (each) targets.forEach((t) => FX.later(t.after, () => { if (leaves(t.s)) FX.play(plan.f, launch, [t], opts, dir); }));
             else FX.play(plan.f, support && !plan.toss ? self.p : launch, targets, opts, dir);
         });
     }
@@ -5945,9 +5992,9 @@
             constructor(cls) {
                 const word = () => document.createElement('span');
                 this.says = [word(), word(), word()];
-                this.lag = box('mlc-lag', this.says[1]);
-                this.fill = box('mlc-fill', this.says[2]);
-                this.el = box('mlc-meter ' + cls, this.says[0], this.lag, this.fill);
+                this.lag = box('mwan-lag', this.says[1]);
+                this.fill = box('mwan-fill', this.says[2]);
+                this.el = box('mwan-meter ' + cls, this.says[0], this.lag, this.fill);
                 this.v = this.w = -1;
                 this.t = null;
             }
@@ -7017,7 +7064,7 @@
         let root = null, ui = null, page = '', skill = null, shownKey = '', before = 0, started = 0, period = 0, pace = {}, piece = null, bump = -1e9,
             fresh = -1e9, ends = null, ended = 0, notched = 0, turnNo = 0, lately = null, poured = [-1e9, -1e9], wet = -1e9, surge = -1e9,
             level = null, idleKey = '', hold = 0, follows = 0, running = null, painted = '', busy = 0, seats = null, gap = null, bite = null,
-            flare = null, grown = [], usual = null, flow = 0, last = 0, loaded = 0, sure = true, asked = 0;
+            flare = null, grown = [], usual = null, flow = 0, streamed = 0, last = 0, loaded = 0, sure = true, asked = 0;
         const worker = { isPlayer: true, name: '', hp: 1, real: 1, status: {}, stats: {}, style: 'work', interval: 0, prepAt: 0, next: '', auto: true, stunned: false, element: null };
         const target = { isPlayer: false, name: '', hrid: '', hp: 1, real: 1, status: {}, stats: {}, interval: 0, prepAt: 0, next: '', auto: true, stunned: false };
         worker.actor = new Puppet(worker); target.actor = new Prop(target); worker.actor.z = 1;
@@ -7064,10 +7111,10 @@
             return n;
         }
         function build() {
-            const place = document.createElement('canvas'), spot = () => document.createElement('i'); place.className = 'mlc-place';
-            ui = { place, pic: box('mlc-job-pic'), name: box('mlc-job-name'), sub: box('mlc-job-sub'), rate: box('mlc-job-rate'), left: box('mlc-job-left'), bar: new Meter('mlc-job-bar'), haul: box('mlc-haul'), me: spot(), it: spot() };
-            ui.job = box('mlc-job', ui.pic, box('mlc-job-words', ui.name, ui.sub), ui.bar.el, ui.rate, ui.left);
-            root = box('mlc-scene', place, ui.job, ui.haul, ui.me, ui.it); root.setAttribute('aria-hidden', 'true'); ui.me.hidden = ui.it.hidden = true;
+            const place = document.createElement('canvas'), spot = () => document.createElement('i'); place.className = 'mwan-place';
+            ui = { place, pic: box('mwan-job-pic'), name: box('mwan-job-name'), sub: box('mwan-job-sub'), rate: box('mwan-job-rate'), left: box('mwan-job-left'), bar: new Meter('mwan-job-bar'), haul: box('mwan-haul'), me: spot(), it: spot() };
+            ui.job = box('mwan-job', ui.pic, box('mwan-job-words', ui.name, ui.sub), ui.bar.el, ui.rate, ui.left);
+            root = box('mwan-scene', place, ui.job, ui.haul, ui.me, ui.it); root.setAttribute('aria-hidden', 'true'); ui.me.hidden = ui.it.hidden = true;
         }
         function leave() { if (root && root.isConnected) root.remove(); if (!skill) return; me1.cyc = null; units.forEach((u) => u.actor.leave()); it.shown = null; skill = null; }
         function mount() {
@@ -7085,7 +7132,7 @@
             return { weapon: s.held === false ? null : t ? t.id : 'cheese_' + s.tool, off: null, aid: s.aid || null, two: !!s.two, tool: true, lv: cfg.glow !== 'off' ? lv : null };
         }
         /** What is being made. Its level stays whole when the name is too long for the card */
-        const title = (name, lv) => { const t = name + '|' + (lv || ''); if (ui.name.dataset.t !== t) { ui.name.dataset.t = t; ui.name.replaceChildren(box('mlc-job-it', name), lv ? box('mlc-job-lv', '+' + lv) : ''); } };
+        const title = (name, lv) => { const t = name + '|' + (lv || ''); if (ui.name.dataset.t !== t) { ui.name.dataset.t = t; ui.name.replaceChildren(box('mwan-job-it', name), lv ? box('mwan-job-lv', '+' + lv) : ''); } };
         /** Set up whatever is being worked on */
         function dress() {
             if (performance.now() < hold) return; // let the last result play out
@@ -7100,7 +7147,7 @@
                 id = use ? use.split('#')[1] : null; item = id;
             }
             const goods = skill === 'foraging' ? (lately ? lately.goods : [id]).slice(0, 4) : null, key = [skill, id, item, !!act, isZH, goods].join('|'), fits = nameOf(skill === 'enhancing' || skill === 'alchemy' ? item : id);
-            title(!act ? T('Not running', '未进行') : fits, act && skill === 'enhancing' && level); root.classList.toggle('mlc-rest', !act);
+            title(!act ? T('Not running', '未进行') : fits, act && skill === 'enhancing' && level); root.classList.toggle('mwan-rest', !act);
             if (key === shownKey) return;
             shownKey = key; gap = null;
             if (act && idleKey !== act.actionHrid + act.primaryItemHash) {
@@ -7620,19 +7667,19 @@
         const RARE = /crate|cache|chest|butter_of|thread_of|branch_of|charm/;
         const haulOf = (hrid) => { let h = hauls.get(hrid); if (!h) hauls.set(hrid, (h = { items: new Map(), xp: 0, gain: 0, n: 0, tries: [] })); return h; };
         let slots = new Map(), shownHaul = null;
-        const slotOf = (key, fill) => { let s = slots.get(key); if (!s) { const pic = box('mlc-slot-pic'), num = box('mlc-slot-num'); s = { el: box('mlc-slot mlc-wait', pic, num), num, v: 0 }; const art = fill(); if (art) pic.append(art); slots.set(key, s); ui.haul.append(s.el); } return s; };
+        const slotOf = (key, fill) => { let s = slots.get(key); if (!s) { const pic = box('mwan-slot-pic'), num = box('mwan-slot-num'); s = { el: box('mwan-slot mwan-wait', pic, num), num, v: 0 }; const art = fill(); if (art) pic.append(art); slots.set(key, s); ui.haul.append(s.el); } return s; };
         const setSlot = (s, v, lively) => {
             s.v = v;
             s.num.textContent = v ? count(v) : '';
-            s.el.classList.remove('mlc-wait');
+            s.el.classList.remove('mwan-wait');
             if (lively && s.el.animate)
                 s.el.animate([
                     { transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.2)', filter: 'brightness(1.5)', offset: 0.3 },
                     { transform: 'scale(1)', filter: 'brightness(1)' }
                 ], { duration: 320, easing: 'ease-out' });
         };
-        const xpSlot = () => { const s = slotOf('xp', () => Sprites.icon('misc', 'experience')); s.el.classList.add('mlc-slot-xp'); return s; };
-        const itemSlot = (id) => { const s = slotOf(id, () => Sprites.icon('items', cleanId(id))); if (RARE.test(id)) s.el.classList.add('mlc-slot-rare'); return s; };
+        const xpSlot = () => { const s = slotOf('xp', () => Sprites.icon('misc', 'experience')); s.el.classList.add('mwan-slot-xp'); return s; };
+        const itemSlot = (id) => { const s = slotOf(id, () => Sprites.icon('items', cleanId(id))); if (RARE.test(id)) s.el.classList.add('mwan-slot-rare'); return s; };
         /** Lay out what the running action has brought in so far */
         function tray() {
             if (performance.now() < hold) return; // the last piece is still on its way there
@@ -7649,7 +7696,7 @@
         const room = () => (slim() ? 5 : 9);
         /** Those there is room for: rare ones first, then what came last */
         const stay = (all) => { const n = room(), rare = all.filter(([id]) => RARE.test(id)).slice(-n), rest = all.filter(([id]) => !RARE.test(id)), some = rare.length < n ? rest.slice(rare.length - n) : []; return all.filter((e) => rare.includes(e) || some.includes(e)); };
-        const tryChip = (t) => { const e = box('mlc-try', '+' + t.to); e.dataset.how = t.how; return e; };
+        const tryChip = (t) => { const e = box('mwan-try', '+' + t.to); e.dataset.how = t.how; return e; };
         /** Things gained leap out of the work and fly to their place in the tray. More of them for a bigger haul */
         function loot(gains, xp, h) {
             const trayOn = cfg.drops !== false && shownHaul, many = gains.length > 1, luck = Math.random(), rares = gains.filter((g) => g.rare).slice(0, 6), shown = gains.filter((g) => !g.rare).slice(0, 6 - rares.length).concat(rares);
@@ -7789,10 +7836,10 @@
         }
         /** One of several things gained: how many, for a moment in its own slot, while the picture there steps back */
         function tell(s, g) {
-            const t = '+' + count(g.n), e = box('mlc-slot-gain' + (g.big ? ' mlc-big' : ''), t);
-            for (const x of $$('.mlc-slot-gain', s.el)) x.remove();
+            const t = '+' + count(g.n), e = box('mwan-slot-gain' + (g.big ? ' mwan-big' : ''), t);
+            for (const x of $$('.mwan-slot-gain', s.el)) x.remove();
             s.el.append(e);
-            const pic = $('.mlc-slot-pic', s.el);
+            const pic = $('.mwan-slot-pic', s.el);
             if (pic && pic.animate)
                 pic.animate([
                     { opacity: 1 }, { opacity: 0.4, offset: 0.08 }, { opacity: 0.4, offset: 0.42 }, { opacity: 1, offset: 0.62 }, { opacity: 1 }
@@ -7812,7 +7859,7 @@
         }
         /** Something rare has turned up: its name runs across the scene for a moment */
         function banner(text) {
-            const e = box('mlc-find', Sprites.icon('misc', 'loot') || '', box('', text));
+            const e = box('mwan-find', Sprites.icon('misc', 'loot') || '', box('', text));
             (slim() ? root : ui.haul).append(e);
             if (e.animate)
                 e.animate(
@@ -8110,13 +8157,13 @@
         const span = (ms) => { const s = Math.round(ms / 1000), m = Math.round(s / 60), h = Math.floor(m / 60); return s < 60 ? s + T('s', '秒') : m < 60 ? m + T('m', '分') : h < 24 ? h + T('h ', '时') + (m % 60) + T('m', '分') : Math.floor(h / 24) + T('d ', '天') + (h % 24) + T('h', '时'); };
         function plate(now) {
             if (now > asked && doing()) { asked = now + 500; const real = told(); if (real && Math.abs(real - period) > period * 0.02) { pace[doing().actionHrid] = period = real; if (me1.cyc) plan(); } }
-            const act = doing(), p = progress(now), stalled = act && now - started > period + 400; ui.bar.put(act ? (stalled ? 1 : p) : root.classList.contains('mlc-rest') ? 0 : 1); ui.bar.text(!act ? '' : stalled ? '' : (Math.max(0, period - (now - started)) / 1000).toFixed(1) + T('s', '秒'));
+            const act = doing(), p = progress(now), stalled = act && now - started > period + 400; ui.bar.put(act ? (stalled ? 1 : p) : root.classList.contains('mwan-rest') ? 0 : 1); ui.bar.text(!act ? '' : stalled ? '' : (Math.max(0, period - (now - started)) / 1000).toFixed(1) + T('s', '秒'));
             const set = (e, t) => { if (e.textContent !== t) e.textContent = t; }, h = act && hauls.get(act.actionHrid), left = act && act.hasMaxCount ? Math.max(0, act.maxCount - act.currentCount) : null, goal = act && skill === 'enhancing' && act.enhancingMaxLevel;
-            set(ui.sub, !act ? (root.classList.contains('mlc-rest') ? T('Pick something to begin', '选择一项开始') : T('Done', '已完成')) : page + (goal ? ' · ' + T('goal +', '目标 +') + goal : left !== null ? ' · ' + T('', '剩余 ') + left.toLocaleString('en') + T(' left', '') : ''));
+            set(ui.sub, !act ? (root.classList.contains('mwan-rest') ? T('Pick something to begin', '选择一项开始') : T('Done', '已完成')) : page + (goal ? ' · ' + T('goal +', '目标 +') + goal : left !== null ? ' · ' + T('', '剩余 ') + left.toLocaleString('en') + T(' left', '') : ''));
             set(ui.rate, h && h.gain && pace[act.actionHrid] ? count((h.gain / period) * 3.6e6) + T(' XP/h', ' 经验/时') : ''); set(ui.left, left !== null && h && h.n ? span(Math.max(0, (left / (h.step || 1)) * period - (now - started))) : '');
         }
         function step(now, ahead = 0) {
-            if (!root || !skill) return; arrange(); scenery(); const slimNow = seats.small; if (root.classList.contains('mlc-slim') !== slimNow) root.classList.toggle('mlc-slim', slimNow);
+            if (!root || !skill) return; arrange(); scenery(); const slimNow = seats.small; if (root.classList.contains('mwan-slim') !== slimNow) root.classList.toggle('mwan-slim', slimNow);
             it.sunk = skill === 'milking' && cfg.scenery !== false;
             const act = doing(), live = act && me1.rig && it.live, dt = Math.min(0.05, (now - last) / 1000), eyes = CYCLES[skill].read; me1.bow = eyes && live && me1.cyc && phase() > eyes[0] && phase() < eyes[1] ? -7 : 0; // the head goes down to the book
             last = now;
@@ -8125,6 +8172,7 @@
             plate(now);
             if (!live) return;
             if (now - started > period * 3 + 4000) { me1.cyc = null; return; } // the action has stalled or ended without a word
+            if ((skill === 'alchemy' || skill === 'enhancing') && now - streamed >= 400) { streamed = now; moment('stream', { skill }); }
             if (!me1.cyc || me1.cyc.of !== skill || me1.cyc.rig !== me1.rig) { me1.cyc = null; plan(); gap = null; }
             const w = CYCLES[skill], f = phase(now < me1.frozen ? 0 : ahead * 1000) /* where the round will be in the picture about to be drawn */, off = me1.rig.offDef, p = progress(now);
             me1.pinch = w.snip ? (f < w.snip[2] ? ramp(f, w.snip[0], w.snip[1]) : 1 - ramp(f, w.snip[2], w.snip[3])) : 0;
@@ -8260,60 +8308,60 @@
     })();
 
     const WORK_CSS = `
-        .mlc-scene{
+        .mwan-scene{
             position:relative; isolation:isolate; flex:none; grid-column:1/-1; align-self:stretch; box-sizing:border-box; width:auto; height:14rem;
             margin:0 .5rem .5rem; border-radius:var(--radius-lg,.5rem); overflow:hidden; background:var(--color-space-900,#192142);
-            color:var(--color-neutral-100,#e7e7e7); font-size:.8125rem; line-height:1.125rem; font-weight:500; text-align:left; --mlc-edge:.5rem
+            color:var(--color-neutral-100,#e7e7e7); font-size:.8125rem; line-height:1.125rem; font-weight:500; text-align:left; --mwan-edge:.5rem
         }
-        .mlc-scene *{box-sizing:border-box}
-        .mlc-place{position:absolute;inset:0;width:100%;height:100%}
-        [data-place="plain"] .mlc-place{display:none}
-        .mlc-job{
-            position:absolute; z-index:6; left:var(--mlc-edge); top:var(--mlc-edge); box-sizing:border-box; width:max-content; min-width:16rem;
+        .mwan-scene *{box-sizing:border-box}
+        .mwan-place{position:absolute;inset:0;width:100%;height:100%}
+        [data-place="plain"] .mwan-place{display:none}
+        .mwan-job{
+            position:absolute; z-index:6; left:var(--mwan-edge); top:var(--mwan-edge); box-sizing:border-box; width:max-content; min-width:16rem;
             max-width:min(24rem,34%); display:grid; grid-template-columns:2.25rem 1fr auto; column-gap:.5rem; row-gap:.3125rem; align-items:center;
             padding:.4375rem .5rem; border-radius:.375rem; background:var(--color-midnight-700,#20212f)
         }
-        .mlc-job-pic{width:2.25rem;height:2.25rem;padding:.25rem;border-radius:.25rem;background:var(--color-midnight-500,#2c2e45)}
-        .mlc-job-pic svg,.mlc-slot-pic svg,.mlc-find svg{display:block;width:100%;height:100%}
-        .mlc-job-words{grid-column:2/4;min-width:0}
-        .mlc-job-words>*{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-        .mlc-job-name{display:flex;gap:.25em;font-size:.875rem;font-weight:600;line-height:1.1875rem}
-        .mlc-job-it{min-width:0;overflow:hidden;text-overflow:ellipsis}.mlc-job-lv{flex:none}
-        .mlc-job-sub{font-size:max(.75rem,9px);line-height:1rem;color:var(--color-space-300,#98a7e9);font-variant-numeric:tabular-nums}
-        .mlc-job-bar{grid-column:1/4;height:1rem;font-size:max(.75rem,9px);line-height:1rem}
-        .mlc-job-rate,.mlc-job-left{font-size:max(.75rem,9px);line-height:.9375rem;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--color-space-200,#bbc5f1)}
-        .mlc-job-rate{grid-column:1/3}.mlc-job-left{grid-column:3;text-align:right}
-        .mlc-job-rate:empty,.mlc-job-left:empty{display:none}
-        .mlc-rest .mlc-job-bar{display:none}
-        .mlc-haul{position:absolute;z-index:1;right:var(--mlc-edge);top:var(--mlc-edge);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.25rem;width:15rem}
-        .mlc-slot{position:relative;flex:none;width:2.625rem;height:2.625rem;border-radius:.25rem;background:var(--color-midnight-500,#2c2e45);box-shadow:0 0 0 .0625rem var(--color-midnight-700,#20212f)}
-        .mlc-slot-pic{position:absolute;left:15%;top:12%;width:70%;height:70%}
-        .mlc-slot-num{position:absolute;right:.1875rem;bottom:-.0625rem;font-size:.75rem;line-height:1rem;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:-1px 0 #131419,0 1px #131419,1px 0 #131419,0 -1px #131419}
-        .mlc-slot-gain{position:absolute;inset:0 -.5rem .5625rem;display:grid;place-items:center;font-weight:800;line-height:1;white-space:nowrap;text-shadow:-1px 0 #131419,0 1.5px #131419,1px 0 #131419,0 -1px #131419,1px 1px #131419,-1px 1px #131419}
-        .mlc-slot-gain.mlc-big{color:var(--color-orange-300,#fcc778)}
-        .mlc-slot.mlc-wait{opacity:0}
-        .mlc-slot-xp{background:var(--color-space-800,#273366)}
-        .mlc-slot-rare{background:var(--color-orange-800,#64410b);box-shadow:inset 0 0 0 .125rem var(--color-orange-500,#faa21e)}
-        .mlc-try{min-width:2rem;height:1.375rem;padding:0 .25rem;border-radius:.25rem;font-size:.75rem;line-height:1.375rem;font-weight:700;text-align:center;background:var(--color-midnight-500,#2c2e45);box-shadow:inset 0 -.1875rem 0 rgba(0,0,0,.14)}
-        .mlc-try[data-how="up"]{background:var(--color-jade-500,#2fc4a7);color:#06281f}
-        .mlc-try[data-how="blessed"]{background:var(--color-orange-500,#faa21e);color:#3a2400}
-        .mlc-try[data-how="kept"]{background:var(--color-ocean-400,#4aa3e6);color:#06203a}
-        .mlc-try[data-how="down"]{background:var(--color-scarlet-400,#d95c64);color:#2b0508}
-        .mlc-find{
+        .mwan-job-pic{width:2.25rem;height:2.25rem;padding:.25rem;border-radius:.25rem;background:var(--color-midnight-500,#2c2e45)}
+        .mwan-job-pic svg,.mwan-slot-pic svg,.mwan-find svg{display:block;width:100%;height:100%}
+        .mwan-job-words{grid-column:2/4;min-width:0}
+        .mwan-job-words>*{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+        .mwan-job-name{display:flex;gap:.25em;font-size:.875rem;font-weight:600;line-height:1.1875rem}
+        .mwan-job-it{min-width:0;overflow:hidden;text-overflow:ellipsis}.mwan-job-lv{flex:none}
+        .mwan-job-sub{font-size:max(.75rem,9px);line-height:1rem;color:var(--color-space-300,#98a7e9);font-variant-numeric:tabular-nums}
+        .mwan-job-bar{grid-column:1/4;height:1rem;font-size:max(.75rem,9px);line-height:1rem}
+        .mwan-job-rate,.mwan-job-left{font-size:max(.75rem,9px);line-height:.9375rem;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--color-space-200,#bbc5f1)}
+        .mwan-job-rate{grid-column:1/3}.mwan-job-left{grid-column:3;text-align:right}
+        .mwan-job-rate:empty,.mwan-job-left:empty{display:none}
+        .mwan-rest .mwan-job-bar{display:none}
+        .mwan-haul{position:absolute;z-index:1;right:var(--mwan-edge);top:var(--mwan-edge);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.25rem;width:15rem}
+        .mwan-slot{position:relative;flex:none;width:2.625rem;height:2.625rem;border-radius:.25rem;background:var(--color-midnight-500,#2c2e45);box-shadow:0 0 0 .0625rem var(--color-midnight-700,#20212f)}
+        .mwan-slot-pic{position:absolute;left:15%;top:12%;width:70%;height:70%}
+        .mwan-slot-num{position:absolute;right:.1875rem;bottom:-.0625rem;font-size:.75rem;line-height:1rem;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:-1px 0 #131419,0 1px #131419,1px 0 #131419,0 -1px #131419}
+        .mwan-slot-gain{position:absolute;inset:0 -.5rem .5625rem;display:grid;place-items:center;font-weight:800;line-height:1;white-space:nowrap;text-shadow:-1px 0 #131419,0 1.5px #131419,1px 0 #131419,0 -1px #131419,1px 1px #131419,-1px 1px #131419}
+        .mwan-slot-gain.mwan-big{color:var(--color-orange-300,#fcc778)}
+        .mwan-slot.mwan-wait{opacity:0}
+        .mwan-slot-xp{background:var(--color-space-800,#273366)}
+        .mwan-slot-rare{background:var(--color-orange-800,#64410b);box-shadow:inset 0 0 0 .125rem var(--color-orange-500,#faa21e)}
+        .mwan-try{min-width:2rem;height:1.375rem;padding:0 .25rem;border-radius:.25rem;font-size:.75rem;line-height:1.375rem;font-weight:700;text-align:center;background:var(--color-midnight-500,#2c2e45);box-shadow:inset 0 -.1875rem 0 rgba(0,0,0,.14)}
+        .mwan-try[data-how="up"]{background:var(--color-jade-500,#2fc4a7);color:#06281f}
+        .mwan-try[data-how="blessed"]{background:var(--color-orange-500,#faa21e);color:#3a2400}
+        .mwan-try[data-how="kept"]{background:var(--color-ocean-400,#4aa3e6);color:#06203a}
+        .mwan-try[data-how="down"]{background:var(--color-scarlet-400,#d95c64);color:#2b0508}
+        .mwan-find{
             order:9; display:flex; align-items:center; gap:.375rem; height:1.75rem; padding:.125rem .75rem .125rem .375rem; border-radius:.25rem;
             background:var(--color-orange-500,#faa21e); box-shadow:inset 0 -.1875rem 0 rgba(0,0,0,.14); color:#3a2400; font-size:.875rem;
             font-weight:700; white-space:nowrap
         }
-        .mlc-slim .mlc-find{position:absolute;z-index:7;top:calc(var(--mlc-edge) + .3125rem);right:calc(var(--mlc-edge) + .375rem);max-width:calc(100% - 9.5rem);height:1.875rem}.mlc-slim .mlc-find>div{overflow:hidden;text-overflow:ellipsis}
-        .mlc-find svg{flex:none;width:1.375rem;height:1.375rem}
-        .mlc-slim{height:14.5rem;--mlc-edge:.375rem}
-        .mlc-slim .mlc-job{width:auto;min-width:0;max-width:none;right:var(--mlc-edge);grid-template-columns:1.875rem 1fr auto;padding:.3125rem .375rem;row-gap:.25rem}
-        .mlc-slim .mlc-job-pic{width:1.875rem;height:1.875rem;padding:.1875rem}
-        .mlc-slim .mlc-job-words{grid-column:2/3}
-        .mlc-slim .mlc-job-rate{grid-column:3;grid-row:1;align-self:start;padding-top:.125rem}.mlc-slim .mlc-job-left{grid-column:3;grid-row:1;align-self:end;padding-bottom:.125rem}
-        .mlc-slim .mlc-haul{top:4.875rem;bottom:var(--mlc-edge);width:4.5rem;flex-direction:column;flex-wrap:wrap-reverse;justify-content:flex-start;align-content:flex-start}
-        .mlc-slim .mlc-slot{width:2.125rem;height:2.125rem}
-        .mlc-slim .mlc-slot-num{font-size:.6875rem;line-height:.875rem}
+        .mwan-slim .mwan-find{position:absolute;z-index:7;top:calc(var(--mwan-edge) + .3125rem);right:calc(var(--mwan-edge) + .375rem);max-width:calc(100% - 9.5rem);height:1.875rem}.mwan-slim .mwan-find>div{overflow:hidden;text-overflow:ellipsis}
+        .mwan-find svg{flex:none;width:1.375rem;height:1.375rem}
+        .mwan-slim{height:14.5rem;--mwan-edge:.375rem}
+        .mwan-slim .mwan-job{width:auto;min-width:0;max-width:none;right:var(--mwan-edge);grid-template-columns:1.875rem 1fr auto;padding:.3125rem .375rem;row-gap:.25rem}
+        .mwan-slim .mwan-job-pic{width:1.875rem;height:1.875rem;padding:.1875rem}
+        .mwan-slim .mwan-job-words{grid-column:2/3}
+        .mwan-slim .mwan-job-rate{grid-column:3;grid-row:1;align-self:start;padding-top:.125rem}.mwan-slim .mwan-job-left{grid-column:3;grid-row:1;align-self:end;padding-bottom:.125rem}
+        .mwan-slim .mwan-haul{top:4.875rem;bottom:var(--mwan-edge);width:4.5rem;flex-direction:column;flex-wrap:wrap-reverse;justify-content:flex-start;align-content:flex-start}
+        .mwan-slim .mwan-slot{width:2.125rem;height:2.125rem}
+        .mwan-slim .mwan-slot-num{font-size:.6875rem;line-height:.875rem}
     `;
 
     // ───────────────────────── stage: tie units to the page ─────────────────────────
@@ -8325,7 +8373,7 @@
         const PANEL = '[class*="BattlePanel_battleArea"]', PADS = 32; // room beyond the edge for a raised sword, but none on the right: the page would get a scroll bar
         let area = null, root = null, back = null, front = null, over = null, raf = 0, last = 0, queued = false, cost = 0, slow = 16, lite = false,
             flips = 0, calm = 0, fine = 0, working = false, W = 0, H = 0, D = 1, box = null, odd = false, long = [], cut = '', sides = [], laid = '',
-            strip = 'rail', zoom = 1, asleep = false, tiny = false, readAt = 0;
+            strip = true, zoom = 1, asleep = false, tiny = false, readAt = 0;
         const places = new Map(); // asked for several times in one picture, read once
 
         const findArea = () => $$(PANEL).find((el) => !el.closest('[class*="GuildPanel"]')) || null;
@@ -8334,14 +8382,14 @@
         const units = () => (working ? Work.units : fighters());
 
         function build(host) {
-            root = document.createElement('div'); root.className = 'mlc-stage'; root.setAttribute('aria-hidden', 'true');
+            root = document.createElement('div'); root.className = 'mwan-stage'; root.setAttribute('aria-hidden', 'true');
             const flat = (cls) => { const c = document.createElement('canvas'); c.className = cls; root.append(c); return c.getContext('2d'); };
-            back = flat('mlc-back'); const ink = Ink.canvas(); if (ink) root.append(ink); front = flat('mlc-front'); if (PHONE && !working) Bars.build(root);
-            over = document.createElement('div'); over.className = 'mlc-stage mlc-over'; over.setAttribute('aria-hidden', 'true'); host.append(root, over); W = H = 0; cut = '';
+            back = flat('mwan-back'); const ink = Ink.canvas(); if (ink) root.append(ink); front = flat('mwan-front'); if (PHONE && !working) Bars.build(root);
+            over = document.createElement('div'); over.className = 'mwan-stage mwan-over'; over.setAttribute('aria-hidden', 'true'); host.append(root, over); W = H = 0; cut = '';
         }
         function strike() { if (root) { root.remove(); over.remove(); } root = back = front = over = null; }
         /** The one place that hides the game's own picture or brings it back. It is hidden only behind one of ours, so nobody's card is ever empty */
-        const veil = (u, on) => { const el = u.actor.el; if (el) el.classList.toggle('mlc-hide', on && Ink.up && u.actor.due); };
+        const veil = (u, on) => { const el = u.actor.el; if (el) el.classList.toggle('mwan-hide', on && Ink.up && u.actor.due); };
         function sit(u, el) {
             if (!el || !el.isConnected) { if (u.actor.el) release(u); return; }
             if (u.actor.el !== el) { const seat = u.actor.seat; if (u.actor.el) release(u); u.actor.el = el; u.actor.seat = seat; veil(u, ready()); } // a card built anew stands where the old one stood; the next frame has the last word
@@ -8349,9 +8397,9 @@
         function release(u) { veil(u, false); u.actor.leave(); }
 
         // ── room for everybody ──
-        const plain = (s) => { delete s.dataset.mlcFit; for (const k of 'wmin') s.style.removeProperty('--mlc-' + k); };
-        const mark = (s, p) => { s.dataset.mlcFit = p.level; for (const [k, v] of [['w', p.w + 'px'], ['m', p.m + 'px'], ['i', p.i + 'px'], ['n', p.n]]) s.style.setProperty('--mlc-' + k, v); };
-        const unlay = () => { sides.forEach(plain); if (area) delete area.dataset.mlcTight; sides = []; laid = ''; strip = 'rail'; };
+        const plain = (s) => { delete s.dataset.mwanFit; for (const k of 'wmin') s.style.removeProperty('--mwan-' + k); };
+        const mark = (s, p) => { s.dataset.mwanFit = p.level; for (const [k, v] of [['w', p.w + 'px'], ['m', p.m + 'px'], ['i', p.i + 'px'], ['n', p.n]]) s.style.setProperty('--mwan-' + k, v); };
+        const unlay = () => { sides.forEach(plain); sides = []; laid = ''; strip = true; };
         /**
          * Everybody has to be in sight. Where the cards are too tall for the battle, the strip above them goes first, then the cards get smaller, and in the
          * end names and figures give way (level 1: slim bars, 2: hardly more than the picture). It follows from the size of the battle and how many there are.
@@ -8360,50 +8408,46 @@
             if (!sides.length || working) return;
             const grids = sides.map((s) => $('[class*="BattlePanel_combatUnitGrid"]', s)),
                 key = [
-                    area.clientWidth, area.clientHeight, innerWidth, innerHeight, cfg.hud, cfg.rail, cfg.buttons,
+                    area.clientWidth, area.clientHeight, innerWidth, innerHeight, cfg.hud, cfg.rail,
                     ...grids.map((g) => (g ? g.childElementCount : 0))
                 ].join();
             if (key === laid) return;
             const card = grids[0] && grids[0].firstElementChild, model = card && $('[class*="CombatUnit_model"]', card); if (!model) return; laid = key; sides.forEach(plain);
             const em = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, H = area.clientHeight, W = sides[0].offsetWidth,
-                gap = 2 * em, count = grids.map((g) => (g ? g.childElementCount : 0)), cog = cfg.buttons ? 38 * em : 0,
-                high = cfg.rail && area.clientWidth > HUD.NARROW ? 48 * em : cog;
+                gap = 2 * em, count = grids.map((g) => (g ? g.childElementCount : 0)),
+                high = cfg.rail && area.clientWidth > HUD.NARROW ? 48 * em : 0;
             const need = Math.max(...grids.map((g) => {
                 const a = g && g.firstElementChild, z = g && g.lastElementChild; return a ? z.offsetTop + z.offsetHeight - a.offsetTop + 4 : 0;
             })),
                 full = { w: card.offsetWidth, m: model.offsetHeight, i: ($('[class*="CombatUnit_monsterIcon"]', area) || model).offsetHeight };
-            let plans = null, open = need <= H - high;
             if (need > H) {
                 const rest = [0, 1, 2].map((level) => { mark(sides[0], { level, w: full.w, m: full.m, i: full.i, n: 1 }); return card.offsetHeight - model.offsetHeight + 1; }), LEAST = [52, 40, 20]; // what a card has besides its picture, and the smallest picture that is worth it
-                const size = (n, level, h, most) => {
+                const size = (n, level, most) => {
                     let best = null;
                     for (let c = 1; c <= n; c++) {
                         const rows = Math.ceil(n / c), w = Math.min(full.w, Math.floor((W - 6 - (c - 1) * gap) / c)),
-                            m = Math.floor(Math.min(w, most, (h - 6 - (rows - 1) * gap) / rows - rest[level]));
-                        if (!best || m > best.m * 1.06 || (m >= best.m && w >= best.w))
+                            m = Math.floor(Math.min(w, most, (H - 6 - (rows - 1) * gap) / rows - rest[level]));
+                        if (!best || m > best.m * 1.06 || (m >= best.m && w >= best.w) || (rows === 1 && m > best.m * 0.94 && w > 84 * em)) // one row leaves them room to leap, as long as the figures fit on it
                             best = { level, w, m, n: c, i: Math.round(m * (level ? 0.8 : full.i / full.m)) };
                     }
                     return best;
                 };
-                const choose = (n, h, from = 0, most = full.m) => { if (!n) return null; for (let level = from; level < 3; level++) { const p = size(n, level, h, most); if (p.m >= Math.min(LEAST[level], most)) return p; } return null; };
-                const both = (h) => { const us = choose(count[0], h), them = us && choose(count[1], h, us.level, us.m); return us && (them || !count[1]) ? [us, them] : null; }; // enemies are never larger than the party, whose size stays from wave to wave
-                plans = both(H); const less = plans && cog && both(H - cog); if (less && less.every((p, i) => !p || (p.level === plans[i].level && p.m > full.m * 0.78))) { plans = less; open = true; }
-                sides.forEach((s, i) => (plans && plans[i] ? mark(s, plans[i]) : plain(s)));
+                const choose = (n, from = 0, most = full.m) => { if (!n) return null; for (let level = from; level < 3; level++) { const p = size(n, level, most); if (p.m >= Math.min(LEAST[level], most)) return p; } return null; };
+                const us = choose(count[0]), them = us && choose(count[1], us.level, us.m), plans = us && (them || !count[1]) ? [us, them] : []; // enemies are never larger than the party, whose size stays from wave to wave
+                sides.forEach((s, i) => (plans[i] ? mark(s, plans[i]) : plain(s)));
             }
-            strip = need <= H - high ? 'rail' : open ? 'cog' : (grids[1] ? sides[1].getBoundingClientRect().right - Math.max(...[...grids[1].children].map((c) => c.getBoundingClientRect().right)) : 0) > 34 * em ? 'edge' : 'full';
-            if (/^(edge|full)$/.test(strip)) area.dataset.mlcTight = strip; else delete area.dataset.mlcTight; HUD.fresh(); soon();
+            strip = need <= H - high; HUD.fresh(); soon();
         }
 
         function sync() {
             queued = false; readAt = 0;
             GameTab.check();
             const fight = findArea(), found = cfg.on ? fight || Work.scene() : null;
-            zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; if (area && area !== found) { fighters().forEach(release); if (!found || fight) Work.leave(); HUD.leave(); FX.wipe(); Controls.detach(); unlay(); strike(); area = null; }
-            if (!found) { Work.leave(); if (!cfg.on && fight) Controls.attach(fight); return; }
+            zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; if (area && area !== found) { fighters().forEach(release); if (!found || fight) Work.leave(); HUD.leave(); FX.wipe(); unlay(); strike(); area = null; }
+            if (!found) { Work.leave(); return; }
             area = found; working = !fight; asleep = !!area.checkVisibility && !area.checkVisibility(); // the page is there, but the part with the battle is not shown
             if (!root || root.parentNode !== area) { strike(); build(area); }
             if (working) { Work.mount(); kick(); return; }
-            Controls.attach(area);
             const byName = new Map();
             for (const card of cards('playersArea')) { const n = $('[class*="CombatUnit_name"]', card); if (n) byName.set(n.textContent.trim(), card); }
             battle.players.forEach((u) => { const card = byName.get(u.name); u.card = card || null; if (card) u.actor.refresh(); sit(u, card && $('[class*="FullAvatar_fullAvatar"]', card)); });
@@ -8491,7 +8535,7 @@
             ) { lite = !lite; if (lite) { flips = now - fine < 3e5 ? Math.min(6, flips + 1) : 1; calm = now + 2e4 * flips; } else fine = now; }
             // At the screen's own rate, up to a hundred times a second. Fewer when nobody is at work, and on a device that cannot keep up, between blows
             odd = !odd; if (gap < 9.5 || (!FX.count && (working ? !Work.busy && gap < 24 : cost > 9 && odd && !cfg.fps))) { raf = requestAnimationFrame(tick); return; }
-            const dt = Math.min(0.05, gap / 1000 || 0.016), began = performance.now(); last = now;
+            const dt = Math.min(SLOW, gap / 1000 || 0.016), began = performance.now(); last = now;
             if (!tiny || working || now - readAt > 250) { readAt = now; places.clear(); lay(); measure(); if (!working) trim(); } /* nobody can scroll in a tiny window */
             const all = units();
             if (working) Work.step(now, dt);
@@ -8523,7 +8567,7 @@
             again(now);
         }
         function kick() { if (!raf && ready()) { last = performance.now() - 16; raf = requestAnimationFrame(tick); } }
-        function refreshLooks() { battle.players.forEach((u) => u.actor.refresh()); if (working) soon(); Controls.update(); Settings.update(); }
+        function refreshLooks() { battle.players.forEach((u) => u.actor.refresh()); if (working) soon(); GameTab.update(); }
         function reset() { units().forEach((u) => { release(u); }); Work.refresh(); sync(); }
         return {
             sync, soon, kick, ready, placed, refreshLooks, reset, release, rect, get strip() { return strip; }, get tiny() { return tiny; },
@@ -8541,7 +8585,7 @@
     const Bars = (() => {
         const FADE = 350; // as long as the card itself takes to fade
         let over = null, under = null, box = null, B = 1, fx = 0, fy = 0, W = 0, H = 0;
-        const flat = (root, first) => { const c = document.createElement('canvas'); c.className = 'mlc-bars'; if (first) root.prepend(c); else root.append(c); c.addEventListener('contextrestored', () => { lost++; }); return c.getContext('2d'); };
+        const flat = (root, first) => { const c = document.createElement('canvas'); c.className = 'mwan-bars'; if (first) root.prepend(c); else root.append(c); c.addEventListener('contextrestored', () => { lost++; }); return c.getContext('2d'); };
         /** One in front of the figures, one behind them for whoever's card is being passed */
         function build(root) { under = flat(root, true); over = flat(root, false); W = H = behind = 0; under.canvas.style.display = 'none'; }
         /** at: the stage on the page, w and h: its size, k: the scale of the page, s: pixels of the screen to one of the page */
@@ -8560,7 +8604,7 @@
 
         /** The same bar as UI.Meter, to be used in the same way */
         class Drawn {
-            constructor(cls) { this.word = document.createElement('span'); this.el = UI.box('mlc-meter mlc-drawn ' + cls, this.word); this.v = this.w = 0; this.from = 1; this.t = ''; this.rising = false; this.look = this.had = null; this.stale = true; this.step = 0.0008; }
+            constructor(cls) { this.word = document.createElement('span'); this.el = UI.box('mwan-meter mwan-drawn ' + cls, this.word); this.v = this.w = 0; this.from = 1; this.t = ''; this.rising = false; this.look = this.had = null; this.stale = true; this.step = 0.0008; }
             put(v, w = 0) { if (Math.abs(v - this.v) > this.step || Math.abs(w - this.w) > this.step || (v !== this.v && (v === 0 || v === 1))) { this.v = v; this.w = w; this.stale = true; } }
             text(t) { if (t !== this.t) { this.t = t; this.stale = true; this.short = null; } }
             up(on) { this.rising = on; this.stale = true; }
@@ -8664,31 +8708,32 @@
                 this.tier = document.createElement('i');
                 this.rage = Sprites.icon('misc', 'enraged');
                 this.rage.style.display = 'none';
-                this.hp = new Meter('mlc-hp');
-                this.mp = new Meter('mlc-mp');
-                this.cast = new Meter('mlc-cast');
-                this.pic = box('mlc-pic');
-                this.chips = box('mlc-chips');
+                this.hp = new Meter('mwan-hp');
+                this.mp = new Meter('mwan-mp');
+                this.cast = new Meter('mwan-cast');
+                this.pic = box('mwan-pic');
+                this.chips = box('mwan-chips');
                 this.el = box(
-                    'mlc-hud', box('mlc-top', box('mlc-id', this.name), this.hp.el, this.mp.el),
-                    box('mlc-foot', box('mlc-act', this.pic, this.cast.el), this.chips)
+                    'mwan-hud', box('mwan-top', box('mwan-id', this.name), this.hp.el, this.mp.el),
+                    box('mwan-foot', box('mwan-act', this.pic, this.cast.el), this.chips)
                 );
-                this.rank = box('mlc-rank', this.rage, this.tier);
+                this.rank = box('mwan-rank', this.rage, this.tier);
                 for (const e of [this.el, this.rank]) e.setAttribute('aria-hidden', 'true');
-                this.v = this.w = null; this.hold = 0; this.key = this.act = this.kind = null; this.flash = -1e9; this.marks = []; this.next = 0; card.append(this.el, this.rank); card.dataset.mlc = 'on';
+                this.v = this.w = null; this.hold = this.p = 0; this.key = this.act = this.kind = null; this.flash = -1e9; this.marks = []; this.next = 0; card.append(this.el, this.rank); card.dataset.mwan = 'on';
             }
             /** Behind the figures for as long as somebody passes in front of this card, or its own figure reaches over the bars. The row at the foot and the marks in the corners only make way for others: a ring on the ground runs out behind them */
             lower(on, others) { if (on !== this.low) { this.low = on; this.el.firstChild.style.zIndex = on ? 2 : ''; } if (others !== this.shy) { this.shy = others; this.el.lastChild.style.zIndex = this.rank.style.zIndex = others ? 2 : ''; } }
-            leave() { if (DRAWN) for (const m of [this.hp, this.mp, this.cast]) m.wipe(); this.el.remove(); this.rank.remove(); delete this.card.dataset.mlc; delete this.card.dataset.mlcGone; delete this.card.dataset.mlcBack; }
+            leave() { if (DRAWN) for (const m of [this.hp, this.mp, this.cast]) m.wipe(); this.el.remove(); this.rank.remove(); delete this.card.dataset.mwan; delete this.card.dataset.mwanGone; delete this.card.dataset.mwanBack; }
             step(u, now, dt) {
                 if (this.el.parentNode !== this.card) this.card.append(this.el, this.rank);
-                const gone = u.hp <= 0, to = clamp(u.hp / u.maxHp); if (gone !== this.gone) { this.gone = gone; if (gone) this.card.dataset.mlcGone = ''; else delete this.card.dataset.mlcGone; this.next = this.eye = 0; }
+                const gone = u.hp <= 0, to = clamp(u.hp / u.maxHp); if (gone !== this.gone) { this.gone = gone; if (gone) this.card.dataset.mwanGone = ''; else delete this.card.dataset.mwanGone; this.next = this.eye = 0; }
                 const said = calls.has(u) && calls.get(u).up ? 0 : 1; if (said !== this.shown) { this.shown = said; this.name.style.transition = said ? '' : 'none'; this.name.style.opacity = said; }
                 if (this.unit !== u) {
                     this.unit = u;
                     this.v = this.w = to;
                     this.m = clamp(u.mp / u.maxMp);
                     this.act = null;
+                    this.flash = -1e9;
                     this.called(u);
                     this.tier.textContent = u.tier > 0 ? 'T' + u.tier : '';
                     this.label = 0;
@@ -8706,12 +8751,12 @@
                 if (!this.up && now > this.hold && this.w > this.v) this.w = Math.max(this.v, this.w - dt * (0.25 + (this.w - this.v) * 3)); if (this.up && this.v >= to - 0.0005) { this.up = false; this.w = this.v; }
                 const state = gone ? 'gone' : to < 0.3 ? 'low' : ''; if (state !== this.state) { this.state = state; this.hp.el.dataset.state = state; this.eye = 0; } if (this.up !== this.was) { this.was = this.up; this.hp.up(this.up); }
                 this.hp.put(this.v, this.w); this.hp.text(whole(u.hp) + '/' + whole(u.maxHp)); this.m = near(this.m, clamp(u.mp / u.maxMp), dt, 14); this.mp.put(this.m); this.mp.text(whole(u.mp) + '/' + whole(u.maxMp));
-                this.casting(u, now, gone);
+                this.casting(u, now, dt, gone);
                 if (now > this.next) {
                     this.next = Stage.tiny ? now + 500 : PHONE ? (Math.floor(now / 90) + 1) * 90 : now + 90; /* all cards in the same picture */
                     this.status(u, now, gone);
                     const back = gone && u.isPlayer && !!$(':scope>[class*="CountdownOverlay_"]', this.card);
-                    if (back !== this.back) { this.back = back; if (back) this.card.dataset.mlcBack = ''; else delete this.card.dataset.mlcBack; }
+                    if (back !== this.back) { this.back = back; if (back) this.card.dataset.mwanBack = ''; else delete this.card.dataset.mwanBack; }
                 } /* back: the game counts down to their return */
             }
             /** Where the bars are drawn: their places are read now and then, and when something about them has changed */
@@ -8725,8 +8770,8 @@
                 if (snug !== this.snug) { this.snug = snug; this.name.parentNode.dataset.snug = snug ? '1' : ''; }
                 UI.fit(this.name, say, row + (snug ? 6 : -2) * em, 500, px, least);
             }
-            casting(u, now, gone) {
-                const busy = !gone && !u.stunned && u.interval > 0 && (u.auto || u.next), key = busy ? u.next || 'auto' : '', held = key === 'auto' && u.actor.rig ? u.actor.rig.icon : '', p = busy ? clamp((now - u.prepAt) / u.interval) : 0;
+            casting(u, now, dt, gone) {
+                const busy = !gone && !u.stunned && u.interval > 0 && (u.auto || u.next), key = busy ? u.next || 'auto' : '', held = key === 'auto' && u.actor.rig ? u.actor.rig.icon : '', rests = busy && idles(u);
                 if (key !== this.key || held !== this.held) {
                     this.key = key; this.held = held; this.kind = !key ? '' : u.auto || !u.next ? 'auto' : 'ability'; this.cast.el.dataset.kind = this.kind; this.pic.replaceChildren(); this.label = this.eye = 0;
                     if (this.kind === 'ability') this.pic.append(Sprites.icon('abilities', key)); else if (this.kind) this.pic.append(weaponPic(u));
@@ -8747,8 +8792,11 @@
                     }
                     UI.fit(this.cast.el, say, row - (bare ? 3 : 30.5) * em);
                 }
-                if (u.prepAt !== this.act) { if (this.act !== null) this.flash = now; this.act = u.prepAt; } const f = outCubic(clamp((now - this.flash) / 240)); if (f !== this.lit) { this.lit = f; this.cast.run(f); } // done: the full bar runs out to the right and the next one fills behind it
-                this.cast.put(p);
+                // done: the full bar runs out to the right and the next one fills behind it
+                if (u.prepAt !== this.act) { if (this.act !== null && !idles(u)) this.flash = now; this.act = u.prepAt; }
+                const f = outCubic(clamp((now - this.flash) / 240));
+                if (f !== this.lit) { this.lit = f; this.cast.run(f); }
+                this.p = rests ? (this.p > 0.004 ? near(this.p, 0, dt, 12) : 0) : busy ? clamp((now - u.prepAt) / u.interval) : 0; this.cast.put(this.p); // with nobody left to hit it runs empty, and waits for the next group
             }
             status(u, now, gone) {
                 const list = [];
@@ -8765,11 +8813,11 @@
                 if (key !== this.set) {
                     this.set = key;
                     this.marks = show.map(([k, , own]) => {
-                        const bar = document.createElement('u'), e = box('mlc-chip', own ? Sprites.icon('abilities', k) : sign(k), bar);
+                        const bar = document.createElement('u'), e = box('mwan-chip', own ? Sprites.icon('abilities', k) : sign(k), bar);
                         if (!own) e.style.setProperty('--c', SIGNS[k][0]);
                         return { e, bar };
                     });
-                    this.chips.replaceChildren(...this.marks.map((m) => m.e), ...(more ? [box('mlc-more', '+' + more)] : []));
+                    this.chips.replaceChildren(...this.marks.map((m) => m.e), ...(more ? [box('mwan-more', '+' + more)] : []));
                     this.word = null;
                 }
                 show.forEach(([, v], i) => { const m = this.marks[i], x = PHONE ? Math.ceil(v * 50) / 50 : +v.toFixed(3); if (x !== m.x) { m.x = x; m.bar.style.transform = `scaleX(${x})`; } }); // on the phone a step is about one pixel
@@ -8798,43 +8846,44 @@
         /** The size of the cards has changed: everything on them is measured afresh */
         function fresh() { for (const p of panels.values()) p.label = p.next = p.eye = 0; }
         function railStep(all, now, dt, W) {
-            const on = cfg.rail && W > NARROW && Stage.strip === 'rail'; if (!on) { if (rail) dropRail(); return; }
+            const on = cfg.rail && W > NARROW && Stage.strip; if (!on) { if (rail) dropRail(); return; }
             // not on the stage itself, which is cut off where a side scrolls
             if (rail && rail.parentNode !== Stage.area) dropRail();
             if (!rail) {
-                gem = box('mlc-gem');
-                plaque = box('mlc-plaque');
-                rail = box('mlc-rail', gem, plaque);
+                gem = box('mwan-gem');
+                plaque = box('mwan-plaque');
+                rail = box('mwan-rail', gem, plaque);
                 rail.setAttribute('aria-hidden', 'true');
                 Stage.area.append(rail);
-                Stage.area.dataset.mlcRail = '';
+                Stage.area.dataset.mwanRail = '';
             }
-            const reach = Math.min(W / 2 - (cfg.buttons ? 84 : 28) * em, 340 * em), near0 = 25 * em; if (rail.R !== reach) { rail.R = reach; rail.style.setProperty('--r', reach + 15 * em + 'px'); }
+            const reach = Math.min(W / 2 - 28 * em, 340 * em), near0 = 25 * em; if (rail.R !== reach) { rail.R = reach; rail.style.setProperty('--r', reach + 15 * em + 'px'); }
             for (const [u, t] of tokens) if (!all.includes(u)) { t.el.remove(); tokens.delete(u); }
-            const due = [], down = (us) => { const side = all.filter((u) => u.isPlayer === us); return side.length > 0 && side.every((u) => u.hp <= 0); }, over = down(false) ? 1 : down(true) ? 2 : 0; // decided: nobody's turn any more, the faces go and the word stands in their place
+            const due = [], over = battle.monsters.length && !anyLeft(true) ? 1 : battle.players.length && !anyLeft(false) ? 2 : 0; // decided: nobody's turn any more, the faces stop and go, and the word stands in their place
             for (const u of all) {
                 if (!u.card) continue; let t = tokens.get(u);
                 if (!t) {
-                    t = { x: reach + 40 * em, s: 0, el: box('mlc-token'), ab: box('mlc-with') };
+                    t = { x: reach + 40 * em, to: reach, s: 0, left: WINDOW, el: box('mwan-token'), ab: box('mwan-with') };
                     t.el.dataset.side = u.isPlayer ? 'us' : 'them';
                     if (PHONE)
                         t.el.style.willChange = 'transform,opacity'; /* they slide all the time: moved by the graphics chip, not painted anew */
                     if (u.actor.about) t.el.dataset.about = '';
                     t.el.append(box(
-                        'mlc-face',
+                        'mwan-face',
                         u.isPlayer ? Sprites.icon('avatars', u.avatar || 'person_default', '22 2 56 56') : Sprites.icon('monsters', tail(u.hrid))
                     ), t.ab);
                     rail.append(t.el);
                     tokens.set(u, t);
                 }
-                const gone = u.hp <= 0, busy = !gone && !u.stunned && u.interval > 0, left = busy ? Math.max(0, u.prepAt + u.interval - now) : WINDOW; t.gone = gone; t.left = left; t.to = near0 + (reach - near0) * Math.min(1, left / WINDOW); due.push([u, t, busy]);
+                const gone = u.hp <= 0, busy = !gone && !u.stunned && u.interval > 0; t.gone = gone; due.push([u, t, busy]); if (over || idles(u)) continue;
+                t.left = busy ? Math.max(0, u.prepAt + u.interval - now) : WINDOW; t.to = near0 + (reach - near0) * Math.min(1, t.left / WINDOW);
             }
-            for (const side of [true, false]) { // due at the same moment: side by side, each face in full, the first in front
+            for (const side of over ? [] : [true, false]) { // due at the same moment: side by side, each face in full, the first in front
                 const row = due.filter((d) => d[0].isPlayer === side && !d[1].gone).map((d) => d[1]).sort((a, b) => a.to - b.to), gap = Math.min(32 * em, (reach - near0) / Math.max(1, row.length - 1));
                 row.reduce((min, t) => (t.to = Math.max(t.to, min)) + gap, 0); row.reduceRight((max, t) => (t.to = Math.min(t.to, max)) - gap, reach);
             }
             for (const [u, t, busy] of due) {
-                if (u.prepAt !== t.turn) { if (t.turn !== undefined && t.to > t.x + 20 * em) t.leap = now; t.turn = u.prepAt; } const q = t.leap ? (now - t.leap) / 260 : 1, out = q < 0.4; // its turn is over: it goes up in the middle and is back at the end of the row, past nobody's face
+                if (u.prepAt !== t.turn) { if (t.turn !== undefined && !over && !idles(u) && t.to > t.x + 20 * em) t.leap = now; t.turn = u.prepAt; } const q = t.leap ? (now - t.leap) / 260 : 1, out = q < 0.4; // its turn is over: it goes up in the middle and is back at the end of the row, past nobody's face
                 if (!out) { if (t.leap) { t.leap = 0; t.x = t.to; t.born = now; } t.x = t.to > t.x ? near(t.x, t.to, dt, 9) : near(t.x, t.to, dt, 22); } const fresh = t.born ? clamp((now - t.born) / 170) : 1; t.s = near(t.s, t.gone || over ? 0 : 0.86 + 0.18 * (1 - ramp(t.left, 0, 420)), dt, 12);
                 t.el.style.opacity = (out ? 1 - q / 0.4 : fresh).toFixed(2);
                 t.el.style.transform = `translate(${((u.isPlayer ? -1 : 1) * t.x).toFixed(1)}px,0) scale(${(t.s * (out ? 1 + q : 0.6 + 0.4 * outCubic(fresh))).toFixed(3)})`;
@@ -8847,7 +8896,7 @@
             const q = clamp((now - burst.t) / 340), k = 1 + 0.75 * Math.sin(Math.PI * Math.min(1, q * 1.4)) * (1 - q); gem.style.transform = `rotate(45deg) scale(${k.toFixed(3)})`; gem.style.background = q < 1 ? burst.col : '';
             const text = over ? (over === 1 ? T('Victory', '胜利') : T('Defeated', '战败')) : wave; if (text !== plaque.t) { plaque.t = text; plaque.textContent = text; plaque.dataset.loud = over || ''; gem.style.visibility = over ? 'hidden' : ''; }
         }
-        function dropRail() { if (rail) rail.remove(); rail = gem = plaque = null; tokens.clear(); if (Stage.area) delete Stage.area.dataset.mlcRail; }
+        function dropRail() { if (rail) rail.remove(); rail = gem = plaque = null; tokens.clear(); if (Stage.area) delete Stage.area.dataset.mwanRail; }
 
         // ── numbers ──
         const LOOK = { hit: [17, '#ffffff', '#d5dcf7'], hurt: [17, '#ffb3b8', '#ff737d'], crit: [21, '#fff0b8', '#ffb52e'], sore: [21, '#ffd0d3', '#ff4f5c'], tick: [14, '#ffd9a0', '#ff9a3d'], heal: [17, '#c8ffe9', '#5fe0bd'], mana: [14, '#cfe9ff', '#77baec'], miss: [15, '#f1f3fd', '#bbc5f1'] };
@@ -8908,8 +8957,8 @@
         // ── what has just been used: its name takes the place of its user's for a moment ──
         const LAST = 980;
         function call(u, id, e, wait) {
-            const col = (COLORS[e] || COLORS.steel)[e === 'steel' || !e ? 1 : 2]; burst = { t: performance.now() + wait - 60, col }; if (!cfg.callouts || Stage.tiny || !root || !u.card || !Stage.placed(u) || $('[data-mlc-fit="2"]', Stage.area)) return; const was = calls.get(u); if (was) unsay(was);
-            const text = document.createElement('span'), tag = box('mlc-call', box('mlc-pic', Sprites.icon('abilities', id)), text), n = parseInt(col.slice(1), 16), lum = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; text.textContent = names[id] || words(id);
+            const col = (COLORS[e] || COLORS.steel)[e === 'steel' || !e ? 1 : 2]; burst = { t: performance.now() + wait - 60, col }; if (!cfg.callouts || Stage.tiny || !root || !u.card || !Stage.placed(u) || $('[data-mwan-fit="2"]', Stage.area)) return; const was = calls.get(u); if (was) unsay(was);
+            const text = document.createElement('span'), tag = box('mwan-call', box('mwan-pic', Sprites.icon('abilities', id)), text), n = parseInt(col.slice(1), 16), lum = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; text.textContent = names[id] || words(id);
             tag.style.setProperty('--c', col);
             tag.style.setProperty('--ink', lum > 0.42 ? '#191a24' : '#fff');
             tag.style.visibility = 'hidden';
@@ -8926,14 +8975,14 @@
             if (u.name === me.name && u.isPlayer) FX.later(wait - 170, () => slotOf(id)); // its place in the row of your abilities jumps too
         }
         /** A banner goes, and the name comes back on the card it stood on, whoever that belongs to by now */
-        const unsay = (k) => { k.el.remove(); delete k.card.dataset.mlcCall; };
+        const unsay = (k) => { k.el.remove(); delete k.card.dataset.mwanCall; };
         function slotOf(id) {
             const grid = $('[class*="BattlePanel_combatAbilityGrid"]'), use = grid && $$('use', grid).find((x) => (x.getAttribute('href') || x.getAttribute('xlink:href') || '').endsWith('#' + id)); let slot = use || null; while (slot && slot.parentElement !== grid) slot = slot.parentElement;
             if (slot && slot.animate) slot.animate([{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.14)', filter: 'brightness(1.7)', offset: 0.25 }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 320, easing: 'ease-out' });
         }
         function callsStep(now) {
             for (const [u, k] of calls) {
-                const age = now - k.t; if (age > LAST || u.card !== k.card) { unsay(k); calls.delete(u); continue; } if (age < 0) continue; if (!u.hud && !k.up) u.card.dataset.mlcCall = '';
+                const age = now - k.t; if (age > LAST || u.card !== k.card || (!k.up && !u.isPlayer && u.hp <= 0)) { unsay(k); calls.delete(u); continue; } if (age < 0) continue; if (!u.hud && !k.up) u.card.dataset.mwanCall = '';
                 // it is wiped away the way it came, and only then does the name come back
                 const at = Stage.rect(u.card), a = outCubic(clamp(age / 150)), z = ramp(age, LAST - 190, LAST);
                 const s = u.side && u.side.isConnected ? Stage.rect(u.side) : null;
@@ -8948,7 +8997,7 @@
         function find(u, id, wait) {
             FX.later(wait, () => {
                 if (!root || !u.card || !Stage.placed(u)) return;
-                const r = Stage.rect($('[class*="CombatUnit_model"]', u.card) || u.card), e = box('mlc-chest', Sprites.icon('items', id)),
+                const r = Stage.rect($('[class*="CombatUnit_model"]', u.card) || u.card), e = box('mwan-chest', Sprites.icon('items', id)),
                     tiny = r.h < 52 * em, size = Math.min(28 * em, r.h * (tiny ? 0.3 : 0.4), r.w * 0.3);
                 e.style.width = e.style.height = size + 'px';
                 e.style.left = (tiny ? Stage.rect(u.card).x + 1 * em : r.x + 3 * em) + size / 2 + 'px';
@@ -8964,10 +9013,10 @@
             root = Stage.root; em = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16; const live = new Set(cfg.hud ? all.map((u) => u.card).filter(Boolean) : []);
             for (const [card, p] of panels) if (!live.has(card) || !card.isConnected) { p.leave(); panels.delete(card); }
             for (const u of all) { u.hud = null; if (!u.card || !cfg.hud) continue; let p = panels.get(u.card); if (!p) panels.set(u.card, (p = new Panel(u.card))); u.hud = p; p.label = p.eye = 0; p.step(u, performance.now(), 0); }
-            if (panels.size) area.dataset.mlcHud = ''; else delete area.dataset.mlcHud; if (cfg.numbers) area.dataset.mlcNums = ''; else delete area.dataset.mlcNums; if (!cfg.rail) dropRail(); // the game's own numbers step aside for ours
+            if (panels.size) area.dataset.mwanHud = ''; else delete area.dataset.mwanHud; if (cfg.numbers) area.dataset.mwanNums = ''; else delete area.dataset.mwanNums; if (!cfg.rail) dropRail(); // the game's own numbers step aside for ours
             wave = battle.no > 0 ? T('Wave ', '第 ') + battle.no + T('', ' 波') : '';
         }
-        function leave() { for (const p of panels.values()) p.leave(); panels.clear(); for (const k of calls.values()) unsay(k); calls.clear(); nums = []; dropRail(); if (Stage.area) { delete Stage.area.dataset.mlcNums; delete Stage.area.dataset.mlcHud; } }
+        function leave() { for (const p of panels.values()) p.leave(); panels.clear(); for (const k of calls.values()) unsay(k); calls.clear(); nums = []; dropRail(); if (Stage.area) { delete Stage.area.dataset.mwanNums; delete Stage.area.dataset.mwanHud; } }
         function frame(c, now, dt, all) {
             if (!root) return; const W = Stage.width;
             // a name steps aside in the same moment its banner opens
@@ -8982,129 +9031,120 @@
     })();
     // The game's own bars stand still behind ours: unseen, they would keep the phone's screen redrawing. On the desktop it would change how the browser smooths the text on the cards
     const STILL = PHONE ? `
-        [data-mlc="on"]>:not(.mlc-hud):not(.mlc-rank) :is([class*="ProgressBar_innerBar__"],[class*="HitpointsBar_currentHp"],[class*="ManapointsBar_currentMp"]){animation:none!important;transition:none!important}
-        [data-mlc-nums] [class*="CombatUnit_splatsContainer"]{display:none!important}
+        [data-mwan="on"]>:not(.mwan-hud):not(.mwan-rank) :is([class*="ProgressBar_innerBar__"],[class*="HitpointsBar_currentHp"],[class*="ManapointsBar_currentMp"]){animation:none!important;transition:none!important}
+        [data-mwan-nums] [class*="CombatUnit_splatsContainer"]{display:none!important}
     ` : '';
     const HUD_CSS = STILL + `
-        [data-mlc="on"]>:not([class*="CombatUnit_model"]):not(.mlc-hud):not(.mlc-rank),[data-mlc-nums] [class*="CombatUnit_splatsContainer"],[data-mlc="on"] [class*="CombatUnit_difficultyTier"],[data-mlc="on"] [class*="CombatUnit_enragedIcon"],[data-mlc-call] [class*="CombatUnit_name"]{opacity:0}
-        [data-mlc="on"][class*="CombatUnit_combatUnit"]{opacity:1;transition:opacity .35s ease-out}
-        [data-mlc="on"][data-mlc-gone]:not([data-mlc-back]){opacity:.42}
-        [data-mlc-back]>.mlc-hud,[data-mlc-back]>.mlc-rank{opacity:.42}
-        .mlc-hud,.mlc-rank{transition:opacity .35s ease-out}
-        [data-mlc="on"]>[class*="CountdownOverlay_"]{z-index:2;top:3.375rem;height:auto;padding-top:.5rem;background:none;text-align:center;letter-spacing:0;color:var(--color-neutral-100,#e7e7e7);font-size:1.25rem;line-height:1.375rem;font-weight:700;font-variant-numeric:tabular-nums}
-        [data-mlc="on"][data-mlc-gone]>[class*="CountdownOverlay_"]:not(.mlc-hud){opacity:1;transition:opacity .3s ease-out .95s}
-        [data-mlc="on"]>[class*="CountdownOverlay_"] span{display:block}
-        [data-mlc="on"]>[class*="CountdownOverlay_"] br{display:none}
-        [data-mlc="on"]>[class*="CountdownOverlay_"] span>span:first-child{font-size:max(.75rem,9px);line-height:.9375rem;font-weight:500;color:var(--color-space-200,#bbc5f1)}
-        [data-mlc-hud] [class*="CombatUnit_combatUnit"]:not([data-mlc]){animation:mlc-late .01s .5s both}
-        @keyframes mlc-late{from{visibility:hidden}}
-        [data-mlc="on"][data-mlc="on"]>[class*="CombatUnit_name"]{height:1.3125rem}
-        [data-mlc="on"][data-mlc="on"]>[class*="HitpointsBar_"]{height:1.125rem;min-height:0}
-        [data-mlc="on"][data-mlc="on"]>[class*="ManapointsBar_"]{height:.9375rem;min-height:0}
-        [data-mlc="on"][data-mlc="on"]>[class*="CombatUnit_model"]+*{height:1.4375rem;min-height:0;overflow:hidden}
-        [data-mlc="on"][data-mlc="on"]>[class*="CombatUnit_status"]{height:1.25rem}
-        .mlc-top,.mlc-foot{position:relative;z-index:4}
-        .mlc-hud{position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:.25rem .3125rem .3125rem;pointer-events:none;color:var(--color-neutral-100,#e7e7e7);font-size:.875rem;line-height:1.125rem;font-weight:500;text-align:left}
-        .mlc-hud *,.mlc-call,.mlc-call *,.mlc-rail *{box-sizing:border-box}
-        .mlc-hud,.mlc-rank,.mlc-call,.mlc-rail{letter-spacing:0}
-        .mlc-id{height:1.125rem;padding:0 .0625rem}.mlc-id[data-snug="1"]{margin:0 -.1875rem;padding:0}
-        .mlc-id span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;transition:opacity .14s ease-out}
-        .mlc-rank{position:absolute;left:.375rem;right:.375rem;bottom:2.875rem;z-index:4;display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
-        .mlc-rank svg{flex:none;width:1rem;height:1rem}
-        .mlc-rank i{margin-left:auto;font-style:normal;font-size:max(.75rem,9px);line-height:.875rem;font-weight:700;color:var(--color-orange-500,#faa21e);-webkit-text-stroke:.1875rem var(--color-midnight-500,#2c2e45);paint-order:stroke fill}
-        .mlc-meter{position:relative;overflow:hidden;border-radius:.1875rem;background:var(--color-midnight-800,#191a24);text-align:center;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;--c:var(--color-burble-350,#a272e4);--ink:#1c0f33}
-        .mlc-meter>*,.mlc-meter span{position:absolute;inset:0;overflow:hidden;text-overflow:ellipsis}
-        .mlc-fill{background:var(--c);box-shadow:inset 0 -.1875rem 0 rgba(0,0,0,.14);color:var(--ink);clip-path:inset(0 100% 0 0)}
-        .mlc-lag{background:#fff;color:#2c2e45;clip-path:inset(0 100% 0 0)}
-        .mlc-lag[data-up="1"]{background:var(--color-jade-100,#d5f3ed)}
-        .mlc-drawn{visibility:hidden}
-        .mlc-hp{height:1.0625rem;font-size:.8125rem;line-height:1.0625rem;--c:var(--color-hitpoints,#2fc4a7);--ink:#06281f}
-        .mlc-hp[data-state="low"]{--c:var(--color-scarlet-400,#d95c64);--ink:#2b0508}
-        .mlc-mp{height:.875rem;margin-top:.125rem;font-size:max(.71875rem,9px);line-height:.9375rem;--c:var(--color-manapoints,#4aa3e6);--ink:#06203a}
-        [data-mlc-gone] :is(.mlc-hp,.mlc-mp){--c:var(--color-neutral-500,#8d8f9c)}
-        .mlc-act{display:flex;gap:.25rem;align-items:center;height:1.1875rem}
-        .mlc-pic{flex:none;width:1.1875rem;height:1.1875rem;padding:.0625rem;border-radius:.25rem;background:var(--color-midnight-800,#191a24)}
-        .mlc-pic svg,.mlc-chip svg,.mlc-face svg,.mlc-with svg{display:block;width:100%;height:100%}
-        .mlc-cast{flex:1;min-width:0;height:1.0625rem;font-size:max(.75rem,9px);line-height:1.0625rem;font-weight:500;--hot:#d9c0ff}
-        .mlc-cast span{padding:0 .1875rem}.mlc-cast[data-bare="1"] span{padding:0}
-        .mlc-cast[data-kind="ability"]{--c:#eda33c;--ink:#2e1902;--hot:#ffdc9e}
-        .mlc-cast .mlc-lag{background:var(--hot);color:var(--ink);z-index:2}
-        .mlc-chips{display:flex;gap:.1875rem;align-items:center;height:1.0625rem;margin-top:.25rem;font-size:max(.75rem,9px);line-height:1.0625rem;color:var(--color-space-200,#bbc5f1);white-space:nowrap;overflow:hidden}
-        .mlc-chips>span{min-width:0;margin-left:.125rem;overflow:hidden;text-overflow:ellipsis}
-        .mlc-chip{position:relative;flex:none;width:1.0625rem;height:1.0625rem;padding:.125rem .125rem .25rem;border-radius:.25rem;background:var(--color-midnight-800,#191a24);overflow:hidden;--c:var(--color-orange-500,#faa21e)}
-        .mlc-chip u{position:absolute;left:0;right:0;bottom:0;height:.125rem;background:var(--c);transform-origin:0 50%}
-        .mlc-more{flex:none;padding:0 .125rem;font-weight:700;font-size:max(.6875rem,9px)}
-        .mlc-call{
+        [data-mwan="on"]>:not([class*="CombatUnit_model"]):not(.mwan-hud):not(.mwan-rank),[data-mwan-nums] [class*="CombatUnit_splatsContainer"],[data-mwan="on"] [class*="CombatUnit_difficultyTier"],[data-mwan="on"] [class*="CombatUnit_enragedIcon"],[data-mwan-call] [class*="CombatUnit_name"]{opacity:0}
+        [data-mwan="on"][class*="CombatUnit_combatUnit"]{opacity:1;transition:opacity .35s ease-out}
+        [data-mwan="on"][data-mwan-gone]:not([data-mwan-back]){opacity:.42}
+        [data-mwan-back]>.mwan-hud,[data-mwan-back]>.mwan-rank{opacity:.42}
+        .mwan-hud,.mwan-rank{transition:opacity .35s ease-out}
+        [data-mwan="on"]>[class*="CountdownOverlay_"]{z-index:2;top:3.375rem;height:auto;padding-top:.5rem;background:none;text-align:center;letter-spacing:0;color:var(--color-neutral-100,#e7e7e7);font-size:1.25rem;line-height:1.375rem;font-weight:700;font-variant-numeric:tabular-nums}
+        [data-mwan="on"][data-mwan-gone]>[class*="CountdownOverlay_"]:not(.mwan-hud){opacity:1;transition:opacity .3s ease-out .95s}
+        [data-mwan="on"]>[class*="CountdownOverlay_"] span{display:block}
+        [data-mwan="on"]>[class*="CountdownOverlay_"] br{display:none}
+        [data-mwan="on"]>[class*="CountdownOverlay_"] span>span:first-child{font-size:max(.75rem,9px);line-height:.9375rem;font-weight:500;color:var(--color-space-200,#bbc5f1)}
+        [data-mwan-hud] [class*="CombatUnit_combatUnit"]:not([data-mwan]){animation:mwan-late .01s .5s both}
+        @keyframes mwan-late{from{visibility:hidden}}
+        [data-mwan="on"][data-mwan="on"]>[class*="CombatUnit_name"]{height:1.3125rem}
+        [data-mwan="on"][data-mwan="on"]>[class*="HitpointsBar_"]{height:1.125rem;min-height:0}
+        [data-mwan="on"][data-mwan="on"]>[class*="ManapointsBar_"]{height:.9375rem;min-height:0}
+        [data-mwan="on"][data-mwan="on"]>[class*="CombatUnit_model"]+*{height:1.4375rem;min-height:0;overflow:hidden}
+        [data-mwan="on"][data-mwan="on"]>[class*="CombatUnit_status"]{height:1.25rem}
+        .mwan-top,.mwan-foot{position:relative;z-index:4}
+        .mwan-hud{position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:.25rem .3125rem .3125rem;pointer-events:none;color:var(--color-neutral-100,#e7e7e7);font-size:.875rem;line-height:1.125rem;font-weight:500;text-align:left}
+        .mwan-hud *,.mwan-call,.mwan-call *,.mwan-rail *{box-sizing:border-box}
+        .mwan-hud,.mwan-rank,.mwan-call,.mwan-rail{letter-spacing:0}
+        .mwan-id{height:1.125rem;padding:0 .0625rem}.mwan-id[data-snug="1"]{margin:0 -.1875rem;padding:0}
+        .mwan-id span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;transition:opacity .14s ease-out}
+        .mwan-rank{position:absolute;left:.375rem;right:.375rem;bottom:2.875rem;z-index:4;display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
+        .mwan-rank svg{flex:none;width:1rem;height:1rem}
+        .mwan-rank i{margin-left:auto;font-style:normal;font-size:max(.75rem,9px);line-height:.875rem;font-weight:700;color:var(--color-orange-500,#faa21e);-webkit-text-stroke:.1875rem var(--color-midnight-500,#2c2e45);paint-order:stroke fill}
+        .mwan-meter{position:relative;overflow:hidden;border-radius:.1875rem;background:var(--color-midnight-800,#191a24);text-align:center;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;--c:var(--color-burble-350,#a272e4);--ink:#1c0f33}
+        .mwan-meter>*,.mwan-meter span{position:absolute;inset:0;overflow:hidden;text-overflow:ellipsis}
+        .mwan-fill{background:var(--c);box-shadow:inset 0 -.1875rem 0 rgba(0,0,0,.14);color:var(--ink);clip-path:inset(0 100% 0 0)}
+        .mwan-lag{background:#fff;color:#2c2e45;clip-path:inset(0 100% 0 0)}
+        .mwan-lag[data-up="1"]{background:var(--color-jade-100,#d5f3ed)}
+        .mwan-drawn{visibility:hidden}
+        .mwan-hp{height:1.0625rem;font-size:.8125rem;line-height:1.0625rem;--c:var(--color-hitpoints,#2fc4a7);--ink:#06281f}
+        .mwan-hp[data-state="low"]{--c:var(--color-scarlet-400,#d95c64);--ink:#2b0508}
+        .mwan-mp{height:.875rem;margin-top:.125rem;font-size:max(.71875rem,9px);line-height:.9375rem;--c:var(--color-manapoints,#4aa3e6);--ink:#06203a}
+        [data-mwan-gone] :is(.mwan-hp,.mwan-mp){--c:var(--color-neutral-500,#8d8f9c)}
+        .mwan-act{display:flex;gap:.25rem;align-items:center;height:1.1875rem}
+        .mwan-pic{flex:none;width:1.1875rem;height:1.1875rem;padding:.0625rem;border-radius:.25rem;background:var(--color-midnight-800,#191a24)}
+        .mwan-pic svg,.mwan-chip svg,.mwan-face svg,.mwan-with svg{display:block;width:100%;height:100%}
+        .mwan-cast{flex:1;min-width:0;height:1.0625rem;font-size:max(.75rem,9px);line-height:1.0625rem;font-weight:500;--hot:#d9c0ff}
+        .mwan-cast span{padding:0 .1875rem}.mwan-cast[data-bare="1"] span{padding:0}
+        .mwan-cast[data-kind="ability"]{--c:#eda33c;--ink:#2e1902;--hot:#ffdc9e}
+        .mwan-cast .mwan-lag{background:var(--hot);color:var(--ink);z-index:2}
+        .mwan-chips{display:flex;gap:.1875rem;align-items:center;height:1.0625rem;margin-top:.25rem;font-size:max(.75rem,9px);line-height:1.0625rem;color:var(--color-space-200,#bbc5f1);white-space:nowrap;overflow:hidden}
+        .mwan-chips>span{min-width:0;margin-left:.125rem;overflow:hidden;text-overflow:ellipsis}
+        .mwan-chip{position:relative;flex:none;width:1.0625rem;height:1.0625rem;padding:.125rem .125rem .25rem;border-radius:.25rem;background:var(--color-midnight-800,#191a24);overflow:hidden;--c:var(--color-orange-500,#faa21e)}
+        .mwan-chip u{position:absolute;left:0;right:0;bottom:0;height:.125rem;background:var(--c);transform-origin:0 50%}
+        .mwan-more{flex:none;padding:0 .125rem;font-weight:700;font-size:max(.6875rem,9px)}
+        .mwan-call{
             position:absolute; left:0; top:0; display:flex; align-items:center; gap:.25rem; height:1.125rem; padding:0 .25rem 0 0;
             border-radius:.1875rem; overflow:hidden; background:var(--c); box-shadow:inset 0 -.1875rem 0 rgba(0,0,0,.14); color:var(--ink);
             font-size:max(.75rem,9px); line-height:1.125rem; font-weight:700; white-space:nowrap
         }
-        .mlc-call[data-bare]{padding:0 .1875rem}.mlc-call[data-bare="slim"]{font-weight:500}
-        .mlc-call .mlc-pic{width:1.125rem;height:1.125rem;border-radius:.1875rem}
-        .mlc-call>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-        [data-mlc-rail]{box-sizing:border-box;padding-top:3rem}
-        .mlc-rail{position:absolute;left:0;right:0;top:0;height:3rem;z-index:3;pointer-events:none}
-        .mlc-rail::before{content:"";position:absolute;left:calc(50% - var(--r));right:calc(50% - var(--r));top:1.125rem;height:.25rem;border-radius:.125rem;background:var(--color-midnight-500,#2c2e45)}
-        .mlc-gem{position:absolute;left:50%;top:1.25rem;width:.75rem;height:.75rem;margin:-.375rem;border-radius:.125rem;background:var(--color-space-300,#98a7e9);box-shadow:0 0 0 .25rem var(--color-midnight-900,#131419)}
-        .mlc-token{position:absolute;left:50%;top:1.25rem;width:1.75rem;height:1.75rem;margin:-.875rem;--c:var(--color-space-300,#98a7e9)}
-        .mlc-token[data-side="them"]{--c:var(--color-scarlet-400,#d95c64)}
-        .mlc-token[data-held="held"]{filter:grayscale(1) brightness(.7)}
-        .mlc-face{width:100%;height:100%;padding:.125rem;border-radius:.375rem;background:var(--color-midnight-400,#323450);box-shadow:inset 0 0 0 .125rem var(--c),0 0 0 .125rem var(--color-midnight-900,#131419);overflow:hidden}
-        .mlc-token[data-about] .mlc-face svg{transform:scaleX(-1)}
-        .mlc-with{position:absolute;right:-.3125rem;bottom:-.6875rem;width:1rem;height:1rem;padding:.0625rem;border-radius:.25rem;background:var(--color-midnight-800,#191a24);box-shadow:0 0 0 .0625rem var(--color-midnight-900,#131419)}
-        .mlc-token[data-side="us"] .mlc-with{right:auto;left:-.3125rem}
-        .mlc-plaque{position:absolute;left:50%;top:2.1875rem;transform:translateX(-50%);padding:0 .375rem;background:var(--color-midnight-900,#131419);border-radius:.1875rem;font-size:.6875rem;line-height:.8125rem;font-weight:500;color:var(--color-space-300,#98a7e9);white-space:nowrap}
-        .mlc-plaque:empty{display:none}
-        .mlc-plaque[data-loud]:not([data-loud=""]){top:.5rem;padding:0 .25rem;color:var(--color-orange-300,#fcc778);font-weight:700;font-size:1.25rem;line-height:1.5rem;animation:mlc-say .36s ease-out}
-        .mlc-plaque[data-loud="2"]:not([data-loud=""]){color:var(--color-scarlet-300,#e8959b)}
-        .mlc-plaque[data-loud]:not([data-loud=""])::before,.mlc-plaque[data-loud]:not([data-loud=""])::after{content:"";display:inline-block;width:.4375rem;height:.4375rem;margin:0 .625rem .1875rem;border-radius:.0625rem;background:currentColor;transform:rotate(45deg)}
-        @keyframes mlc-say{0%{opacity:0;transform:translateX(-50%) scale(.5)}55%{opacity:1;transform:translateX(-50%) scale(1.14)}}
-        .mlc-chest{
+        .mwan-call[data-bare]{padding:0 .1875rem}.mwan-call[data-bare="slim"]{font-weight:500}
+        .mwan-call .mwan-pic{width:1.125rem;height:1.125rem;border-radius:.1875rem}
+        .mwan-call>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+        [data-mwan-rail]{box-sizing:border-box;padding-top:3rem}
+        .mwan-rail{position:absolute;left:0;right:0;top:0;height:3rem;z-index:3;pointer-events:none}
+        .mwan-rail::before{content:"";position:absolute;left:calc(50% - var(--r));right:calc(50% - var(--r));top:1.125rem;height:.25rem;border-radius:.125rem;background:var(--color-midnight-500,#2c2e45)}
+        .mwan-gem{position:absolute;left:50%;top:1.25rem;width:.75rem;height:.75rem;margin:-.375rem;border-radius:.125rem;background:var(--color-space-300,#98a7e9);box-shadow:0 0 0 .25rem var(--color-midnight-900,#131419)}
+        .mwan-token{position:absolute;left:50%;top:1.25rem;width:1.75rem;height:1.75rem;margin:-.875rem;--c:var(--color-space-300,#98a7e9)}
+        .mwan-token[data-side="them"]{--c:var(--color-scarlet-400,#d95c64)}
+        .mwan-token[data-held="held"]{filter:grayscale(1) brightness(.7)}
+        .mwan-face{width:100%;height:100%;padding:.125rem;border-radius:.375rem;background:var(--color-midnight-400,#323450);box-shadow:inset 0 0 0 .125rem var(--c),0 0 0 .125rem var(--color-midnight-900,#131419);overflow:hidden}
+        .mwan-token[data-about] .mwan-face svg{transform:scaleX(-1)}
+        .mwan-with{position:absolute;right:-.3125rem;bottom:-.6875rem;width:1rem;height:1rem;padding:.0625rem;border-radius:.25rem;background:var(--color-midnight-800,#191a24);box-shadow:0 0 0 .0625rem var(--color-midnight-900,#131419)}
+        .mwan-token[data-side="us"] .mwan-with{right:auto;left:-.3125rem}
+        .mwan-plaque{position:absolute;left:50%;top:2.1875rem;transform:translateX(-50%);padding:0 .375rem;background:var(--color-midnight-900,#131419);border-radius:.1875rem;font-size:.6875rem;line-height:.8125rem;font-weight:500;color:var(--color-space-300,#98a7e9);white-space:nowrap}
+        .mwan-plaque:empty{display:none}
+        .mwan-plaque[data-loud]:not([data-loud=""]){top:.5rem;padding:0 .25rem;color:var(--color-orange-300,#fcc778);font-weight:700;font-size:1.25rem;line-height:1.5rem;animation:mwan-say .36s ease-out}
+        .mwan-plaque[data-loud="2"]:not([data-loud=""]){color:var(--color-scarlet-300,#e8959b)}
+        .mwan-plaque[data-loud]:not([data-loud=""])::before,.mwan-plaque[data-loud]:not([data-loud=""])::after{content:"";display:inline-block;width:.4375rem;height:.4375rem;margin:0 .625rem .1875rem;border-radius:.0625rem;background:currentColor;transform:rotate(45deg)}
+        @keyframes mwan-say{0%{opacity:0;transform:translateX(-50%) scale(.5)}55%{opacity:1;transform:translateX(-50%) scale(1.14)}}
+        .mwan-chest{
             position:absolute; box-sizing:border-box; translate:-50% -50%; padding:.1875rem; border-radius:.375rem;
             background:var(--color-orange-800,#64410b);
             box-shadow:inset 0 0 0 .125rem var(--color-orange-500,#faa21e),0 0 0 .125rem var(--color-midnight-900,#131419);
-            animation:mlc-chest 2.1s ease-out both
+            animation:mwan-chest 2.1s ease-out both
         }
-        .mlc-chest svg{display:block;width:100%;height:100%}
-        @keyframes mlc-chest{0%{opacity:0;transform:translateY(1.5rem) scale(.4)}12%{opacity:1;transform:translateY(-.125rem) scale(1.15)}20%{transform:none}86%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-.375rem)}}
-        [data-mlc-fit]>[class*="BattlePanel_combatUnitGrid"]{grid-template-columns:repeat(var(--mlc-n),var(--mlc-w))!important}
-        [data-mlc-fit] [class*="CombatUnit_combatUnit"]{width:var(--mlc-w)!important}
-        [data-mlc-fit] [class*="CombatUnit_model"]{grid-template-rows:var(--mlc-m)!important}
-        [data-mlc-fit] [class*="CombatUnit_unitIconContainer"]:not([class*="CombatUnit_player"]){width:var(--mlc-i)!important;height:var(--mlc-i)!important}
-        [data-mlc-fit]:not([data-mlc-fit="0"]) [class*="CombatUnit_status"]{display:none}
-        [data-mlc-fit]:not([data-mlc-fit="0"]) :is([class*="ManapointsBar_"],[class*="CombatUnit_model"]+*){overflow:hidden;color:transparent!important}
-        [data-mlc-fit="1"] [class*="CombatUnit_name"]{height:1.125rem!important;font-size:max(.75rem,9px)!important;line-height:1.125rem!important}
-        [data-mlc-fit="1"] [class*="CombatUnit_combatUnit"]>[class*="HitpointsBar_"]{height:.9375rem!important;min-height:0;font-size:.8125rem;line-height:.9375rem}
-        [data-mlc-fit="1"] [class*="CombatUnit_combatUnit"]>[class*="ManapointsBar_"]{height:.375rem!important;min-height:0}
-        [data-mlc-fit="1"] [class*="CombatUnit_model"]+*{height:.5625rem!important;min-height:0}
-        [data-mlc-fit="2"] [class*="CombatUnit_name"]{display:none}
-        [data-mlc-fit="2"] [class*="CombatUnit_combatUnit"]>[class*="HitpointsBar_"]{height:.5rem!important;min-height:0;overflow:hidden;color:transparent!important}
-        [data-mlc-fit="2"] [class*="CombatUnit_combatUnit"]>[class*="ManapointsBar_"]{height:.25rem!important;min-height:0}
-        [data-mlc-fit="2"] [class*="CombatUnit_model"]+*{height:.375rem!important;min-height:0}
-        [data-mlc-fit="1"] .mlc-hud{padding:.125rem .25rem .1875rem}[data-mlc-fit="2"] .mlc-hud{padding:.125rem .1875rem}
-        :is([data-mlc-fit="1"],[data-mlc-fit="2"]) :is(.mlc-chips,.mlc-act .mlc-pic,.mlc-act span,.mlc-mp span),[data-mlc-fit="2"] :is(.mlc-id,.mlc-hp span){display:none!important}
-        [data-mlc-fit="1"] .mlc-id{height:1.0625rem;font-size:max(.75rem,9px);line-height:1.0625rem}
-        [data-mlc-fit="1"] .mlc-hp{height:.875rem;line-height:.875rem}[data-mlc-fit="1"] .mlc-mp{height:.25rem}[data-mlc-fit="1"] .mlc-act,[data-mlc-fit="1"] .mlc-cast{height:.3125rem}
-        [data-mlc-fit="2"] .mlc-hp{height:.375rem}[data-mlc-fit="2"] .mlc-mp{height:.1875rem;margin-top:.0625rem}[data-mlc-fit="2"] .mlc-act,[data-mlc-fit="2"] .mlc-cast{height:.25rem}
-        [data-mlc-fit="1"] .mlc-rank{bottom:.625rem}[data-mlc-fit="2"] .mlc-rank{left:.1875rem;right:.1875rem;bottom:.4375rem}
-        [data-mlc-fit] [data-mlc="on"]>[class*="CountdownOverlay_"]{padding-top:.125rem;font-size:1rem;line-height:1.125rem;white-space:nowrap}
-        [data-mlc-fit="1"] [data-mlc="on"]>[class*="CountdownOverlay_"]{top:2.625rem}
-        [data-mlc-fit="2"] [data-mlc="on"]>[class*="CountdownOverlay_"]{top:.75rem;font-size:max(.75rem,9px);line-height:1rem}
-        [data-mlc-fit="2"] [data-mlc="on"]>[class*="CountdownOverlay_"] span>span:first-child{display:none}
-        .mlc-quick{position:absolute;top:.375rem;right:.375rem;z-index:4;display:flex;gap:.25rem}
-        .mlc-quick button{display:block;width:1.75rem;height:1.75rem;padding:.3125rem;border:0;border-radius:var(--radius-sm,.25rem);background:var(--color-midnight-500,#2c2e45);cursor:pointer}
-        .mlc-quick button:hover{background:var(--color-midnight-300,#393a5b)}
-        .mlc-quick button{position:relative}
-        @media (pointer:coarse){.mlc-quick button::after{content:"";position:absolute;inset:-.375rem -.375rem -1rem -1rem}}
-        .mlc-quick svg{display:block;width:100%;height:100%;pointer-events:none}
-        .mlc-quick button[data-off="1"] svg{filter:grayscale(1) brightness(.6)}
-        [data-mlc-quick]:not([data-mlc-rail]):not([data-mlc-tight]){box-sizing:border-box;padding-top:2.375rem}
-        [data-mlc-tight="full"]>.mlc-quick{display:none}
+        .mwan-chest svg{display:block;width:100%;height:100%}
+        @keyframes mwan-chest{0%{opacity:0;transform:translateY(1.5rem) scale(.4)}12%{opacity:1;transform:translateY(-.125rem) scale(1.15)}20%{transform:none}86%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-.375rem)}}
+        [data-mwan-fit]>[class*="BattlePanel_combatUnitGrid"]{grid-template-columns:repeat(var(--mwan-n),var(--mwan-w))!important}
+        [data-mwan-fit] [class*="CombatUnit_combatUnit"]{width:var(--mwan-w)!important}
+        [data-mwan-fit] [class*="CombatUnit_model"]{grid-template-rows:var(--mwan-m)!important}
+        [data-mwan-fit] [class*="CombatUnit_unitIconContainer"]:not([class*="CombatUnit_player"]){width:var(--mwan-i)!important;height:var(--mwan-i)!important}
+        [data-mwan-fit]:not([data-mwan-fit="0"]) [class*="CombatUnit_status"]{display:none}
+        [data-mwan-fit]:not([data-mwan-fit="0"]) :is([class*="ManapointsBar_"],[class*="CombatUnit_model"]+*){overflow:hidden;color:transparent!important}
+        [data-mwan-fit="1"] [class*="CombatUnit_name"]{height:1.125rem!important;font-size:max(.75rem,9px)!important;line-height:1.125rem!important}
+        [data-mwan-fit="1"] [class*="CombatUnit_combatUnit"]>[class*="HitpointsBar_"]{height:.9375rem!important;min-height:0;font-size:.8125rem;line-height:.9375rem}
+        [data-mwan-fit="1"] [class*="CombatUnit_combatUnit"]>[class*="ManapointsBar_"]{height:.375rem!important;min-height:0}
+        [data-mwan-fit="1"] [class*="CombatUnit_model"]+*{height:.5625rem!important;min-height:0}
+        [data-mwan-fit="2"] [class*="CombatUnit_name"]{display:none}
+        [data-mwan-fit="2"] [class*="CombatUnit_combatUnit"]>[class*="HitpointsBar_"]{height:.5rem!important;min-height:0;overflow:hidden;color:transparent!important}
+        [data-mwan-fit="2"] [class*="CombatUnit_combatUnit"]>[class*="ManapointsBar_"]{height:.25rem!important;min-height:0}
+        [data-mwan-fit="2"] [class*="CombatUnit_model"]+*{height:.375rem!important;min-height:0}
+        [data-mwan-fit="1"] .mwan-hud{padding:.125rem .25rem .1875rem}[data-mwan-fit="2"] .mwan-hud{padding:.125rem .1875rem}
+        :is([data-mwan-fit="1"],[data-mwan-fit="2"]) :is(.mwan-chips,.mwan-act .mwan-pic,.mwan-act span,.mwan-mp span),[data-mwan-fit="2"] :is(.mwan-id,.mwan-hp span){display:none!important}
+        [data-mwan-fit="1"] .mwan-id{height:1.0625rem;font-size:max(.75rem,9px);line-height:1.0625rem}
+        [data-mwan-fit="1"] .mwan-hp{height:.875rem;line-height:.875rem}[data-mwan-fit="1"] .mwan-mp{height:.25rem}[data-mwan-fit="1"] .mwan-act,[data-mwan-fit="1"] .mwan-cast{height:.3125rem}
+        [data-mwan-fit="2"] .mwan-hp{height:.375rem}[data-mwan-fit="2"] .mwan-mp{height:.1875rem;margin-top:.0625rem}[data-mwan-fit="2"] .mwan-act,[data-mwan-fit="2"] .mwan-cast{height:.25rem}
+        [data-mwan-fit="1"] .mwan-rank{bottom:.625rem}[data-mwan-fit="2"] .mwan-rank{left:.1875rem;right:.1875rem;bottom:.4375rem}
+        [data-mwan-fit] [data-mwan="on"]>[class*="CountdownOverlay_"]{padding-top:.125rem;font-size:1rem;line-height:1.125rem;white-space:nowrap}
+        [data-mwan-fit="1"] [data-mwan="on"]>[class*="CountdownOverlay_"]{top:2.625rem}
+        [data-mwan-fit="2"] [data-mwan="on"]>[class*="CountdownOverlay_"]{top:.75rem;font-size:max(.75rem,9px);line-height:1rem}
+        [data-mwan-fit="2"] [data-mwan="on"]>[class*="CountdownOverlay_"] span>span:first-child{display:none}
     `;
 
     // ───────────────────────── settings ─────────────────────────
     const ONOFF = [[true, T('On', '开')], [false, T('Off', '关')]];
-    /** Everything that can be changed: [title, [[key, label, what it does, choices, spell it out]]]. It fills a tab of the game's own Settings page, and the window behind the cog in battle */
+    /** Everything that can be changed: [title, [[key, label, what it does, choices, spell it out]]]. It fills a tab of the game's own Settings page */
     const OPTIONS = [
         [T('Characters', '角色'), [
             ['casts', T('Attack moves', '攻击动作'), T('A move of its own for every ability, or one plain swing for all', '每个技能使用独立动作，或统一使用简单动作'), [[true, T('Unique', '独立')], [false, T('Simple', '简单')]]],
@@ -9133,7 +9173,6 @@
             ['numbers', T('Damage numbers', '伤害数字'), T('Numbers that land with the blow', '随打击出现的数字')],
             ['callouts', T('Ability names', '技能名称'), T('The name of an ability as it is used', '使用技能时显示其名称')],
             ['chips', T('Status icons', '状态图标'), T('Small icons with the time left, on the new cards', '新卡片上带剩余时间的小图标')],
-            ['buttons', T('Settings cog', '设置按钮'), T('A cog in the battle that opens these settings', '在战斗中显示打开本设置的齿轮')],
         ]],
         [T('Skill pages', '技能页面'), [
             ['work', T('Animated scene', '动画场景'), T('Your character at work above the list of actions', '在动作列表上方显示角色工作')],
@@ -9168,29 +9207,29 @@
     }
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls.trim(); if (text) e.textContent = text; return e; };
     function fillOptions(root) {
-        const keep = document.activeElement && root.contains(document.activeElement) ? document.activeElement.dataset.mlc : null, cols = el('div', 'mlc-cols');
+        const keep = document.activeElement && root.contains(document.activeElement) ? document.activeElement.dataset.mwan : null, cols = el('div', 'mwan-cols');
         const option = ([key, name, about, choices, plain], idle) => {
-            const list = choices || ONOFF, row = el('label', 'mlc-opt' + (idle ? ' mlc-idle' : '')), pick = el('select', 'mlc-select'), label = el('span', 'mlc-label', name + T(':', '：'));
-            pick.dataset.mlc = key; row.title = about; list.forEach(([value, text], i) => { const o = el('option', '', text); o.value = i; pick.append(o); }); pick.value = String(Math.max(0, list.findIndex(([value]) => value === cfg[key])));
+            const list = choices || ONOFF, row = el('label', 'mwan-opt' + (idle ? ' mwan-idle' : '')), pick = el('select', 'mwan-select'), label = el('span', 'mwan-label', name + T(':', '：'));
+            pick.dataset.mwan = key; row.title = about; list.forEach(([value, text], i) => { const o = el('option', '', text); o.value = i; pick.append(o); }); pick.value = String(Math.max(0, list.findIndex(([value]) => value === cfg[key])));
             const why = idle && cfg.on && WHY[key]; if (plain || why) label.append(el('small', '', why || about)); pick.addEventListener('change', () => setOption(key, list[+pick.value][0])); row.append(label, pick); return row;
         };
-        const main = el('div', 'mlc-grid mlc-main'); main.append(option(['on', root.classList.contains('mlc-content') ? T('Enabled', '启用') : T('Living Combat', '动态战斗'), T('Everything on this page, on or off at once', '一键开启或关闭本页全部功能'), null, true], false));
-        for (const [title, rows] of OPTIONS) { const grid = el('div', 'mlc-grid'), group = el('section', 'mlc-group'); group.append(el('div', 'mlc-sec', title), grid); cols.append(group); for (const r of rows) grid.append(option(r, inert(r[0]))); }
-        const group = el('section', 'mlc-group'), who = (name, text) => { if (text) { const row = el('div', 'mlc-worn'); row.append(el('b', '', name), el('span', '', text)); group.append(row); } };
-        group.append(el('div', 'mlc-sec', T('Enhancement levels', '强化等级')));
+        const main = el('div', 'mwan-grid mwan-main'); main.append(option(['on', T('Milky Way Animated', '银河动画'), T('Everything on this page, on or off at once', '一键开启或关闭本页全部功能'), null, true], false));
+        for (const [title, rows] of OPTIONS) { const grid = el('div', 'mwan-grid'), group = el('section', 'mwan-group'); group.append(el('div', 'mwan-sec', title), grid); cols.append(group); for (const r of rows) grid.append(option(r, inert(r[0]))); }
+        const group = el('section', 'mwan-group'), who = (name, text) => { if (text) { const row = el('div', 'mwan-worn'); row.append(el('b', '', name), el('span', '', text)); group.append(row); } };
+        group.append(el('div', 'mwan-sec', T('Enhancement levels', '强化等级')));
         if (me.name) who(me.name, levelLine(me.gear, me.gear.lv) || T('Nothing equipped', '未装备'));
         const tools = Object.keys(SKILLS).filter((k) => me.tools[k]).map((k) => (isZH ? TITLES[k][1] : k[0].toUpperCase() + k.slice(1)) + ' +' + me.tools[k].lv);
         if (tools.length) who(T('Tools', '工具'), tools.join(', '));
         for (const u of battle.players) if (u.name !== me.name) who(u.name, u.wears ? levelLine(u.wears, u.levels) : GEAR_STATUS[u.gearStatus] || GEAR_STATUS.unseen);
         if (group.children.length > 1) cols.append(group);
-        const reset = el('button', 'mlc-button ' + gameClass('Button_button'), T('Restore defaults', '恢复默认')), foot = el('div', 'mlc-end'); reset.type = 'button'; reset.dataset.mlc = 'reset';
-        reset.addEventListener('click', () => { Object.assign(cfg, DEFAULTS); saveCfg(); FX.wipe(); Stage.reset(); Stage.refreshLooks(); }); foot.append(reset, el('span', '', 'Living Combat v' + VERSION + T(' by McPeyen', ' 作者 McPeyen')));
+        const reset = el('button', 'mwan-button ' + gameClass('Button_button'), T('Restore defaults', '恢复默认')), foot = el('div', 'mwan-end'); reset.type = 'button'; reset.dataset.mwan = 'reset';
+        reset.addEventListener('click', () => { Object.assign(cfg, DEFAULTS); saveCfg(); FX.wipe(); Stage.reset(); Stage.refreshLooks(); }); foot.append(reset, el('span', '', 'Milky Way Animated v' + VERSION + T(' by McPeyen', ' 作者 McPeyen')));
         root.replaceChildren(main, cols, foot);
-        if (keep) { const e = $$('[data-mlc]', root).find((x) => x.dataset.mlc === keep); if (e) e.focus({ preventScroll: true }); }
+        if (keep) { const e = $$('[data-mwan]', root).find((x) => x.dataset.mwan === keep); if (e) e.focus({ preventScroll: true }); }
     }
 
     /**
-     * The game's own classes for windows and buttons, so ours look like the rest of it. Their endings change with every release, so they
+     * The game's own classes for buttons, so ours look like the rest of it. Their endings change with every release, so they
      * are looked up in the game's style sheet. Where one is missing the plain look in our own styles stands in.
      */
     const gameClass = (() => {
@@ -9201,41 +9240,11 @@
                 for (const sheet of document.styleSheets) {
                     let rules = null;
                     try { rules = sheet.cssRules; } catch (e) { continue; } // from another site: not readable
-                    for (const r of rules || []) for (const m of (r.selectorText || '').matchAll(/\.((?:Modal|Button)_[A-Za-z]+)(__[\w-]+)/g)) known[m[1]] = known[m[1]] || m[1] + m[2];
+                    for (const r of rules || []) for (const m of (r.selectorText || '').matchAll(/\.(Button_[A-Za-z]+)(__[\w-]+)/g)) known[m[1]] = known[m[1]] || m[1] + m[2];
                 }
             }
             return known[stem] || '';
         };
-    })();
-
-    /** The settings window, for when the Settings page is not at hand */
-    const Settings = (() => {
-        let host = null, body = null, opener = null, panel = null;
-        const onKey = (e) => {
-            if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
-            if (e.key !== 'Tab') return; // keep the focus inside
-            const all = $$('button,select', host), a = document.activeElement, first = all[0], last = all[all.length - 1];
-            if (e.shiftKey ? a === first : a === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
-        };
-        function open() {
-            if (host) return;
-            opener = document.activeElement;
-            host = el('div', 'mlc-modal ' + gameClass('Modal_modalContainer'));
-            const shade = el('div', 'mlc-shade ' + gameClass('Modal_background')), box = el('div', 'mlc-dialog ' + gameClass('Modal_modal')), x = el('button', 'mlc-x'), title = el('div', 'mlc-title', T('Living Combat', '动态战斗'));
-            box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', T('Living Combat settings', '动态战斗设置'));
-            x.type = 'button'; x.setAttribute('aria-label', T('Close', '关闭'));
-            x.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 4L20 20M20 4L4 20" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>';
-            body = el('div', 'mlc-content');
-            box.append(title, x, body); host.append(shade, box);
-            shade.addEventListener('click', close); x.addEventListener('click', close); host.addEventListener('keydown', onKey);
-            document.body.append(host);
-            fillOptions(body); box.style.setProperty('--bg', getComputedStyle(box).backgroundColor); body.addEventListener('scroll', more, { passive: true }); addEventListener('resize', more); more(); x.focus({ preventScroll: true });
-        }
-        /** As long as there is more below, the lower edge fades out */
-        function more() { if (body) body.parentNode.toggleAttribute('data-more', body.scrollHeight - body.scrollTop - body.clientHeight > 6); }
-        function close() { if (!host) return; removeEventListener('resize', more); host.remove(); host = body = null; if (opener && opener.isConnected) opener.focus({ preventScroll: true }); opener = null; }
-        const update = () => { if (body) { fillOptions(body); more(); } if (panel && panel.isConnected) fillOptions(panel); };
-        return { open, close, update, page(p) { panel = p; fillOptions(p); } };
     })();
 
     /**
@@ -9246,81 +9255,53 @@
         let key = null, panel = null, tabs = null, wanted = false;
         function show(on) {
             wanted = on; if (!tabs || !key) return;
-            if (on) { tabs.dataset.mlcTab = 'on'; Settings.page(panel); } else delete tabs.dataset.mlcTab;
+            if (on) { tabs.dataset.mwanTab = 'on'; fillOptions(panel); } else delete tabs.dataset.mwanTab;
             key.classList.toggle('Mui-selected', on); key.setAttribute('aria-selected', String(on)); key.tabIndex = on ? 0 : -1;
         }
         function check() {
             if (key && key.isConnected && panel.isConnected) return;
-            if (key) { key.remove(); panel.remove(); if (tabs) delete tabs.dataset.mlcTab; key = panel = tabs = null; wanted = false; }
+            if (key) { key.remove(); panel.remove(); if (tabs) delete tabs.dataset.mwanTab; key = panel = tabs = null; wanted = false; }
             const page = $('[class*="SettingsPanel_settingsPanel"]'), root = page && $('[class*="TabsComponent_tabsComponent"]', page), list = root && $('[role="tablist"]', root), own = list && $$('[role="tab"]', list), panels = root && $('[class*="TabsComponent_tabPanelsContainer"]', root);
             if (!panels || !own.length) return;
-            tabs = root; key = own[own.length - 1].cloneNode(false); key.removeAttribute('id'); key.removeAttribute('aria-controls'); key.classList.remove('Mui-selected'); key.classList.add('mlc-key'); key.textContent = T('Living Combat', '动态战斗');
-            panel = el('div', 'mlc-panel'); panel.setAttribute('role', 'tabpanel');
+            tabs = root; key = own[own.length - 1].cloneNode(false); key.removeAttribute('id'); key.removeAttribute('aria-controls'); key.classList.remove('Mui-selected'); key.classList.add('mwan-key'); key.textContent = T('Milky Way Animated', '银河动画');
+            panel = el('div', 'mwan-panel'); panel.setAttribute('role', 'tabpanel');
             key.addEventListener('click', () => show(true)); list.addEventListener('click', (e) => { const t = e.target.closest('[role="tab"]'); if (t && t !== key) show(false); }, true);
             list.append(key); panels.append(panel); show(false);
         }
         /** The page is built when it is opened, so look again right after a click */
         const watch = () => document.addEventListener('click', () => { for (const ms of [0, 60, 250]) setTimeout(Stage.sync, ms); }, true);
-        return { check, watch, open: () => { if (key) show(true); }, get on() { return wanted; } };
-    })();
-
-    /** A cog in the corner of the battle */
-    const Controls = (() => {
-        let host = null, area = null;
-        function attach(a) {
-            if (!cfg.buttons) { detach(); return; }
-            if (host && host.isConnected && area === a) return;
-            detach(); area = a;
-            const cog = el('button'); cog.type = 'button'; cog.title = T('Living Combat settings', '动态战斗设置'); cog.setAttribute('aria-label', cog.title); cog.append(Sprites.icon('misc', 'settings')); cog.addEventListener('click', Settings.open);
-            host = el('div', 'mlc-quick'); host.append(cog); a.append(host); a.dataset.mlcQuick = 'on';
-        }
-        function detach() { if (host) host.remove(); if (area) delete area.dataset.mlcQuick; host = area = null; }
-        return { attach, detach, update() { if (host && !cfg.buttons) detach(); } };
+        return { check, watch, update() { if (wanted && panel.isConnected) fillOptions(panel); } };
     })();
 
     const SETTINGS_CSS = `
-        [data-mlc-tab="on"] [class*="TabsComponent_tabPanelsContainer"]>:not(.mlc-panel){display:none!important}
-        [data-mlc-tab="on"] [class*="TabsComponent_tabsContainer"] [role="tab"].Mui-selected:not(.mlc-key){background:var(--color-midnight-500,#2c2e45)!important}
-        [data-mlc-tab="on"] [class*="TabsComponent_tabsContainer"] [role="tab"].Mui-selected:not(.mlc-key):hover{background:var(--color-midnight-300,#393a5b)!important}
-        .mlc-key{white-space:nowrap}
-        .mlc-panel{display:none}[data-mlc-tab="on"] .mlc-panel{display:block}
-        .mlc-panel,.mlc-content{container-type:inline-size;box-sizing:border-box;padding:.75rem 1rem 1rem;font-size:.875rem;line-height:1.25;color:var(--color-neutral-100,#e7e7e7)}
-        .mlc-cols{columns:17.5rem 3;column-gap:1.5rem;max-width:62rem;margin:0 auto}
-        .mlc-group{break-inside:avoid;padding-bottom:1.125rem}
-        .mlc-sec{margin-bottom:.625rem;padding-bottom:.25rem;border-bottom:1px solid var(--color-divider,#323450);font-size:1rem;font-weight:600;text-align:center}
-        .mlc-grid{display:grid;grid-template-columns:1fr auto;gap:.5rem .625rem;align-items:center}
-        .mlc-opt{display:contents;cursor:pointer}
-        .mlc-label{min-width:0;text-align:right;overflow-wrap:anywhere}
-        .mlc-label small{display:block;text-wrap:balance;font-size:max(.75rem,10px);line-height:${isZH ? 1.4 : 1.2};color:var(--color-space-300,#98a7e9)}
-        .mlc-main{justify-content:center;grid-template-columns:auto auto;max-width:62rem;margin:0 auto 1rem;padding-bottom:.875rem;border-bottom:1px solid var(--color-divider,#323450)}
-        .mlc-main .mlc-label{font-weight:600}.mlc-main small{font-weight:400}
-        @container (max-width:36.4rem){.mlc-main{grid-template-columns:1fr auto}}
-        .mlc-idle>*{opacity:.45}
-        .mlc-select{
+        [data-mwan-tab="on"] [class*="TabsComponent_tabPanelsContainer"]>:not(.mwan-panel){display:none!important}
+        [data-mwan-tab="on"] [class*="TabsComponent_tabsContainer"] [role="tab"].Mui-selected:not(.mwan-key){background:var(--color-midnight-500,#2c2e45)!important}
+        [data-mwan-tab="on"] [class*="TabsComponent_tabsContainer"] [role="tab"].Mui-selected:not(.mwan-key):hover{background:var(--color-midnight-300,#393a5b)!important}
+        .mwan-key{white-space:nowrap}
+        .mwan-panel{display:none}[data-mwan-tab="on"] .mwan-panel{display:block}
+        .mwan-panel{container-type:inline-size;box-sizing:border-box;padding:.75rem 1rem 1rem;font-size:.875rem;line-height:1.25;color:var(--color-neutral-100,#e7e7e7)}
+        .mwan-cols{columns:17.5rem 3;column-gap:1.5rem;max-width:62rem;margin:0 auto}
+        .mwan-group{break-inside:avoid;padding-bottom:1.125rem}
+        .mwan-sec{margin-bottom:.625rem;padding-bottom:.25rem;border-bottom:1px solid var(--color-divider,#323450);font-size:1rem;font-weight:600;text-align:center}
+        .mwan-grid{display:grid;grid-template-columns:1fr auto;gap:.5rem .625rem;align-items:center}
+        .mwan-opt{display:contents;cursor:pointer}
+        .mwan-label{min-width:0;text-align:right;overflow-wrap:anywhere}
+        .mwan-label small{display:block;text-wrap:balance;font-size:max(.75rem,10px);line-height:${isZH ? 1.4 : 1.2};color:var(--color-space-300,#98a7e9)}
+        .mwan-main{justify-content:center;grid-template-columns:auto auto;max-width:62rem;margin:0 auto 1rem;padding-bottom:.875rem;border-bottom:1px solid var(--color-divider,#323450)}
+        .mwan-main .mwan-label{font-weight:600}.mwan-main small{font-weight:400}
+        @container (max-width:36.4rem){.mwan-main{grid-template-columns:1fr auto}}
+        .mwan-idle>*{opacity:.45}
+        .mwan-select{
             appearance:none; -webkit-appearance:none; width:8.5rem; max-width:100%; height:var(--form-control-height-normal,1.875rem); margin:0;
             padding:.25rem 1.25rem .25rem .375rem; border:0; border-radius:.125rem;
             background:var(--color-space-100,#dde2f8) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E") no-repeat right 0 center/1.375rem;
             color:#000; font:inherit; font-weight:500; text-overflow:ellipsis; cursor:pointer
         }
-        .mlc-select option{background:#fff;color:#000}
-        .mlc-select:focus-visible,.mlc-quick button:focus-visible,.mlc-x:focus-visible,.mlc-button:focus-visible{outline:2px solid var(--color-space-300,#98a7e9);outline-offset:1px}
-        .mlc-worn{padding-bottom:.5rem;font-size:.8125rem;text-align:center;text-wrap:balance}.mlc-worn b{display:block;font-weight:600;overflow-wrap:anywhere}.mlc-worn span{color:var(--color-space-300,#98a7e9)}
-        .mlc-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem 1rem;padding-top:.5rem;font-size:.75rem;color:var(--color-space-300,#98a7e9)}
-        :where(.mlc-button){min-height:2rem;padding:0 .875rem;border:0;border-radius:.25rem;background:var(--color-space-600,#4357af);color:#fff;font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
-        .mlc-modal{position:fixed!important;inset:0!important;display:flex!important;align-items:center;justify-content:center;z-index:1200;margin:0;padding:0}
-        .mlc-shade{position:absolute!important;inset:0!important}
-        :where(.mlc-shade){background:var(--color-midnight-900,#131419);opacity:.8}
-        :where(.mlc-dialog){background:var(--color-midnight-700,#20212f);border:1px solid var(--color-space-300,#98a7e9);border-radius:.5rem;color:var(--color-neutral-100,#e7e7e7)}
-        .mlc-dialog{
-            position:relative!important; inset:auto!important; transform:none!important; display:flex!important; flex-direction:column;
-            box-sizing:border-box; width:min(44rem,calc(100vw - 1.5rem))!important; min-width:0; max-width:none; height:auto;
-            max-height:calc(100vh - 3rem); max-height:calc(100dvh - 3rem); margin:0!important; padding:.875rem 0 0!important;
-            overflow:hidden!important; text-align:left
-        }
-        .mlc-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-top:.375rem}
-        .mlc-dialog[data-more]::after{content:"";position:absolute;left:0;right:.75rem;bottom:0;height:3.5rem;border-radius:0 0 0 .5rem;background:linear-gradient(transparent,var(--bg,#20212f) 78%);pointer-events:none}
-        .mlc-title{flex:none;padding:0 3rem .5rem;text-align:center;font-size:1.125rem;font-weight:600}
-        .mlc-x{position:absolute;right:.375rem;top:.375rem;display:grid;place-items:center;width:2.25rem;height:2.25rem;padding:0;border:0;background:transparent;color:inherit;cursor:pointer}
+        .mwan-select option{background:#fff;color:#000}
+        .mwan-select:focus-visible,.mwan-button:focus-visible{outline:2px solid var(--color-space-300,#98a7e9);outline-offset:1px}
+        .mwan-worn{padding-bottom:.5rem;font-size:.8125rem;text-align:center;text-wrap:balance}.mwan-worn b{display:block;font-weight:600;overflow-wrap:anywhere}.mwan-worn span{color:var(--color-space-300,#98a7e9)}
+        .mwan-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem 1rem;padding-top:.5rem;font-size:.75rem;color:var(--color-space-300,#98a7e9)}
+        :where(.mwan-button){min-height:2rem;padding:0 .875rem;border:0;border-radius:.25rem;background:var(--color-space-600,#4357af);color:#fff;font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
     `;
     // ───────────────────────── reading the game's messages ─────────────────────────
     function applyOwnItems(rows) {
@@ -9422,11 +9403,11 @@
 
     // ───────────────────────── start ─────────────────────────
     const CSS_TEXT = `
-        .mlc-stage{position:absolute;inset:-32px 0 -32px -32px;pointer-events:none;z-index:3;overflow:visible}
-        .mlc-over{z-index:5}
-        .mlc-stage > canvas:not(.mlc-bars){position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-        .mlc-bars{position:absolute}
-        svg.mlc-hide,img.mlc-hide,.mlc-hide > [class*="FullAvatar_avatar__"],.mlc-hide > [class*="FullAvatar_avatarOutfit"]{visibility:hidden}
+        .mwan-stage{position:absolute;inset:-32px 0 -32px -32px;pointer-events:none;z-index:3;overflow:visible}
+        .mwan-over{z-index:5}
+        .mwan-stage > canvas:not(.mwan-bars){position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+        .mwan-bars{position:absolute}
+        svg.mwan-hide,img.mwan-hide,.mwan-hide > [class*="FullAvatar_avatar__"],.mwan-hide > [class*="FullAvatar_avatarOutfit"]{visibility:hidden}
     `;
     function start() {
         const style = document.createElement('style');
@@ -9439,9 +9420,9 @@
     }
     if (document.head && document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
 
-    window.MWILivingCombat = {
+    window.MilkyWayAnimated = {
         version: VERSION, cfg, battle, seen, me, ABILITIES, MOVES, STANCE, WCLASS, FX, receive, resolveLook, buildRig, Motion, Status, GameData, Work,
-        Settings, setOption,
+        setOption,
         fits: (name, rig) => {
             const wc = rig.wc, mv = MOVES[name];
             if ((COMBO[wc] || []).includes(name) || CRIT[wc] === name) return true;

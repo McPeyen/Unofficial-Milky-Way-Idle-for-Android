@@ -1,8 +1,8 @@
-- The game's menu is now a bar at the bottom of the screen
-- Back closes what is open in the game before leaving the app
-- Animated fights and skills are built in
+- Keep the game's layout or try Mobile View with a bottom bar
+- Back closes open panels before you leave the app
+- Milky Way Animated shows fights and skills
 - Effects and vibration for level-ups and rare finds
-- Notifications for going idle, whispers, sales and more
+- Open a character from the Characters widget or a shortcut
 - New themes, start screen and App settings
-- New script manager: install from Greasy Fork inside the app, or add a .js file
-- Scripts run on a new engine, so many more of them work
+- Install scripts from Greasy Fork inside the app or add a .js file
+- More scripts work with the new script engine

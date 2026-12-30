@@ -130,7 +130,7 @@ class MainActivity : AppCompatActivity() {
             AppSettings.KEY_LAST_GAME, AppSettings.KEY_GAME_STARTS, AppSettings.KEY_SOUND_OFFERED, AppSettings.KEY_VIEW_OFFERED -> Unit
             else -> {
                 if (key == AppSettings.KEY_FLOATING) updateFloating()
-                if (key == AppSettings.KEY_SOUND) sounds.sync()
+                if (key == AppSettings.KEY_SOUND) sounds.sync() else sounds.refresh()
                 applyBars()
                 configurePage()
             }
@@ -497,6 +497,7 @@ class MainActivity : AppCompatActivity() {
             "haptic" -> haptic(message.optString("kind"))
             "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
                 message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
+            "stream" -> if (!overlay.floating) sounds.stream(message.optString("id"))
             "viewAnswer" -> (message.opt("mobile") as? Boolean)?.let { if (viewAsked && !settings.viewOffered) settings.mobileView = it }
             "soundOffered" -> if (gameShowing && !overlay.floating && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
                 settings.soundOffered = true

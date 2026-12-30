@@ -1,49 +1,48 @@
-# Next steps: the big release
+# Next steps for the big release
 
 Written on 30 December 2026, after an audit of the app, Milky Way Animated and landscape mode.
 
 ## State on 30 December 2026, evening
 
-Everything below is on the local branch `mobile-overhaul`; nothing is pushed.
+The app changes are on the local branch `mobile-overhaul`. Nothing has been released. Milky Way Animated has its own [private repository](https://github.com/McPeyen/Milky-Way-Animated).
 
 | Milestone | State |
 |---|---|
-| 1. Safe ground | Done. `tools/check-game.mjs`, self-defence, Milky Way Animated in its own local repo (`Projects/Milky-Way-Animated`) |
-| 2. Milky Way Animated finished | The ten repairs, the last review round (7.5 to 8.5) and the repair pass are done. Two builds from one command. Open: measurements over an hour, a look in the live game |
-| 3. The new frame | Done. After the user's first test it is called Mobile View, is off by default, includes the bottom bar, and is offered once on a card. App settings are a tab in the game. Tried on an emulator with Android 14. Open: the user's second test, the real Toolasha and MWITools |
-| 4. Feel | Motion, sound (27 effects) and vibration are in. Sounds were silent for everyone whose ringer is off, and too quiet; both repaired. Open: the user's ears, an hour of fighting |
-| 5. Beyond the window | Reminders and widget are done and tested on the phone. The floating window works, but fights were too slow in it (15 pictures a second) |
-| 6. Beta and release | README, store text, changelog and tester checklist are written. Open: the user's yes, push, pre-release |
+| 1. Safe ground | Done. `tools/check-game.mjs`, self-defence and a separate repo for Milky Way Animated |
+| 2. Milky Way Animated finished | The ten repairs, last review (7.5 to 8.5) and repair pass are done. One command makes both builds. Fighters stop attacking after the last kill. The live game check and one hour of measurements are still due |
+| 3. The new frame | Classic View is the default. A card offers Mobile View once. Tested on an Android 14 emulator. The user's second test and checks with the real Toolasha and MWITools are still due |
+| 4. Feel | Motion, sound (27 effects) and vibration are in. Alchemy and enhancing are one constant magical stream. The volume and silent ringer fixes need a listening test. An hour of combat testing is still due |
+| 5. Beyond the window | The Characters widget and shortcuts need phone tests. Check battery use after an hour away. The floating window works, but fights ran at only 15 frames per second in the last test |
+| 6. Beta and release | README, store text, changelog and tester checklist are written. Waiting for the user's approval before the push and pre-release |
 
-Learnt on the way: the game marks messages that follow a scripted click as automated. Nothing of ours may press anything
-that asks the server outside a real tap; `tools/bench/tap.test.mjs` keeps watch.
+The game marks messages that follow a scripted click as automated. Only the player's own tap may trigger a request to the game server. `tools/bench/tap.test.mjs` checks this.
 
 ## Decided
 
 | Question | Decision |
 |---|---|
-| Milky Way Animated | One source with its own git repo, two builds: Greasy Fork for desktop, and the app with extras |
+| Milky Way Animated | One private repo, two builds. The desktop script is not on Greasy Fork yet. The owner will upload it after testing. The Android build has phone defaults and a frame rate setting |
 | Redesign | We own the frame (header, navigation, chat, pop-ups, landscape, motion). The game's pages inside it only get colours, spacing and touch fixes |
 | Landscape | Theatre mode |
-| Extras | Sound and haptics, floating fight window, queue and offline alarms, gestures and motion |
+| Extras | Sound and vibration, floating window, Characters widget, character shortcuts, gestures and motion |
 | Quality bar for Milky Way Animated | Repair the ten known faults, one last round with all six reviewers, one repair pass for anything under 8 |
-| Layout | Two views: Classic View, the game's own layout, is the default. Mobile View is ours, with the bottom bar in place of the sidebar. A card offers it once |
-| App settings | A tab on the game's own Settings page, no Android screen |
-| Sound | Off, offered once on a card. Follows the media volume, not the ringer |
+| Layout | Classic View, the game's own layout, is the default. Mobile View is ours, with the bottom bar in place of the sidebar. A card offers it once |
+| App settings | The game's Settings page has an **App** tab and a **Milky Way Animated** tab |
+| Sound | Off by default. Offered once on a card. Follows the media volume even with the ringer off |
 | Release | One big release. The user tests an APK after every milestone, then a public beta for about a week |
 
-Always: display only, nothing is ever sent to the game, no automation. Nothing is pushed before the user has tested it.
+The app and script are display only. They send nothing to the game server and never play for the user. Nothing is pushed before the user has tested it.
 
 ## What the audit found
 
 **The app**
 - `mobile-overhaul` is 24 commits ahead of `main`, all committed, none pushed. The APK in `app/build` is from 00:04 on 30 December, older than most of them.
-- Everything visible is injected into the game's page, and that stays so: the fights, cards and pages only exist there. Native code is for what a page cannot do (sound, vibration, alarms, widget, floating window).
+- Everything visible is injected into the game's page, and that stays so: the fights, cards and pages only exist there. Native code is for what a page cannot do (sound, vibration, widget, shortcuts, floating window).
 - We find the game's parts by class names. A game update can rename them, and nothing warns us today.
 - The game has no sound of its own.
 
 **Milky Way Animated**
-- The source parts exist only in `Milkymation/handover/workbench.zip` and a temporary folder. There is no git history.
+- At the time of the audit, the only copies of the source were in the handover archive and a temporary folder. There was no git history.
 - The app carries an older copy (551 KB) than the newest build (638 KB). `tools/bundle-milky-way-animated.mjs` patches five places in it for phones.
 - It takes its art from the game's page at run time and cuts it into limbs there. That is worth keeping: it follows the game's updates, and no copied game art ends up in a public repo. So "proper assets in the app" means sounds and our own effects, not the game's pictures.
 - Greasy Fork allows 2 MB and forbids minified code. Size is fine. A few very long lines should be broken up before publishing.
@@ -68,13 +67,13 @@ Each one ends with an APK for the user to test, and with commits on the local br
 ### 1. Safe ground
 - Put Milky Way Animated into its own local git repo: unpack the workbench, commit the 26 source parts, build scripts, test page and tests.
 - Fresh debug APK of today's state. The user plays with it, so that later faults can be told apart from present ones.
-- `tools/check-game.mjs`: reads the game's public files and lists every class name we use that no longer exists. Run before every release.
+- `tools/check-game.mjs` reads the game's public files and lists any missing class names we use. Run before every release.
 - Self-defence in `core.js`: if a part of the frame cannot find what it needs, it switches itself off and the game's own layout shows.
 
 **Done when** the source has history, the user has tested the APK, and the check passes against the live game.
 
 ### 2. Milky Way Animated finished
-- The ten repairs in `Milkymation/handover/README.md`, vanishing fighters and tiny damage numbers first.
+- The ten repairs in `docs/handover/README.md` in the script repo, vanishing fighters and tiny damage numbers first.
 - Move the five phone patches into the source as build options, then delete the patching from the bundle tool.
 - Let the script announce its moments (hit, crit, kill, skill finished, rare find) as page events. Sound, vibration and the floating window all listen to these.
 - Test sizes to add: 851 x 360 and a floating window of about 400 x 225.
@@ -101,20 +100,23 @@ Each one ends with an APK for the user to test, and with commits on the local br
 **Done when** an hour of fighting stays smooth on the Mi 9T Pro and battery use is compared with effects off.
 
 ### 5. Beyond the game's window
-- **Alarms:** when the app goes to the background, work out when the queue ends and when the offline limit is reached, and set a local alarm. No open connection needed. The game's page has the limit (`offlineHourCap`), the queue and the action speeds. Actions without a count end at the offline limit. Running out of materials or food is harder; leave it out at first and say "about".
-- **Widget:** current action, time left, and "idle" in a warning colour. It shows what was last known and never logs in by itself.
-- **Floating window:** theatre mode without rail and chat. First a half-day trial: does Android's page view keep drawing and stay connected there? If not, this one is dropped and the release goes on without it.
+- **Characters.** Remember each character the player opens. Learn them all when the player visits the game's character page.
+- **Widget.** Show up to three portraits on the **Characters** widget. A tap opens the game on that character. Never refresh on a timer.
+- **Add the widget** from the phone's widget list or from the game's **Settings** page. On the **App** tab, put **Add character widget** under **Home screen**.
+- **Shortcuts.** Show the same characters when the player holds the app icon. Let the player drag a shortcut to the home screen.
+- **Battery.** Stop the page when the player leaves the app. Do no work in the background. Send no notifications and ask for no notification permission.
+- **Floating window.** Keep the game running while the window is visible. Use theatre mode without the rail and chat. Leave it off by default.
 
-**Done when** alarms arrive with the app closed, also after a restart of the phone.
+**Done when** both ways to add the widget work, every portrait and shortcut opens the right character and fights run smoothly in the floating window. With the window off, Android's battery page should show almost no use after an hour away.
 
 ### 6. Beta and release
 - README, store text, screenshots and changelog.
 - The user's yes, then push, then a GitHub pre-release for about a week.
-- Repairs, the check from milestone 1, the release, and Milky Way Animated on Greasy Fork the same day.
+- Repairs, the check from milestone 1 and the release. The owner uploads Milky Way Animated to Greasy Fork after testing.
 
 ## Order
 
-1 comes first. 2 and 3 touch different repos and can run side by side. 4 needs the events from 2 and the frame from 3. 5 needs theatre mode; the alarms do not and can move forward at any time.
+1 comes first. 2 and 3 touch different repos and can run side by side. 4 needs the events from 2 and the frame from 3. In 5, only the floating window needs theatre mode.
 
 If this gets too long, cut in this order: widget, floating window, swiping between pages.
 
@@ -130,7 +132,5 @@ If this gets too long, cut in this order: widget, floating window, swiping betwe
 
 ## Still open
 
-- Is Milky Way Animated on Greasy Fork already? The site refused the automated check.
-- Should its repo be public?
 - Nothing in the landscape table has been seen on a real phone yet. The header on the test page is a stand-in with the game's minimum height.
 - The app's own screens (scripts, settings) were not checked in landscape.

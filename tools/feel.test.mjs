@@ -10,7 +10,7 @@ const kill = { kind: 'kill', who: 'me' }, down = { kind: 'down', on: 'me' };
 const noop = () => {};
 
 function page() {
-    let now = 0, frame, timer, back, watch;
+    let now = 0, frame, timer, back, watch, configured;
     const events = {}, posts = [], cards = [], config = { ...defaults }, app = {};
     const listen = (event, fn) => (events[event] ||= []).push(fn);
     const el = (tag, cls, text) => ({
@@ -24,7 +24,7 @@ function page() {
     const context = {
         document, config, app, stage: 'game', addEventListener: listen, onMessage: listen,
         $$: () => [], openLayers: () => document.layers || [], navEntries: () => [], buzz: noop, calm: () => true, guard: (fn) => fn,
-        addStyle: noop, onConfig: noop, onBack: (fn) => { back = fn; }, watch: (fn) => { watch = fn; },
+        addStyle: noop, onConfig: (fn) => { configured ||= fn; }, onBack: (fn) => { back = fn; }, watch: (fn) => { watch = fn; },
         performance: { now: () => now }, requestAnimationFrame: (fn) => { frame = fn; return 1; },
         setTimeout: (fn, ms) => { timer = { fn, ms }; return 1; }, clearTimeout: () => { timer = null; },
         post: (type, data) => posts.push({ type, ...data }), el, T: (en) => en,
@@ -33,7 +33,7 @@ function page() {
     const api = runInNewContext(read('celebrate') + '\n' + read('feel') + '\n;({ chooseFeel, limitFeel })', context);
     const fire = (name, e) => events[name].forEach((fn) => fn(e));
     return {
-        ...api, posts, config, cards, app, context, fire, timer: () => timer, back: () => back(), watch: () => watch(),
+        ...api, posts, config, cards, app, context, fire, timer: () => timer, back: () => back(), watch: () => watch(), configured: () => configured(),
         send: (detail) => fire('milky-way-animated', { detail }),
         hide: (hidden) => { document.hidden = hidden; fire('visibilitychange'); },
         at: (ms) => { now = ms; const fn = frame; frame = null; if (fn) fn(); },
@@ -54,7 +54,7 @@ test('weapons and skills only use known sounds', () => {
         assert.equal(choose({ ...hit, style }).id, impact);
         sounds.add(swing).add(impact);
     }
-    for (const skill of 'milking foraging woodcutting cheesesmithing crafting tailoring cooking brewing alchemy enhancing'.split(' ')) {
+    for (const skill of 'milking foraging woodcutting cheesesmithing crafting tailoring cooking brewing'.split(' ')) {
         assert.equal(choose({ kind: 'work', skill }).id, skill);
         sounds.add(skill);
     }
@@ -62,9 +62,39 @@ test('weapons and skills only use known sounds', () => {
         assert.equal(choose({ kind }).id, kind);
         sounds.add(kind);
     }
+    for (const skill of ['alchemy', 'enhancing']) { // an endless stream, without strokes and without an end to each action
+        for (const kind of ['work', 'done']) assert.equal(choose({ kind, skill, count: 1 }), undefined);
+        sounds.add(skill);
+    }
     const files = readdirSync(new URL('../app/src/main/res/raw/', import.meta.url)).filter((name) => name.startsWith('sfx_'));
     assert.deepEqual([...sounds].map((id) => 'sfx_' + id + '.ogg').sort(), files.sort());
     for (const m of [{ kind: 'miss' }, { kind: 'work', skill: 'kill' }, { kind: 'unknown' }]) assert.equal(choose(m), undefined);
+});
+
+test('magic is one stream from its start to its end, whatever else happens', () => {
+    const p = page(), flow = (skill) => p.send({ kind: 'stream', skill }), told = () => p.posts.splice(0).map((m) => `${m.type} ${m.id}`);
+    for (let i = 0; i < 5; i++) flow('alchemy');
+    p.send({ kind: 'work', skill: 'alchemy' }); p.send({ kind: 'done', skill: 'alchemy', count: 1 }); p.at(100);
+    assert.deepEqual(told(), ['stream alchemy']); // said once, and nothing over it
+    assert.equal(p.timer().ms, 1200);
+    flow('enhancing');
+    assert.deepEqual(told(), ['stream enhancing']);
+    p.timer().fn(); // nothing more is drawn
+    assert.deepEqual(told(), ['stream ']);
+    flow('alchemy'); p.hide(true); flow('alchemy');
+    assert.deepEqual(told(), ['stream alchemy', 'stream ']);
+    p.hide(false); flow('alchemy');
+    for (const off of [{ sound: false }, { skills: false }, { soundVolume: 0 }]) {
+        Object.assign(p.config, off); p.configured();
+        flow('alchemy');
+        assert.deepEqual(told(), ['stream alchemy', 'stream ']);
+        Object.assign(p.config, defaults); p.configured();
+        flow('alchemy');
+    }
+    p.context.document.floating = true; p.configured(); flow('alchemy');
+    assert.deepEqual(told(), ['stream alchemy', 'stream ']);
+    flow('milking'); flow('kill');
+    assert.deepEqual(told(), []);
 });
 
 test('fight vibration is independent and only for my hits, crits, kills and falls', () => {

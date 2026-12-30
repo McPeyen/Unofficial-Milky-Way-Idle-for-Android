@@ -1,7 +1,7 @@
 # The app's sounds
 
-The 27 short effects in `app/src/main/res/raw/sfx_<id>.ogg` were made with `local-sounds` (Stable Audio 3 Small)
-on 30 December 2026. The prompts are in `cues.json`. The sounds belong to whoever made them under the Stability AI
+The 27 effects in `app/src/main/res/raw/sfx_<id>.ogg` were made with `local-sounds` (Stable Audio 3 Small)
+on 30 December 2026. The prompts of 25 are in `cues.json`. Alchemy and enhancing are made differently, see below. The sounds belong to whoever made them under the Stability AI
 Community License. Commercial use needs a free registration with Stability AI.
 
 ## Measuring and packing
@@ -10,7 +10,7 @@ Run from the project root with Node and ffmpeg on PATH. Leave off the output dir
 
     node tools/sounds/pack.mjs tools/sounds/cues.json app/src/main/res/raw
 
-For new WAVs, keep the summary from the generator beside them. Alchemy uses the first take.
+For new WAVs, keep the summary from the generator beside them.
 Check the printed levels and listen to the results before copying the chosen files into `res/raw`.
 
     <local-sounds>/.venv/Scripts/python.exe <local-sounds>/scripts/sfx.py --batch tools/sounds/cues.json --out <folder>
@@ -25,6 +25,24 @@ We now measure the loudest sliding 100 ms of the actual mono signal with the two
 at 48 kHz. We adjust gain and limit transients at 192 kHz, allowing room for Vorbis overshoot.
 The packer decodes the finished 44.1 kHz mono file for verification only. It fails if true peak exceeds
 −1 dBTP or the measured level misses its target by 1 dB or more.
+
+## Alchemy and enhancing
+
+These two are not strokes but one endless stream of magic, which fades in when the work starts and out when it ends.
+They are deep and soft and go gently "wob wob": `magic.py` computes a warm low tone that gets brighter and darker,
+about once a second for alchemy and twice for enhancing, over a little of a simmering potion or a humming glass.
+No chimes and nothing that glitters: that gets on the nerves when it never ends. Half of the sound lies between 200 and
+800 Hz, because a phone hardly plays what is lower. Everything in it goes round in a circle of exactly 10 seconds, so the loop
+has no seam. Keep it under 11 seconds: SoundPool holds 1 MB of decoded sound. The seeds of the generated layers are in
+`magic.json`, so all of it can be made again:
+
+    PY=<local-sounds>/.venv/Scripts/python.exe
+    $PY <local-sounds>/scripts/sfx.py --batch tools/sounds/magic.json --out <layers>
+    $PY tools/sounds/magic.py <layers> <sources>
+    node tools/sounds/pack.mjs alchemy,enhancing <sources> app/src/main/res/raw
+
+They are always in the ear, so they are packed 6 dB below the strokes. The page says when a stream starts and ends
+(`stream()` in `feel.js`), `GameSounds.stream()` plays it.
 
 ### Levels before the app and media volume controls
 
@@ -54,8 +72,8 @@ RMS is K-weighted dBFS over the loudest 100 ms. Peak is dBTP measured at 192 kHz
 | tailoring | -24.4 | -9.4 | -15.9 | -2.7 |
 | cooking | -24.2 | -16.3 | -15.5 | -7.5 |
 | brewing | -28.0 | -10.8 | -15.8 | -2.7 |
-| alchemy | -26.2 | -10.6 | -15.5 | -2.4 |
-| enhancing | -24.5 | -12.4 | -15.5 | -3.4 |
+| alchemy | | | -21.0 | -12.8 |
+| enhancing | | | -21.0 | -11.7 |
 | done | -27.5 | -9.3 | -13.6 | -2.8 |
 | rare | -17.1 | -8.7 | -10.3 | -3.1 |
 | level | -16.3 | -8.9 | -10.1 | -2.7 |

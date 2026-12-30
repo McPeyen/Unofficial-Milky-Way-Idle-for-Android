@@ -1,10 +1,11 @@
 // Level the actual mono mix. Work in float up to the one Vorbis encode.
+//   node pack.mjs <cue sheet, or ids with commas> <folder with the sources> [out]
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const [sheet, dir, out] = process.argv.slice(2);
-const { cues } = JSON.parse(fs.readFileSync(sheet, 'utf8'));
+const ids = sheet.endsWith('.json') ? JSON.parse(fs.readFileSync(sheet, 'utf8')).cues.map((cue) => cue.id) : sheet.split(',');
 const summary = path.join(dir, 'cues.summary.json');
 const wavs = fs.existsSync(summary) && JSON.parse(fs.readFileSync(summary, 'utf8')).cues;
 if (out && path.resolve(dir) === path.resolve(out)) throw Error('Keep the sources in a separate directory');
@@ -16,6 +17,8 @@ const level = {
     hit_slash: -14, hit_smash: -14, hit_stab: -14, hit_arrow: -14, hit_magic: -14,
     crit: -10, heal: -15, kill: -13, down: -12, wave: -13, done: -13, rare: -10, level: -10,
 };
+/** These go round without end: always in the ear, so they stay well below the strokes. Only their gain changes, or the seam would be heard. */
+const loops = { alchemy: -21, enhancing: -21 };
 
 function ffmpeg(args, input) {
     const result = spawnSync('ffmpeg', ['-v', 'error', ...args], { input, maxBuffer: 16 * 1024 * 1024 });
@@ -57,9 +60,9 @@ function measure(data) {
 }
 
 function source(id, name) {
-    if (!wavs) return decode(path.join(dir, name));
+    if (!wavs) { const wav = path.join(dir, `sfx_${id}.wav`); return decode(fs.existsSync(wav) ? wav : path.join(dir, name)); }
     const cue = wavs[id] || Object.values(wavs).find((v) => v.id === id);
-    const wav = id === 'alchemy' ? 'DSGNMisc_Alchemy_v01.wav' : cue.delivered.map((d) => d.path || d.file || d).find((f) => /\.wav$/.test(f));
+    const wav = cue.delivered.map((d) => d.path || d.file || d).find((f) => /\.wav$/.test(f));
     const mix = id === 'heal' ? 'pan=mono|c0=c0' : 'aformat=channel_layouts=mono';
     return decode(path.resolve(dir, wav), ['-af', mix + ',silenceremove=stop_periods=-1:stop_threshold=-55dB:stop_duration=0.05']);
 }
@@ -71,10 +74,17 @@ function adjust(data, gain) {
 }
 
 const show = ({ rms, peak }) => `${rms.toFixed(1)} | ${peak.toFixed(1)}`;
-for (const { id } of cues) {
+for (const id of ids) {
     const name = `sfx_${id}.ogg`, data = source(id, name), before = measure(data);
     if (!out) { console.log(`| ${id} | ${show(before)} |`); continue; }
-    const target = level[id] ?? -15, file = path.join(out, name);
+    const target = loops[id] ?? level[id] ?? -15, file = path.join(out, name);
+    if (loops[id]) {
+        ffmpeg(['-i', path.join(dir, `sfx_${id}.wav`), '-af', `volume=${target - before.rms}dB`, '-ac', '1', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '5', '-y', file]);
+        const after = measure(decode(file));
+        console.log(`| ${id} | ${show(before)} | ${show(after)} |`);
+        if (!(after.peak <= -1 && Math.abs(after.rms - target) < 1)) throw Error('Check the level of ' + id);
+        continue;
+    }
     let gain = target - before.rms, mix = adjust(data, gain);
     // A few sharp transients need extra gain after limiting. Always start from the decoded source.
     for (let i = 0; i < 4; i++) {
