@@ -79,7 +79,7 @@ onMessage('new_battle', (m) => {
     lastTouch = performance.now();
 });
 let streaming = '', streamEnds = 0;
-const canStream = () => config.sound && config.soundVolume > 0 && config.skills && !document.hidden && !document.documentElement.classList.contains('mwa-float');
+const canStream = () => config.sound && config.soundVolume > 0 && config.skills && !document.hidden && !document.documentElement?.classList.contains('mwa-float'); // there is none yet when the page begins
 /** The app loops it until it hears of another one, or of none. Whoever draws it says again and again that it still flows. */
 function stream(id) {
     clearTimeout(streamEnds);
