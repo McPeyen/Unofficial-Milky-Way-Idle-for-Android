@@ -32,6 +32,7 @@ addStyle('mwa-layout', `
         #mwa-bar button.on::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:2px;border-radius:2px;background:var(--color-space-400,#768ae2)}
         #mwa-bar .mwa-line{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
         .mwa-badge{position:absolute;top:.25rem;left:calc(50% + .5rem);min-width:.9rem;height:.9rem;box-sizing:border-box;padding:0 .2rem;border-radius:1rem;background:var(--color-orange-550,#ee9a1d);color:#131419;font-size:.625rem;font-weight:700;line-height:.9rem;text-align:center}
+        .mwa-badge:empty{top:.4375rem;min-width:.5rem;height:.5rem;padding:0}
         #mwa-sheet{position:fixed;inset:0;z-index:160}
         #mwa-sheet.open{display:block}
         #mwa-sheet .veil{position:absolute;inset:0;background:rgba(8,9,14,.62);animation:mwa-fade .16s}
@@ -55,7 +56,9 @@ addStyle('mwa-layout', `
 /** The game's navigation entries, keyed by icon name so the language does not matter */
 function navEntries() {
     return $$(cls('NavigationBar_navigationLink')).map((link) => {
-        const use = $('use', link), href = use && (use.getAttribute('href') || use.getAttribute('xlink:href')) || '';
+        // Combat starts with the small triangle that folds its skills away
+        const use = $$('use', link).find((u) => !u.closest(cls('NavigationBar_toggleContainer')));
+        const href = use && (use.getAttribute('href') || use.getAttribute('xlink:href')) || '';
         const label = $(cls('NavigationBar_label'), link), level = $(cls('NavigationBar_level'), link);
         return {
             link, href, key: href.split('#')[1] || '',
@@ -70,7 +73,7 @@ function navEntries() {
 const lineIcon = (path) => { const svg = spriteIcon('', 'mwa-icon mwa-line'); svg.setAttribute('viewBox', '0 0 24 24'); svg.innerHTML = `<path d="${path}"/>`; return svg; };
 const CHAT_ICON = 'M4 5.5h16v10.5H11l-4.5 3.5V16H4z';
 const MORE_ICON = 'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z';
-const chatToggle = () => $(cls('GamePage_chatExpandCollapseButton'));
+const chatToggle = () => $(`${cls('GamePage_chatPanel')} ${cls('TabsComponent_expandCollapseButton')}`);
 const chatOpen = () => !!chatToggle() && !$(cls('GamePage_chatCollapsed'));
 
 let bar = null, sheet = null, drawn = '';
@@ -87,7 +90,7 @@ function barButton(icon, label, on, run, badge) {
     const b = el('button', on ? 'on' : '');
     b.type = 'button';
     b.append(icon, el('span', '', label));
-    if (badge) b.append(el('i', 'mwa-badge', badge));
+    if (badge) b.append(el('i', 'mwa-badge', badge === true ? '' : badge));
     b.addEventListener('click', guard(run));
     return b;
 }
@@ -101,7 +104,7 @@ function drawBar(entries) {
     drawn = state;
     bar.replaceChildren(...slots.map((e) => barButton(spriteIcon(e.href), e.label, e.active, () => { const now = navEntries().find((x) => x.key === e.key); if (now) go(now); }, e.badge)));
     if (chatToggle()) bar.append(barButton(lineIcon(CHAT_ICON), T('Chat', '聊天'), talking, () => { buzz('tap'); press(chatToggle()); soon(); }));
-    bar.append(barButton(lineIcon(MORE_ICON), T('More', '更多'), !pinnedActive, openSheet, rest ? '•' : ''));
+    bar.append(barButton(lineIcon(MORE_ICON), T('More', '更多'), !pinnedActive, openSheet, rest > 0));
 }
 
 function togglePin(key) {

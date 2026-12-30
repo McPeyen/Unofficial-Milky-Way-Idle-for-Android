@@ -195,7 +195,7 @@ class MainActivity : AppCompatActivity() {
             registerScripts()
             overlay.loading(R.string.shell_connecting)
             watchForSlowness()
-            if (reload && GameSite.isGame(view.url?.let(Uri::parse))) view.reload() else view.loadUrl(GameSite.HOME)
+            if (reload && GameSite.isGame(view.url?.let(Uri::parse))) view.reload() else view.loadUrl(settings.lastGame ?: GameSite.HOME)
         }
     }
 
@@ -330,6 +330,14 @@ class MainActivity : AppCompatActivity() {
             if (!request.isForMainFrame || GameSite.isGame(request.url)) return false
             openSite(request.url)
             return true
+        }
+
+        /** Also called when the game moves between its own pages without loading */
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            val uri = url?.let(Uri::parse) ?: return
+            if (!GameSite.isGame(uri)) return
+            if (uri.path == "/game" && uri.getQueryParameter("characterId") != null) settings.lastGame = url
+            if (uri.path == "/") settings.lastGame = null // signed out
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {

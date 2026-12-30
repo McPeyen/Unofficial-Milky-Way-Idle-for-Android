@@ -73,14 +73,18 @@ addStyle('mwa-celebrate', `
     #mwa-fx{position:fixed;inset:0;z-index:1500;pointer-events:none;overflow:hidden;contain:strict;font-family:Roboto,sans-serif}
     #mwa-fx canvas{position:absolute;inset:0;width:100%;height:100%}
     #mwa-fx .card{position:absolute;left:50%;top:38%;display:flex;flex-direction:column;align-items:center;gap:.25rem;width:90%;text-align:center;transform:translate(-50%,-50%);animation:mwa-pop 2.8s both}
-    #mwa-fx.small .card{top:18%}
+    #mwa-fx.big::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 38%,rgba(8,9,14,.86),rgba(8,9,14,.5) 40%,rgba(8,9,14,0) 75%);animation:mwa-calm 2.8s both}
+    #mwa-fx .words{display:flex;flex-direction:column;gap:.25rem;min-width:0}
+    #mwa-fx.small .card{top:18%;flex-direction:row;gap:.75rem;box-sizing:border-box;width:max-content;max-width:90%;padding:.5rem 1.125rem .5rem .75rem;text-align:left;border-radius:1rem;background:var(--color-midnight-700,#20212f);box-shadow:inset 0 0 0 1px var(--mwa-tint),0 .5rem 1.75rem rgba(0,0,0,.6)}
+    #mwa-fx.small .words{gap:.125rem}
     #mwa-fx .mwa-icon{width:5.5rem;height:5.5rem;filter:drop-shadow(0 .25rem .9rem rgba(0,0,0,.55))}
-    #mwa-fx.small .mwa-icon{width:3rem;height:3rem}
+    #mwa-fx.small .mwa-icon{width:2.5rem;height:2.5rem;flex:none}
     #mwa-fx b{color:#fff;font-size:1.75rem;font-weight:800;line-height:1.1;text-shadow:0 .125rem .5rem rgba(0,0,0,.8)}
     #mwa-fx.small b{font-size:1.125rem}
     #mwa-fx span{color:var(--mwa-tint);font-size:.9375rem;font-weight:600;text-shadow:0 .0625rem .3rem rgba(0,0,0,.9)}
     @keyframes mwa-pop{0%{opacity:0;transform:translate(-50%,-40%) scale(.5)}12%{opacity:1;transform:translate(-50%,-52%) scale(1.08)}18%,82%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-62%) scale(.98)}}
-    @media (prefers-reduced-motion:reduce){#mwa-fx .card{animation:mwa-calm 2.8s both}@keyframes mwa-calm{0%,100%{opacity:0}12%,85%{opacity:1}}}
+    @keyframes mwa-calm{0%,100%{opacity:0}12%,85%{opacity:1}}
+    @media (prefers-reduced-motion:reduce){#mwa-fx .card{animation-name:mwa-calm}}
 `);
 
 const queue = [];
@@ -103,12 +107,14 @@ function spriteUrl(sheet, id) {
 function play() {
     const event = queue.shift();
     if (!event || !document.body) { playing = null; return; }
-    const host = el('div', event.big ? '' : 'small'), card = el('div', 'card'), href = spriteUrl(event.sprite, event.icon), cols = PALETTE[event.kind];
+    const host = el('div', event.big ? 'big' : 'small'), card = el('div', 'card'), href = spriteUrl(event.sprite, event.icon), cols = PALETTE[event.kind];
     host.id = 'mwa-fx';
     host.setAttribute('role', 'status');
     host.style.setProperty('--mwa-tint', cols[0]);
     if (href) card.append(spriteIcon(href));
-    card.append(el('b', '', event.title), el('span', '', event.text));
+    const words = el('div', 'words');
+    words.append(el('b', '', event.title), el('span', '', event.text));
+    card.append(words);
     host.append(card);
     document.body.append(host);
     buzz(event.big ? 'big' : event.kind);

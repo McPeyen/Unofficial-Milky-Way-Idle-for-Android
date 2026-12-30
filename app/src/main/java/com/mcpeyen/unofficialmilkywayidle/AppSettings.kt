@@ -29,6 +29,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_BACKGROUND, false)
         set(value) = prefs.edit { putBoolean(KEY_BACKGROUND, value) }
 
+    /** The character that was playing, so the app opens straight into the game. The game itself checks the sign-in. */
+    var lastGame: String?
+        get() = prefs.getString(KEY_LAST_GAME, null)
+        set(value) = prefs.edit { putString(KEY_LAST_GAME, value) }
+
     var theme: Theme
         get() = Theme.entries.firstOrNull { it.id == prefs.getString(KEY_THEME, null) } ?: Theme.GAME
         set(value) = prefs.edit { putString(KEY_THEME, value.id) }
@@ -55,5 +60,6 @@ class AppSettings(context: Context) {
         const val KEY_HAPTICS = "haptics"
         const val KEY_BACKGROUND = "background_mode"
         const val KEY_THEME = "theme"
+        private const val KEY_LAST_GAME = "last_game"
     }
 }
