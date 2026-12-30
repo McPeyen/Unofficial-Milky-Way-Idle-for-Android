@@ -1,40 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.mcpeyen.unofficialmilkywayidle.ScreenColumn xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/editor_root"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    app:safeEdges="bottom">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
+    <com.mcpeyen.unofficialmilkywayidle.ScreenColumn
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="56dp"
-        android:background="@android:color/transparent"
-        app:navigationContentDescription="@string/back"
-        app:navigationIcon="@drawable/ic_back">
+        android:maxWidth="@dimen/column_width"
+        android:orientation="vertical"
+        app:safeEdges="top|sides">
 
-        <LinearLayout
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical">
+            android:minHeight="56dp"
+            android:background="@android:color/transparent"
+            app:navigationContentDescription="@string/back"
+            app:navigationIcon="@drawable/ic_back">
 
-            <TextView
-                android:id="@+id/editor_title"
-                style="@style/Widget.App.Heading"
-                android:layout_width="0dp"
-                android:layout_weight="1" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/save_button"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="12dp"
-                android:text="@string/save"
-                android:visibility="gone" />
-        </LinearLayout>
-    </com.google.android.material.appbar.MaterialToolbar>
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/editor_title"
+                    style="@style/Widget.App.Heading"
+                    android:layout_width="0dp"
+                    android:layout_weight="1" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/save_button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="12dp"
+                    android:text="@string/save"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.appbar.MaterialToolbar>
+    </com.mcpeyen.unofficialmilkywayidle.ScreenColumn>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/editor_progress"
@@ -49,11 +58,13 @@
         android:layout_weight="1"
         android:fillViewport="true">
 
-        <LinearLayout
+        <com.mcpeyen.unofficialmilkywayidle.ScreenColumn
             android:id="@+id/editor_body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:maxWidth="@dimen/column_width"
             android:orientation="vertical"
+            app:safeEdges="sides"
             android:visibility="invisible">
 
             <!-- The activity restores these fields itself: code can be too big for the saved state -->
@@ -129,7 +140,6 @@
                 android:fontFamily="monospace"
                 android:gravity="top|start"
                 android:hint="@string/editor_code_hint"
-                android:accessibilityLiveRegion="none"
                 android:importantForAutofill="no"
                 android:imeOptions="flagNoExtractUi"
                 android:inputType="textMultiLine|textNoSuggestions"
@@ -140,6 +150,6 @@
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_secondary"
                 android:textSize="13sp" />
-        </LinearLayout>
+        </com.mcpeyen.unofficialmilkywayidle.ScreenColumn>
     </androidx.core.widget.NestedScrollView>
 </com.mcpeyen.unofficialmilkywayidle.ScreenColumn>

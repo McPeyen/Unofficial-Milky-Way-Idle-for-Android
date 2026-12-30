@@ -11,6 +11,8 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
@@ -80,6 +82,7 @@ class ScriptEditorActivity : AppCompatActivity() {
             viewModel.save()
         }
         keepCursorAboveKeyboard()
+        makeRoomForTyping()
 
         val restored = savedInstanceState?.getString(KEY_NAME)?.let { name ->
             ScriptEditorViewModel.Form(name, savedInstanceState.getString(KEY_LINK).orEmpty())
@@ -144,7 +147,6 @@ class ScriptEditorActivity : AppCompatActivity() {
             text = listOfNotNull(note, if (isCut && !isTooLarge) R.string.editor_note_cut else null).joinToString(" ") { getString(it) }
         }
 
-        if (mode == Mode.NEW) nameLayout.setHint(R.string.script_name_optional)
         nameLayout.isVisible = mode != Mode.MISSING
         linkLayout.isVisible = mode == Mode.LINK
         codeField.isVisible = mode != Mode.MISSING
@@ -227,12 +229,22 @@ class ScriptEditorActivity : AppCompatActivity() {
         }
     }
 
+    /** On a phone on its side the keyboard leaves only a few lines, so the bar gives up its place until it closes */
+    private fun makeRoomForTyping() {
+        findViewById<View>(R.id.root).addOnLayoutChangeListener { root, _, _, _, _, _, _, _, _ ->
+            val isTyping = ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            val isLow = isTyping && root.height - root.paddingBottom < MIN_HEIGHT_WITH_BAR * resources.displayMetrics.density
+            if (toolbar.isVisible == isLow) root.post { toolbar.isVisible = !isLow }
+        }
+    }
+
     companion object {
         /** The script to edit. Without it the editor starts a new one. */
         const val EXTRA_FILENAME = "filename"
 
         private const val KEY_NAME = "name"
         private const val KEY_LINK = "link"
+        private const val MIN_HEIGHT_WITH_BAR = 260
         private const val MAX_SAVED_LENGTH = 4000
         private const val MAX_SHOWN_LENGTH = 40_000
         private const val MAX_EDITED_LENGTH = 120_000

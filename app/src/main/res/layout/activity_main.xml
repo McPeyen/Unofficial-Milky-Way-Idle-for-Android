@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -24,81 +25,110 @@
             android:layout_height="match_parent"
             android:importantForAccessibility="no" />
 
-        <LinearLayout
+        <!-- The texts can be taller than a phone on its side -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/shell_scroll"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingHorizontal="32dp">
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true">
 
-            <ImageView
-                android:id="@+id/shell_logo"
-                android:layout_width="108dp"
-                android:layout_height="108dp"
-                android:importantForAccessibility="no"
-                android:src="@mipmap/ic_launcher" />
-
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="@string/shell_title"
-                android:textColor="#FFFFFF"
-                android:textSize="26sp"
-                android:textStyle="bold" />
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingHorizontal="32dp"
+                android:paddingVertical="16dp">
 
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/shell_progress"
-                android:layout_width="148dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="28dp"
-                android:indeterminate="true"
-                app:indicatorColor="#768AE2"
-                app:trackColor="#33FFFFFF"
-                app:trackCornerRadius="2dp"
-                app:trackThickness="3dp"
-                xmlns:app="http://schemas.android.com/apk/res-auto" />
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
 
-            <TextView
-                android:id="@+id/shell_status"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:accessibilityLiveRegion="polite"
-                android:gravity="center"
-                android:lineSpacingExtra="3dp"
-                android:maxWidth="320dp"
-                android:textColor="#C9D2F7"
-                android:textSize="15sp" />
+                <ImageView
+                    android:id="@+id/shell_logo"
+                    android:layout_width="108dp"
+                    android:layout_height="108dp"
+                    android:importantForAccessibility="no"
+                    android:src="@mipmap/ic_launcher" />
 
-            <Button
-                android:id="@+id/shell_primary"
-                style="@style/Widget.Material3.Button"
-                android:layout_width="220dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:minHeight="52dp"
-                android:visibility="gone" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:accessibilityHeading="true"
+                    android:gravity="center"
+                    android:text="@string/shell_title"
+                    android:textColor="#FFFFFF"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/shell_secondary"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="220dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:minHeight="48dp"
-                android:visibility="gone" />
-        </LinearLayout>
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/shell_progress"
+                    android:layout_width="148dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:indeterminate="true"
+                    app:indicatorColor="#768AE2"
+                    app:trackColor="#33FFFFFF"
+                    app:trackCornerRadius="2dp"
+                    app:trackThickness="3dp" />
 
-        <TextView
-            android:id="@+id/shell_version"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="24dp"
-            android:textColor="#7F98A7E9"
-            android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/shell_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:lineSpacingExtra="3dp"
+                    android:maxWidth="480dp"
+                    android:textColor="#C9D2F7"
+                    android:textSize="15sp" />
+
+                <LinearLayout
+                    android:id="@+id/shell_actions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <Button
+                        android:id="@+id/shell_primary"
+                        style="@style/Widget.Material3.Button"
+                        android:layout_width="220dp"
+                        android:layout_height="wrap_content"
+                        android:layout_margin="2dp"
+                        android:minHeight="52dp"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/shell_secondary"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="220dp"
+                        android:layout_height="wrap_content"
+                        android:layout_margin="2dp"
+                        android:minHeight="48dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/shell_version"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:textColor="#9F98A7E9"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
     </FrameLayout>
 
 </FrameLayout>

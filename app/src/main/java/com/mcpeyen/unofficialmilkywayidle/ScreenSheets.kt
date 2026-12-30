@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.LayoutRes
 import androidx.core.content.getSystemService
 import androidx.core.os.bundleOf
+import androidx.core.view.allViews
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -73,6 +74,15 @@ abstract class ScriptSheet(@LayoutRes private val layout: Int) : BottomSheetDial
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View = inflater.inflate(layout, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        // Inside a sheet the buttons come out with one line, whatever their style says, and large text needs two
+        for (button in view.allViews.filterIsInstance<MaterialButton>()) {
+            button.isSingleLine = false
+            button.ellipsize = null
+        }
+    }
 
     /** Opens the phone's file picker. Any type is allowed, because apps label .js files in many ways. */
     protected fun ActivityResultLauncher<Array<String>>.chooseFile() {

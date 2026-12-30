@@ -3,7 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    app:safeEdges="bottom">
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
@@ -65,7 +66,8 @@
                 android:layout_marginStart="24dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginEnd="24dp"
-                android:hint="@string/script_name_optional">
+                android:hint="@string/editor_name"
+                app:helperText="@string/script_name_help">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/name_field"

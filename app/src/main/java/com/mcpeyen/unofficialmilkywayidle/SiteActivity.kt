@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -19,6 +20,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -111,7 +113,7 @@ class SiteActivity : AppCompatActivity() {
 
     private fun open(url: String) {
         val view = createWebView()
-        findViewById<android.widget.TextView>(R.id.site_host).text = Uri.parse(url).host
+        findViewById<TextView>(R.id.site_host).text = Uri.parse(url).host
         lifecycleScope.launch {
             val greasyFork = PageScript(GREASY_FORK_SCRIPT, setOf(GREASY_FORK))
             val saving = PageScript(PageMods.saving(this@SiteActivity), emptySet())
@@ -222,7 +224,7 @@ class SiteActivity : AppCompatActivity() {
             request.isForMainFrame && intercept(request.url)
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            findViewById<android.widget.TextView>(R.id.site_host).text = Uri.parse(url).host
+            findViewById<TextView>(R.id.site_host).text = Uri.parse(url).host
             lateScripts.forEach { view.evaluateJavascript(it, null) }
         }
 
@@ -231,7 +233,9 @@ class SiteActivity : AppCompatActivity() {
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) show(getString(R.string.error_offline))
+            if (!request.isForMainFrame) return
+            view.setBackgroundColor(Color.WHITE) // WebView's own error page has dark text
+            show(getString(R.string.error_offline))
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -249,7 +253,7 @@ class SiteActivity : AppCompatActivity() {
         }
 
         override fun onReceivedTitle(view: WebView, title: String?) {
-            findViewById<android.widget.TextView>(R.id.site_title).text = title?.lineSequence()?.joinToString(" ")
+            findViewById<TextView>(R.id.site_title).text = title
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {

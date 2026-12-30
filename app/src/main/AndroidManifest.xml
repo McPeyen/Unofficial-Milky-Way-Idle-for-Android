@@ -60,7 +60,7 @@
             android:exported="false"
             android:label="@string/editor_edit"
             android:parentActivityName=".ScriptManagerActivity"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
             android:name=".AppSettingsActivity"
             android:exported="false"
