@@ -18,12 +18,13 @@ class QueueAlarms(private val context: Context) {
     )
 
     fun cancel() {
-        prefs.edit { clear() }
-        manager.cancel(alarm)
+        prefs.edit { putBoolean(CONSUMED, true) }
+        refresh()
     }
 
     fun stopped(characterId: Long?) {
         prefs.edit {
+            remove(CONSUMED)
             putLong(AWAY, System.currentTimeMillis())
             putLong(CHARACTER, characterId ?: 0)
         }
@@ -32,42 +33,48 @@ class QueueAlarms(private val context: Context) {
 
     /** The page's final visibilitychange can arrive on either side of onStop. */
     fun updated(characterId: Long) {
-        if (!prefs.contains(AWAY)) return
-        prefs.edit { putLong(CHARACTER, characterId) }
+        if (prefs.getLong(CHARACTER, 0) != characterId) prefs.edit { putLong(CHARACTER, characterId) }
         refresh()
     }
 
     fun refresh() {
         val away = prefs.getLong(AWAY, 0)
-        if (away == 0L) return
         val settings = AppSettings(context)
         val now = System.currentTimeMillis()
-        val snapshot = QueueSnapshots(context).read(prefs.getLong(CHARACTER, 0))
-        val next = snapshot?.let {
+        val snapshots = QueueSnapshots(context)
+        val snapshot = snapshots.read(prefs.getLong(CHARACTER, 0))
+        val next = if (away == 0L || prefs.getBoolean(CONSUMED, false)) null else snapshot?.let {
             decide(it, away, now, settings.queueAlert, settings.offlineAlert, settings.offlineLead, settings.backgroundMode)
         }
-        if (snapshot == null || next == null) {
+        // An early offline reminder consumes only the notification. Keep the real stop for the widget.
+        val widget = QueueWidget.update(context, now) {
+            if (snapshot != null) queueWidgetState(snapshot, away, now)
+            else queueWidgetState(snapshots.latest(), 0, now)
+        }
+        val trigger = nextQueueUpdate(now, next?.triggerAt, widget)
+        if (trigger == null) {
             manager.cancel(alarm)
-        } else if (next.triggerAt <= now) {
-            cancel() // consume before posting, including when boot and package replacement both arrive
-            ShellAlerts(context).queue(snapshot, next)
         } else {
             // A few minutes either way are fine. No exact alarm permission needed.
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.triggerAt, alarm)
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, alarm)
+        }
+        if (snapshot != null && next != null && next.triggerAt <= now) {
+            prefs.edit { putBoolean(CONSUMED, true) }
+            ShellAlerts(context).queue(snapshot, next)
         }
     }
 
     companion object {
         private const val AWAY = "away"
         private const val CHARACTER = "character"
+        private const val CONSUMED = "consumed"
 
         fun decide(
             snapshot: QueueSnapshot, away: Long, now: Long,
             queue: Boolean, offline: Boolean, leadMinutes: Int, connected: Boolean,
         ): QueueAlarm? {
             if (snapshot.idle || connected) return null
-            // If Android froze the page before visibilitychange, count offline hours from onStop.
-            val limit = snapshot.phoneLimit + (away - snapshot.receivedAt).coerceAtLeast(0)
+            val limit = snapshot.offlineAt(away)
             val end = snapshot.phoneEnd
             if (end != null && end <= limit) {
                 // Returning and leaving again before reconnecting must not replay an old finish.

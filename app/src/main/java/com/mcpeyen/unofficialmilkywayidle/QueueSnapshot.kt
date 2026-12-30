@@ -77,6 +77,9 @@ class QueueSnapshots(context: Context) {
 
     fun read(id: Long): QueueSnapshot? = prefs.getString(id.toString(), null)?.let { QueueSnapshot.decode(it) }
 
+    fun latest(): QueueSnapshot? = prefs.all.values.mapNotNull { QueueSnapshot.decode(it.toString()) }
+        .maxByOrNull { it.receivedAt }
+
     fun save(snapshot: QueueSnapshot): Boolean {
         val previous = read(snapshot.characterId)
         if (previous != null && previous.now > snapshot.now) return false

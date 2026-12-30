@@ -17,7 +17,6 @@ import android.widget.ImageView
 import android.widget.RadioButton
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.ColorRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
@@ -177,6 +176,7 @@ class AppSettingsActivity : AppCompatActivity() {
             view.findViewById<TextView>(R.id.theme_name).setText(theme.label)
             view.setOnClickListener {
                 settings.theme = theme
+                QueueAlarms(this).refresh()
                 showSelectedTheme()
             }
             ViewCompat.setAccessibilityDelegate(view, RadioButtonDelegate)
@@ -264,17 +264,6 @@ class AppSettingsActivity : AppCompatActivity() {
             Theme.NEBULA -> R.string.theme_nebula
             Theme.EMBER -> R.string.theme_ember
             Theme.JADE -> R.string.theme_jade
-        }
-
-    /** The bar colours alone are too dark to tell apart */
-    @get:ColorRes
-    private val Theme.accent: Int
-        get() = when (this) {
-            Theme.GAME -> R.color.accent
-            Theme.AMOLED -> R.color.text_primary
-            Theme.NEBULA -> R.color.violet
-            Theme.EMBER -> R.color.warning
-            Theme.JADE -> R.color.jade
         }
 
     /** Makes screen readers announce a swatch as one choice out of several */
