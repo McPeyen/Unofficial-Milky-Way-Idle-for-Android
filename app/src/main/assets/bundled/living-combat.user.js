@@ -360,10 +360,10 @@
      * across the chest, -90 up. The elbow is below the arm while the hand is out or raised, and out at the side while it hangs or
      * reaches across; hold: how firmly it carries something, which keeps the elbow tucked in under it for longer. The upper arm never leans
      * in over the body and the elbow never rises above the shoulder. Between the two the arm is straight and reads as pointing at us, so
-     * it never snaps over. flat: how far it is drawn that way on purpose. Angles in degrees, s: length kept
+     * it never snaps over. flat: how far it is drawn that way on purpose, over: the elbow held up and out. Angles in degrees, s: length kept
      */
-    function armShape(a, k, left, hold = 0, flat = 0) {
-        const q = around(left ? 180 - a : a, -130), full = foldFor(k), side = 1 - 2 * ease((q - lerp(12, 58, hold)) / lerp(34, 28, hold));
+    function armShape(a, k, left, hold = 0, flat = 0, over = 0) {
+        const q = around(left ? 180 - a : a, -130), full = foldFor(k), side = lerp(1 - 2 * ease((q - lerp(12, 58, hold)) / lerp(34, 28, hold)), -1, over);
         const b = (side > 0 ? side * Math.min(full, Math.max(0, 102 - q)) : side * Math.min(full, Math.max(0, q + 4))) * (1 - flat), d = Math.abs(b), i = Math.min(83, Math.floor(d));
         return { up: left ? 180 - (q + b) : q + b, bend: left ? -b : b, fore: left ? 180 - (q - b) : q - b, s: k / lerp(FOLDED[i], FOLDED[i + 1], d - i), side };
     }
@@ -739,13 +739,16 @@
             const d = q.getImageData(0, 0, s.width, s.height).data; let loose = 0; // a wide sleeve needs finer slices to bend cleanly
             for (let y = 0; y < s.height; y += 3) if (Math.abs(y / k + LIMB.y) > 9) for (let x = 0; x < s.width; x += 3) if (d[(y * s.width + x) * 4 + 3] > 90) loose++;
             s.fine = loose > 25;
-            // The hand by itself, rounded off at the wrist: it goes over what is held. Cloth hanging over a bare hand stays below
+            // The hand by itself, rounded off at the wrist: it goes over what is held. A bare hand is shown whole, with the cloth hanging over it left below
             const h = document.createElement('canvas'), z = h.getContext('2d'), mid = REACH + 0.5; h.width = s.width; h.height = s.height; z.drawImage(s, 0, 0); z.setTransform(k, 0, 0, k, -LIMB.x * k, -LIMB.y * k);
             z.globalCompositeOperation = 'destination-in'; z.beginPath(); z.ellipse(mid, 0, 7, 6.6, 0, 0, TAU); z.fill();
             if (outfit) {
                 const o = document.createElement('canvas'), v = o.getContext('2d', { willReadFrequently: true }); o.width = s.width; o.height = s.height; v.setTransform(k, 0, 0, k, -LIMB.x * k, -LIMB.y * k); v.rotate(-rest * RAD); v.translate(-sh[0], -sh[1]); v.drawImage(outfit, 0, 0, 100, 100);
                 const e = v.getImageData(0, 0, s.width, s.height).data; let bare = 0, all = 0; for (let x = REACH; x < REACH + 4; x += 0.5) for (let y = -3; y <= 3; y += 0.5) { all++; if (e[(Math.round((y - LIMB.y) * k) * s.width + Math.round((x - LIMB.x) * k)) * 4 + 3] < 90) bare++; }
-                if (bare > all * 0.5) { z.setTransform(1, 0, 0, 1, 0, 0); z.globalCompositeOperation = 'destination-out'; z.drawImage(o, 0, 0); }
+                if (bare > all * 0.5) {
+                    const own = layer(); own.save(); own.beginPath(); own.rect(flip ? -M : 50, -M, 50 + M, BOX); own.clip(); stamp(own, edge); own.restore(); own.globalCompositeOperation = 'source-in'; whole(own, avatar);
+                    z.globalCompositeOperation = 'source-over'; z.clearRect(LIMB.x, LIMB.y, LIMB.w, LIMB.h); z.save(); z.imageSmoothingQuality = 'high'; z.beginPath(); z.ellipse(mid, 0, 7, 6.6, 0, 0, TAU); z.clip(); z.rotate(-rest * RAD); z.translate(-sh[0], -sh[1]); z.drawImage(own.canvas, -M, -M, BOX, BOX); z.restore();
+                }
             }
             s.hand = h;
             return s;
@@ -780,7 +783,7 @@
             head: baseHull.filter((q) => q[1] < 58),
             weapon: strung ? strung.img : flail ? flail.handle : weaponArt || null, bolt: (strung && strung.bolt) || null, pouch: (strung && strung.pouch) || null, whole: weaponArt || null, ball: flail ? flail.ball : null, back: round.back, face: round.face, wide: round.wide, offDef: look.aid ? Object.assign({ aid: look.aid }, AIDS[look.aid]) : offDef,
             hull: weaponArt ? hullOf(weaponArt) : null,
-            wc, icon: weaponArt ? cleanId(look.weapon) : null, off: look.aid ? aidArt(look.aid) : offArt, offId: look.off || look.aid || null, two: !!look.two && !!weaponArt, shape: shapeOf(base.canvas, -M, -M, BOX), glow, def, tool: !!look.tool, twin,
+            wc, icon: weaponArt ? cleanId(look.weapon) : null, off: look.aid ? aidArt(look.aid) : offArt, offId: look.off || look.aid || null, two: !!look.two && !!weaponArt, shape: shapeOf(base.canvas, -M, -M, BOX), glow, def, tool: !!look.tool, twin, blades: look.tool && def && def.pivot ? bladesOf(weaponArt, def) : null,
         };
     }
 
@@ -947,7 +950,7 @@
             return this.x;
         }
     }
-    const ZERO = { ra: 38, rr: 1, wd: -60, la: 142, lr: 1, od: 0, lean: 0, dx: 0, dy: 0, sq: 1, draw: 0, two: 0, glow: 0, turn: 0.62, grab: 0, yaw: 0 }; // yaw: the chest turned so that the other shoulder comes forward
+    const ZERO = { ra: 38, rr: 1, wd: -60, la: 142, lr: 1, od: 0, lean: 0, dx: 0, dy: 0, sq: 1, draw: 0, two: 0, glow: 0, turn: 0.62, grab: 0, yaw: 0, elb: 0 }; // yaw: the chest turned so that the other shoulder comes forward, elb: the elbow of the tool arm held up and out
     const FIELDS = Object.keys(ZERO);
     const pose = (...parts) => {
         const out = Object.assign({}, ZERO);
@@ -1301,8 +1304,8 @@
      */
     const LONGEST = 1.06;
     function armCurve(from, a, k, left, o = {}) {
-        let full = clamp(k, 0.16, LONGEST), sh = armShape(a, Math.min(full, 1), left, o.hold, o.flat);
-        if (!o.firm && !o.flat && sh.s < 0.82) { full = Math.min(1, full * lerp(1, 0.82 / sh.s, 0.85)); sh = armShape(a, full, left, o.hold); } // rather a little further out than a stump
+        let full = clamp(k, 0.16, LONGEST), sh = armShape(a, Math.min(full, 1), left, o.hold, o.flat, o.over);
+        if (!o.firm && !o.flat && sh.s < 0.82) { full = Math.min(1, full * lerp(1, 0.82 / sh.s, 0.85)); sh = armShape(a, full, left, o.hold, 0, o.over); } // rather a little further out than a stump
         const n = SPOTS.length, dir = new Array(n), q = sh.up - sh.bend; // q: straight from shoulder to hand
         for (let i = 0; i < n; i++) dir[i] = (q + sh.bend * bendAt(clamp(SPOTS[i] / REACH))) * RAD;
         // two stretches: the arm, which may give a little, and the hand, which never does
@@ -2279,6 +2282,8 @@
     const STREAK = 34, STREAK_V = new Float32Array(STREAK * 10), STREAK_TRIS = Ink.weave(2, STREAK), TONE = new Map();
     /** A colour as the graphics card takes it */
     function tone(col) { let c = TONE.get(col); if (c) return c; if (col[0] === '#') c = rgb(col); else { const [h, s, l] = col.match(/[\d.]+/g).map(Number), f = (n) => { const k = (n + h / 30) % 12, a = (s / 100) * Math.min(l / 100, 1 - l / 100); return l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; c = [f(0), f(8), f(4)]; } if (TONE.size > 400) TONE.clear(); TONE.set(col, c); return c; }
+    /** How far a shoulder goes up with its arm, and out with it */
+    const RAISE = (a) => bump(around(a + 90, -180), 105) * 2.2, JUT = (a, k) => 1.4 * ramp(k, 0.8, 1.15) * Math.max(0, Math.cos(a * RAD));
     class Puppet extends Actor {
         constructor(unit) {
             super(unit); this.key = ''; this.rig = null;
@@ -2286,7 +2291,7 @@
             this.knock = new Spring(); this.tip = new Spring(); this.nod = new Spring(); this.whip = new Spring(); this.sx = new Spring(); this.sy = new Spring(); this.hang = new Spring(); this.press = new Spring(); this.trail = new Spring();
             this.feet = [[0, 0], [0, 0]]; this.stand = 0; this.step = [new Spring(), new Spring()]; this.lastX = null; this.lastY = 0; this.lastW = null; this.flex = new Spring();
             this.cyc = null; this.cycW = 0; this.chan = 0; this.daze = 0; this.move = null; this.joints = null; this.air = 0; this.look = new Spring(0.6);
-            this.second = new Spring(-20); this.arcs = []; this.looseAt = -1e9; this.more = [];
+            this.second = new Spring(-20); this.arcs = []; this.looseAt = -1e9; this.more = []; this.pinch = 0; this.grasp = null;
         }
         get live() { return !!(this.seat && this.rig); }
         refresh() {
@@ -2390,13 +2395,15 @@
         round(what, t) { const k = this.body.track, w = k && this.move && this.move[what]; if (!w) return 0; const q = clamp(((t - k.t0) / this.span - w[0]) / (w[1] - w[0])); return q >= 1 ? 0 : 360 * w[2] * (what === 'twirl' ? smooth(q) : q < 0.5 ? 2 * q * q * 0.82 + q * 0.18 : 1 - (2 * (1 - q) * (1 - q) * 0.82 + (1 - q) * 0.18)); }
 
         /** Go round and round a set of poses without ever stopping. keys: [[0..1, pose], …], the last one flows back into the first */
-        cycle(keys, beat, o = {}) { const idle = this.idlePose(); this.cyc = Object.assign({ t0: this.t, beat, t: keys.map((k) => k[0]), k: keys.map((k) => this.fit(idle, k[1], 'work')) }, o); }
+        cycle(keys, beat, o = {}) { this.cyc = Object.assign({ t0: this.t, beat, lag: 1.4 }, o); this.recut(keys); }
+        /** The same round with other poses */
+        recut(keys) { const idle = this.idlePose(); this.cyc.t = keys.map((k) => k[0]); this.cyc.k = keys.map((k) => this.fit(idle, k[1], 'work')); }
         /** A movement of its own in the middle of the work, which then goes on */
         gesture(keys, ms) { if (!this.rig) return; if (this.lastCyc) for (const f of FIELDS) { this.body.x[f] = this.lastCyc[f]; this.body.v[f] = 0; } const idle = this.idlePose(); this.move = null; this.body.play(keys.map(([t, d]) => [t, this.fit(idle, d, 'work')]), ms, this.t); }
         cyclePose(time) {
-            const { t, k, beat, t0 } = this.cyc, n = t.length, out = {};
+            const { t, k, beat, t0, lag } = this.cyc, n = t.length, out = {};
             for (const f of FIELDS) {
-                const u = (((time - t0 + (LEAD[f] || 0) * 1.4) / beat) % 1 + 1) % 1; let i = n - 1; for (let j = 0; j < n; j++) if (u >= t[j]) i = j; // the hips lead and the wrist trails here too
+                const u = (((time - t0 + (LEAD[f] || 0) * lag) / beat) % 1 + 1) % 1; let i = n - 1; for (let j = 0; j < n; j++) if (u >= t[j]) i = j; // the hips lead and the wrist trails here too
                 if (u < t[0]) i = n - 1;
                 const at = (j) => Math.floor(j / n) + t[((j % n) + n) % n], val = (j) => k[((j % n) + n) % n][f], v = u < t[0] ? u + 1 : u, h = at(i + 1) - at(i), q = clamp((v - at(i)) / h), q2 = q * q, q3 = q2 * q;
                 const slope = (j) => { const a = (val(j) - val(j - 1)) / (at(j) - at(j - 1)), b = (val(j + 1) - val(j)) / (at(j + 1) - at(j)); return a * b <= 0 ? 0 : (2 * a * b) / (a + b); }; // eases only where it turns round
@@ -2468,8 +2475,8 @@
         }
         /** Shoulders, arms and weapon for a pose, in avatar units. Pure: also used to trace the path of a swing */
         solve(p) {
-            const rig = this.rig, def = rig.wc ? rig.def || WCLASS[rig.wc] : null, J = skeleton(p), L = J.lean, up = (a) => bump(around(a + 90, -180), 105) * 2.2, far = REACH * 1.05;
-            const SR = J.shoulder(1, up(p.ra), 1.4 * ramp(p.rr, 0.8, 1.15) * Math.max(0, Math.cos(p.ra * RAD))), SL = J.shoulder(-1, up(180 - p.la) * (1 - p.two), Math.max(5.4 * ease(p.two) * (rig.wc === 'bulwark' ? 0.4 : 1), 2.4 * ease(p.grab)));
+            const rig = this.rig, def = rig.wc ? rig.def || WCLASS[rig.wc] : null, J = skeleton(p), L = J.lean, up = RAISE, far = REACH * 1.05;
+            const SR = J.shoulder(1, up(p.ra), JUT(p.ra, p.rr)), SL = J.shoulder(-1, up(180 - p.la) * (1 - p.two), Math.max(5.4 * ease(p.two) * (rig.wc === 'bulwark' ? 0.4 : 1), 2.4 * ease(p.grab)));
             const aim = (S, a, k, side) => clear(J, [S[0] + Math.cos((a + L) * RAD) * REACH * k, S[1] + Math.sin((a + L) * RAD) * REACH * k], side);
             const reach = (S, H, left, o) => armCurve(S, Math.atan2(H[1] - S[1], H[0] - S[0]) / RAD, Math.hypot(H[0] - S[0], H[1] - S[1]) / REACH, left, o);
             const steady = def && FRONT.test(rig.wc), tilt = def && def.upright ? p.lean * 0.4 : L, pair = def && p.two > 0.01 && rig.wc !== 'bow' && rig.wc !== 'sling' && rig.wc !== 'bulwark', want = (def && def.spread) || SPREAD[rig.wc] || 8;
@@ -2479,9 +2486,9 @@
             };
             let hr = aim(SR, p.ra, p.rr, 1), w = p.wd + tilt;
             if (pair) { // both hands on one weapon: bring it in to where the second hand can take hold of it too
-                const e0 = Math.hypot(hr[0] - SR[0], hr[1] - SR[1]), c = Math.cos(w * RAD), s = Math.sin(w * RAD), g = Math.max(4, want - 4), x = hr[0] - c * g - SL[0], y = hr[1] - s * g - SL[1], d = Math.hypot(x, y), k = d > far ? (1 - far / d) * clamp(p.two) : 0; hr = [hr[0] - x * k, hr[1] - y * k]; const e = Math.hypot(hr[0] - SR[0], hr[1] - SR[1]), least = Math.min(REACH * 0.5, e0); if (k && e < least) hr = [SR[0] + ((hr[0] - SR[0]) / (e || 1)) * least, SR[1] + ((hr[1] - SR[1]) / (e || 1)) * least];
+                const e0 = Math.hypot(hr[0] - SR[0], hr[1] - SR[1]), c = Math.cos(w * RAD), s = Math.sin(w * RAD), g = Math.max(4, want - 4), [ox, oy] = def.second ? this.spot([0, 0], w * RAD, def)(def.second) : [-c * g, -s * g], x = hr[0] + ox - SL[0], y = hr[1] + oy - SL[1], d = Math.hypot(x, y), k = d > far ? (1 - far / d) * clamp(p.two) : 0; hr = [hr[0] - x * k, hr[1] - y * k]; const e = Math.hypot(hr[0] - SR[0], hr[1] - SR[1]), least = Math.min(REACH * 0.5, e0); if (k && e < least) hr = [SR[0] + ((hr[0] - SR[0]) / (e || 1)) * least, SR[1] + ((hr[1] - SR[1]) / (e || 1)) * least];
             }
-            const R = reach(SR, hr, false, { hold: def ? 1 : 0, firm: pair });
+            const R = reach(SR, hr, false, { hold: def ? 1 : 0, firm: pair, over: p.elb });
             if (def && !steady) { const at = around(w - R.fore, -224); w += clamp(at, -134, 48) - at; } // a wrist only turns so far
             const wdir = (w + (p.tw || 0)) * RAD, ux = Math.cos(w * RAD), uy = Math.sin(w * RAD); let hl = aim(SL, p.la, p.lr, -1), hold = 0;
             const L0 = (o) => reach(SL, hl, true, Object.assign({ hold: rig.twin || (rig.off && (rig.offDef.blade || rig.offDef.hold)) ? 1 : 0 }, o));
@@ -2493,7 +2500,7 @@
             if (p.cock > 0 && def && def.nut) { const at = this.spot(R.palm, wdir, def), k = this.cocked, a = at(def.cord[0]), b = at(def.cord[1]), n = at(def.nut), y = ease(p.cock) * (1 - p.two * 0), q = [lerp((a[0] + b[0]) / 2, n[0], k), lerp((a[1] + b[1]) / 2, n[1], k)]; hold = ease(p.two); const g = [R.palm[0] - ux * 8, R.palm[1] - uy * 8]; hl = swing(SL, hl, [lerp(g[0], q[0], y), lerp(g[1], q[1], y)], hold); return { J, L: L0({ firm: true }), R, def, wdir, hold: hold * (1 - y), SR, SL }; }
             if (rig.wc === 'bulwark') { hold = ease(p.two); hl = swing(SL, hl, [R.palm[0] - 10, R.palm[1] + 4], hold); }
             else if (pair) { // it takes the shaft wherever it can reach it, as near to its usual place as possible
-                const dx = R.palm[0] - SL[0], dy = R.palm[1] - SL[1], b = dx * ux + dy * uy, D = b * b - (dx * dx + dy * dy - far * far), r = D > 0 ? Math.sqrt(D) : 0, g = clamp(clamp(want, b - r, b + r), 4, want + 6), q = [R.palm[0] - ux * g, R.palm[1] - uy * g];
+                const dx = R.palm[0] - SL[0], dy = R.palm[1] - SL[1], b = dx * ux + dy * uy, D = b * b - (dx * dx + dy * dy - far * far), r = D > 0 ? Math.sqrt(D) : 0, g = clamp(clamp(want, b - r, b + r), 4, want + 6), q = def.second ? this.spot(R.palm, wdir, def)(def.second) : [R.palm[0] - ux * g, R.palm[1] - uy * g];
                 hold = ease(p.two) * (1 - ramp(Math.hypot(q[0] - SL[0], q[1] - SL[1]), REACH * 1.2, REACH * 1.6)); hl = swing(SL, hl, q, hold);
             }
             return { J, L: L0({ firm: hold > 0.5 }), R, def, wdir, hold, SR, SL };
@@ -2564,7 +2571,7 @@
                 if (rig.twin) { const [x, y] = S.L.palm; if (!out) { item(rig.weapon, rig.glow.weapon, x, y, def.s, def.g, this.pairTurn(S) - def.n * RAD, def.n * RAD, this.flex.x); arm(rig.armL, S.L, true, true); } }
                 if (!rig.off || quiver || (out && !rig.offDef.shield)) return;
                 if (aid) { // what the other hand carries while this one works
-                    const at = aid.up ? S.L.at(REACH - aid.up) : S.L.palm, a = (p.od + (aid.hang ? (this.hang.x * 0.45 + this.trail.x * 0.3) * aid.hang : S.J.lean * 0.4)) * RAD, k = aid.s / 50, ca = Math.cos(a), sa = Math.sin(a); item(rig.off, null, at[0], at[1], aid.s, aid.g, a, 0, 0);
+                    const at = aid.up ? S.L.at(REACH - aid.up) : S.L.palm, a = (p.od + (aid.hang ? (this.hang.x * 0.45 + this.trail.x * 0.3) * aid.hang : 0)) * RAD, k = aid.s / 50, ca = Math.cos(a), sa = Math.sin(a), hx = this.grasp && aid.jaw ? this.grasp[0] - at[0] : 0, hy = hx ? this.grasp[1] - at[1] : 0; if (hx) item(rig.off, null, at[0], at[1], clamp((50 * Math.hypot(hx, hy)) / aid.jaw, aid.s * 0.72, aid.s * 1.3), aid.g, Math.atan2(hy, hx), 0, 0); else item(rig.off, null, at[0], at[1], aid.s, aid.g, a, 0, 0);
                     if (this.topping) this.topping((img, x, y, s, q) => { const X = (x - aid.g[0]) * k, Y = (y - aid.g[1]) * k; put(img, HELD_V, heldMesh(e, at[0] + X * ca - Y * sa, at[1] + X * sa + Y * ca - (q.lift || 0), s, [25, 25], a + (q.rot || 0), 0, 0, 0, q.sy || 0), HELD_TRIS, { tint: q.tint || tint, show: ghost }); }, now);
                     if (aid.fist) arm(rig.armL, S.L, true, true); return;
                 }
@@ -2581,7 +2588,11 @@
             const weapon = () => {
                 if (!rig.weapon) return;
                 const size = def.s, g = def.g, turn = def.upright ? S.wdir : S.wdir - def.n * RAD, [x, y] = S.R.palm;
-                item(rig.weapon, rig.glow.weapon, x, y, size, g, turn, def.n * RAD, FRONT.test(rig.wc) ? 0 : this.flex.x, this.pinch, limbs);
+                if (rig.blades) { // two halves that turn on a pin
+                    const c = this.spot(S.R.palm, S.wdir, def)(def.pivot), f = this.pinch * def.close * RAD, h = lit(rig.glow.weapon, 1); if (h) halo(h, HELD_V, heldMesh(e, x, y, size, g, turn, def.n * RAD, 0, 12, this.pinch * 0.42), HELD_TRIS);
+                    item(rig.blades[0], null, c[0], c[1], size, def.pivot, turn + f, 0, 0); item(rig.blades[1], null, c[0], c[1], size, def.pivot, turn - f, 0, 0); put(rig.blades[2], HELD_V, heldMesh(e, c[0], c[1], size, def.pivot, turn, 0, 0, 0), HELD_TRIS); return;
+                }
+                item(rig.weapon, rig.glow.weapon, x, y, size, g, turn, def.n * RAD, FRONT.test(rig.wc) ? 0 : this.flex.x, 0, limbs);
                 if (!strung) return; // our own string, drawn back to the hand, and what lies on it
                 const at = this.spot(S.R.palm, S.wdir, def, limbs), a = at(def.cord[0]), z = at(def.cord[1]), wx = Math.cos(S.wdir), wy = Math.sin(S.wdir), cord = { tint: [...(def.thread || [1, 0.95, 0.86]), 1], show: ghost }, h = S.L.palm, line = (q, w) => { put(DOT, HELD_V, strand(e, a, q, w), STRAND, cord); put(DOT, HELD_V, strand(e, q, z, w), STRAND, cord); };
                 if (bow) { const n = gone < 0 ? S.hold * ramp(p.draw, 0, 0.12) : 0, hum = gone >= 0 ? Math.sin(gone * 0.11) * 3.2 * Math.exp(-gone / 70) : 0; line([lerp((a[0] + z[0]) / 2 + wx * hum, h[0], n), lerp((a[1] + z[1]) / 2 + wy * hum, h[1], n)], 0.95); }
@@ -2595,7 +2606,7 @@
             };
             const arrow = () => { if (!bow || gone >= 0 || p.draw * S.hold < 0.02) return; const h = S.L.palm; put(shaft(), HELD_V, heldMesh(e, h[0] - Math.cos(S.wdir) * 1.5, h[1] - Math.sin(S.wdir) * 1.5, 50, [2, 25], S.wdir, 0, 0, 0), HELD_TRIS, { tint, show: ghost * clamp(p.draw * S.hold * 7) }); };
             const fists = () => { if (!closed || def.upright) return; arm(rig.armR, S.R, true, true); arrow(); if (both) arm(rig.armL, S.L, true, true); };
-            const along = def && !def.upright && !strung && Math.abs(around((S.wdir - (p.tw || 0) * RAD) / RAD - S.R.fore, -180)) < 32, reach = () => { if (along && !out) { weapon(); right(); } else { right(); if (!out) weapon(); } }; // in line with the forearm its end goes under the sleeve
+            const along = def && !def.upright && !strung && !def.over && Math.abs(around((S.wdir - (p.tw || 0) * RAD) / RAD - S.R.fore, -180)) < 32, reach = () => { if (along && !out) { weapon(); right(); } else { right(); if (!out) weapon(); } }; // in line with the forearm its end goes under the sleeve
             const head = () => { if (rig.weapon && rig.wc !== 'bulwark') Ink.mesh(rig.crown, BODY_V, bodyMesh(J, look, this.feet, sway, d), HEAD_TRIS, o); }; // whatever is swung or drawn passes behind the head, never across the face
             for (const A of this.arcs) this.streak(A, now, dpr); outline();
             if (spun) { // whatever is on the far side goes first
@@ -2605,7 +2616,8 @@
                 if (near) main(); else if (!both) left();
                 return;
             }
-            const lead = p.yaw > 0.5 && !bow; body(); if (!lead) left(); reach(); if (!out) chain(); head(); fists(); if (lead) left();
+            const lead = (p.yaw > 0.5 || (rig.tool && !(def && def.front)) || (rig.wc === 'spear' && !both && rig.offDef && rig.offDef.shield)) && !bow; // the arm nearer to us goes in front of everything, as it always does at work, and a shield covers the shaft behind it
+            body(); if (!lead) left(); reach(); if (!out) chain(); head(); fists(); if (lead) { left(); if (both && !def.upright) arm(rig.armL, S.L, true, true); }
             if (out) this.dropped(now, dpr, put, o);
         }
         /** What was in the hands of somebody knocked out: it slips away as they go down and comes to rest flat on the ground */
@@ -3131,11 +3143,12 @@
     /**
      * How each tool is held, read off the game's own icons (50×50). n: direction of the business end, g: grip, tip: where it works.
      * turn: 'x' mirrors the art, 'axis' flips it over its own length so the working side leads. band: keep only the art along the tool.
+     * second: where the other hand holds on, over: it lies over the sleeve, front: its arm passes in front of the other one, pivot and close: blades that turn on a pin, and by how much each.
      */
     const TOOLS = {
-        enhancer: { n: 0, g: [7.6, 38], tip: [50, 21], s: 44, spread: 5 }, brush: { n: -45, g: [9, 40.5], tip: [38, 28], s: 42 }, shears: { n: -45, g: [12.4, 37.2], tip: [36.5, 13.5], s: 42 },
-        hatchet: { n: -62, g: [16, 30], tip: [44.5, 25.5], s: 54, spread: 12 }, hammer: { n: -45, g: [13, 37], tip: [45.5, 26], s: 44, turn: 'axis' }, chisel: { n: -45, g: [14, 35.4], tip: [46.6, 3.4], s: 36 },
-        needle: { n: 110, g: [21.5, 20], tip: [11.6, 49], s: 38, band: 4.4, fist: 3 }, spatula: { n: -45, g: [10.5, 39.4], tip: [37, 13], s: 37 }, pot: { n: 0, g: [3, 27.4], tip: [49.6, 16.2], s: 40, turn: 'x' },
+        enhancer: { n: 0, g: [20.4, 21.6], tip: [50, 21], s: 44, second: [8.4, 34] }, brush: { n: -45, g: [9, 40.5], tip: [38, 28], s: 42 }, shears: { n: -45, g: [12.4, 37.2], tip: [37.4, 12.4], s: 42, pivot: [22.4, 27.1], close: 14 },
+        hatchet: { n: -62, g: [16, 30], tip: [44.5, 25.5], s: 54, spread: 12 }, hammer: { n: -45, g: [13, 37], tip: [45.5, 26], s: 44, turn: 'axis' }, chisel: { n: -45, g: [20.6, 28.8], tip: [46.6, 3.2], s: 36, butt: [3, 46.8], over: true },
+        needle: { n: 110, g: [23.4, 15.1], tip: [11.6, 49], butt: [27.3, 4.4], s: 34, band: 4.4, fist: 3, over: true }, spatula: { n: -45, g: [10.5, 39.4], tip: [37, 13], s: 37, front: true }, pot: { n: 0, g: [3, 27.4], tip: [49.6, 16.2], s: 40, turn: 'x' },
     };
     /** The stabber's icon crosses two sai: lift out one, to be held in each hand */
     function oneSai(img) {
@@ -3161,6 +3174,20 @@
         return out;
     }
 
+    /** Shears come apart into two blades, each with the handle across from it, and the pin they turn on */
+    function bladesOf(img, def) {
+        const k = img.width / 50, [px, py] = def.pivot, to = (a) => [px + Math.cos(a * RAD) * 90, py + Math.sin(a * RAD) * 90];
+        const part = (...wedges) => { const cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.width = img.width; cv.height = img.height; c.setTransform(k, 0, 0, k, 0, 0); c.beginPath(); if (!wedges.length) c.arc(px, py, 7.9, 0, TAU); for (const a of wedges) { c.moveTo(px, py); for (const d of [0, 45, 90]) c.lineTo(...to(def.n + a + d)); c.closePath(); } c.clip(); c.drawImage(img, 0, 0, 50, 50); return cv; };
+        return [part(-90, 90), part(0, 180), part()];
+    }
+    /** A long thin thing is laid flat to be worked on, its lower left end to the left. k: how much bigger its picture has become for it */
+    function laidFlat(art) {
+        const n = 56, t = document.createElement('canvas'), c = t.getContext('2d', { willReadFrequently: true }); t.width = t.height = n; c.drawImage(art, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data; let m = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0;
+        for (let i = 0; i < n * n; i++) if (d[i * 4 + 3] > 120) { const X = i % n, Y = (i / n) | 0; m++; x += X; y += Y; xx += X * X; yy += Y * Y; xy += X * Y; }
+        if (!m) return { art, k: 1 }; x /= m; y /= m; xx = xx / m - x * x; yy = yy / m - y * y; xy = xy / m - x * y; const mid = (xx + yy) / 2, r = Math.hypot((xx - yy) / 2, xy); if (mid + r < 5 * Math.max(0.01, mid - r)) return { art, k: 1 };
+        const cv = document.createElement('canvas'), q = cv.getContext('2d'), size = Math.round(art.width * 1.42); cv.width = cv.height = size; q.imageSmoothingQuality = 'high'; q.translate(size / 2, size / 2); q.rotate(-0.5 * Math.atan2(2 * xy, xx - yy)); q.drawImage(art, -art.width / 2, -art.height / 2, art.width, art.height); return { art: cv, k: 1.42, long: true };
+    }
+
     /** Flat art in the game's manner: size units square, light with one darker side. paint(f, q): f(colour, path) fills a path */
     function flatArt(size, px, paint) {
         const cv = document.createElement('canvas'), q = cv.getContext('2d'), k = px / size; cv.width = cv.height = px; q.setTransform(k, 0, 0, k, 0, 0);
@@ -3178,13 +3205,13 @@
         } },
         basket: { s: 36, g: [25, 4.4], hang: 1, fist: true, steps: 5, idle: { la: 116, lr: 0.93 }, paint(f, q, k, goods) {
             q.strokeStyle = '#8d5f38'; q.lineWidth = 2.6; q.beginPath(); q.moveTo(9, 27); q.quadraticCurveTo(8, 4.4, 25, 4.4); q.quadraticCurveTo(42, 4.4, 41, 27); q.stroke(); f('#5b3b22', 'M7 27A18 4 0 0 1 43 27A18 4 0 0 1 7 27Z');
-            if (goods && k) { const n = Math.round(k * 5), at = [[17, 23, 13], [31, 22.6, 13], [24, 19.6, 14], [12.6, 25, 11], [36.6, 25, 11]]; for (let i = n - 1; i >= 0; i--) { const [x, y, s] = at[i]; q.drawImage(goods, x - s / 2, y - s / 2, s, s); } }
+            if (goods && k) { const n = Math.round(k * 5), at = [[17, 23, 13], [31, 22.6, 13], [24, 19.6, 14], [12.6, 25, 11], [36.6, 25, 11]]; for (let i = n - 1; i >= 0; i--) { const [x, y, s] = at[i]; q.drawImage(goods[i % goods.length], x - s / 2, y - s / 2, s, s); } }
             f('#c68f52', 'M7 27A18 4 0 0 0 43 27L39.6 43.4A14.6 3.4 0 0 1 10.4 43.4Z'); f('#a37039', 'M31 30.9A18 4 0 0 0 43 27L39.6 43.4A14.6 3.4 0 0 1 29.4 46.7Z'); q.save(); q.clip(new Path2D('M7 27A18 4 0 0 0 43 27L39.6 43.4A14.6 3.4 0 0 1 10.4 43.4Z')); q.strokeStyle = 'rgba(91,59,34,.55)'; q.lineWidth = 0.9; for (let i = 0; i < 3; i++) { q.beginPath(); q.ellipse(25, 31 + i * 4.8, 19, 4, 0, 0, Math.PI); q.stroke(); } for (let i = 0; i < 9; i++) { q.beginPath(); q.moveTo(8 + i * 4.3, 26); q.lineTo(11.4 + i * 3.4, 48); q.stroke(); } q.restore(); f('#dcab6c', 'M7 27A18 4 0 0 0 43 27L42.6 29.2A17.6 4 0 0 1 7.4 29.2Z');
         } },
-        tongs: { s: 64, g: [7, 25], hold: 1, fist: true, idle: { la: 74, lr: 0.86, od: 16 }, paint(f) {
+        tongs: { s: 54, g: [7, 25], jaw: 39.6, hold: 1, fist: true, idle: { la: 74, lr: 0.86, od: 16 }, paint(f) {
             f('#5f6b98', 'M1 27.6L27 25.4L40 21.2Q44 20.6 49 23.6L48 25.2Q43.6 23.4 41 24L28 28L1.4 30Z'); f('#8b98c6', 'M1 22.4L27 24.6L40 28.8Q44 29.4 49 26.4L48 24.8Q43.6 26.6 41 26L28 22L1.4 20Z'); f('#c3cdec', 'M24.6 25A2.6 2.6 0 0 1 29.8 25A2.6 2.6 0 0 1 24.6 25Z');
         } },
-        mallet: { s: 36, g: [25, 41], hold: 1, fist: true, idle: { la: 108, lr: 0.9, od: -34 }, paint(f) {
+        mallet: { s: 34, g: [25, 38], hold: 1, fist: true, idle: { la: 108, lr: 0.9, od: -34 }, paint(f) {
             f('#9a6a3b', 'M22.8 17H27.2V48.4Q25 50 22.8 48.4Z'); f('#7a5230', 'M25 17H27.2V48.4Q26.2 49.2 25 49.2Z'); f('#d19c5e', 'M11.6 5Q25 2.6 38.4 5V19.4Q25 21.8 11.6 19.4Z'); f('#ab773e', 'M11.6 13.4Q25 15.6 38.4 13.4V19.4Q25 21.8 11.6 19.4Z'); f('#e6ba80', 'M11.6 5Q25 2.6 38.4 5V7.4Q25 5 11.6 7.4Z'); f('#6f7aa6', 'M15.4 4.4L18.4 4V20.6L15.4 20.2ZM31.6 4L34.6 4.4V20.2L31.6 20.6Z');
         } },
         spool: { s: 24, g: [25, 35], hold: 0, fist: true, idle: { la: 80, lr: 0.72 }, paint(f) {
@@ -3197,13 +3224,13 @@
         towel: { s: 25, g: [25, 7], up: 5.4, hang: 0.4, idle: { la: 74, lr: 0.74 }, paint(f) {
             f('#ffffff', 'M10 8Q25 1.6 40 8L41.4 40Q37.4 44.6 33.6 41.4Q29.4 46.4 25 42Q20.4 46.4 16.4 41.4Q12.6 44.6 8.6 40Z'); f('#cfd7f2', 'M29 4.4Q35 5.6 40 8L41.4 40Q37.4 44.6 33.6 41.4Q31.8 43.6 29.8 43.8Z'); f('#77baec', 'M9 31.4Q25 35.4 41 31.4L41.2 34.4Q25 38.4 8.8 34.4Z'); f('#e8ecfb', 'M16 5.8L17.4 40.6L18.8 40.4L18 5.2Z');
         } },
-        book: { s: 34, g: [25, 36], hold: 0, fist: true, idle: { la: 74, lr: 0.78 }, paint(f) {
+        book: { s: 34, g: [25, 41.4], hold: 0, fist: true, idle: { la: 74, lr: 0.78 }, paint(f) {
             f('#7a4fc0', 'M1 13Q14 6.4 25 13.4Q36 6.4 49 13V40.6Q36 34.4 25 41.4Q14 34.4 1 40.6Z'); f('#5a3796', 'M25 13.4Q36 6.4 49 13V40.6Q36 34.4 25 41.4Z'); f('#fff6e4', 'M3.4 11.4Q15 5.6 25 12.6V38.4Q15 31.8 3.4 37.6Z'); f('#eadcc0', 'M46.6 11.4Q35 5.6 25 12.6V38.4Q35 31.8 46.6 37.6Z');
             for (const [y, w] of [[15.6, 13], [19.6, 14], [23.6, 11], [27.6, 13]]) f('#b9a384', `M7 ${y}Q${7 + w / 2} ${y - 1.7} ${7 + w} ${y + 0.6}V${y + 1.9}Q${7 + w / 2} ${y - 0.4} 7 ${y + 1.3}Z`); f('#45bd9a', 'M33.4 15H38.4V19.4L42 27.4Q42.2 30 39.4 29.4Q36 28.6 32.4 29.4Q29.6 30 29.8 27.4L33.4 19.4Z'); f('#2f9478', 'M36 24.4L40.8 24.8L42 27.4Q42.2 30 39.4 29.4Q37.6 29 36 28.9Z');
         } },
     };
     const aidKept = new Map();
-    /** The picture of such a thing. k: how full it is, goods: what fills it */
+    /** The picture of such a thing. k: how full it is, goods: the things that fill it */
     function aidArt(name, k = 0, goods = null) {
         const a = AIDS[name], step = a.steps ? Math.round(clamp(k) * a.steps) : 0, key = name + step; let e = aidKept.get(key); if (!e || e.goods !== goods) { e = { goods, art: flatArt(50, 300, (f, q) => a.paint(f, q, a.steps ? step / a.steps : 0, goods)) }; aidKept.set(key, e); }
         return e.art;
@@ -3211,18 +3238,18 @@
 
     /**
      * The places work is done at, 100 units square, standing on the ground at 97. at: where the piece sits (its middle), size: how big it
-     * is, hit: where the tool should meet it, back/front: which part is drawn before and after the piece.
+     * is, top: the height of what it lies on, hit: where the tool should meet it, back/front: which part is drawn before and after the piece.
      */
     const STATIONS = {
-        anvil: { at: [47, 51.5], size: 33, hit: [40, 55], edge: 7, paint(f) {
+        anvil: { at: [46, 0], size: 42, top: 68.4, hit: [40, 55], edge: 9, paint(f) {
             f('#6b4830', 'M28 82H70L73 97.5H25Z'); f('#50341f', 'M54 82H70L73 97.5H57Z'); f('#8d6240', 'M28 82H70L70.4 84.6H27.6Z'); f('#50341f', 'M26.2 90H71.8L72.2 92H25.8Z');
             f('#7a87b6', 'M4 68.4Q18 66.4 24 66.4H86V73.4Q78 74.4 72 76.4L64.6 79.4Q63 82.4 69 84.4H29Q35 82.4 33.4 79.4L28 76Q14 75.4 4 68.4Z'); f('#5f6b99', 'M54 73.4H86Q78 74.4 72 76.4L64.6 79.4Q63 82.4 69 84.4H54Z'); f('#bac5e8', 'M4 68.4Q18 66.4 24 66.4H86V69H7.4Q5.4 69 4 68.4Z');
         } },
-        bench: { at: [50, 49], size: 37, hit: [33, 55], edge: 1.5, paint(f) {
+        bench: { at: [51, 0], size: 36, top: 68.6, hit: [33, 55], edge: 1.5, paint(f) {
             f('#7a4f2d', 'M15 74H24L21 97.5H12Z'); f('#7a4f2d', 'M76 74H85L88 97.5H79Z'); f('#5e3b20', 'M81 74H85L88 97.5H83.6Z'); f('#5e3b20', 'M20 74H24L21 97.5H16.6Z'); f('#8a5b35', 'M18 86.4H82L82.4 90H17.6Z'); f('#6c4526', 'M18 88.6H82.2L82.4 90H17.6Z');
             f('#b98249', 'M4 67.4H96L97.4 75H2.6Z'); f('#94632f', 'M3.2 71.8H96.8L97.4 75H2.6Z'); f('#d9a768', 'M4 67.4H96L96.4 69.4H3.6Z'); f('#6f7aa6', 'M79 62.6H93V67.4H79Z'); f('#94a1ce', 'M79 60.6H85V67.4H79Z'); f('#565f8a', 'M90 60.6H93V67.4H90Z'); f('#e9c58c', 'M12 66.6Q14 62.6 17.4 65Q15 65 15.6 67.4H12ZM68 67.4Q69 64 72 65.6Q70.4 65.8 70.6 67.4Z');
         } },
-        table: { at: [48, 48], size: 38, hit: [35, 58], edge: 4, paint(f) {
+        table: { at: [48, 0], size: 37, top: 68, hit: [41, 58], paint(f) {
             f('#6a4f8f', 'M20 82H27V97.5H20Z'); f('#6a4f8f', 'M73 82H80V97.5H73Z'); f('#533c74', 'M77 82H80V97.5H77ZM24 82H27V97.5H24Z'); f('#f0e6ff', 'M5 66H95L97 80Q92.6 86 87 80.6Q81 86.6 74.6 80.6Q68.6 86.6 62.4 80.6Q56.4 86.6 50 80.6Q43.6 86.6 37.6 80.6Q31.4 86.6 25.4 80.6Q19 86.6 13 80.6Q7.4 86 3 80Z');
             f('#c9b6ea', 'M74 66H95L97 80Q92.6 86 87 80.6Q81 86.6 74.6 80.6Z'); f('#ffffff', 'M5 66H95L95.5 69H4.5Z'); f('#ff8fb3', 'M4.1 73.6H95.9L96.2 75.6H3.8Z'); f('#d9ae82', 'M78 52.6H90V55H78Z'); f('#77baec', 'M79.4 55H88.6V63.4H79.4Z'); f('#4a8fd0', 'M85 55H88.6V63.4H85Z'); f('#b98a5c', 'M78 63.4H90V66H78Z');
         } },
@@ -3242,11 +3269,27 @@
             f('#35468f', 'M18 91H82L86 97.5H14Z'); f('#28377a', 'M60 91H82L86 97.5H64Z'); f('#4a5fc0', 'M18 91H82L82.8 92.6H17.2Z'); f('#3f52a6', 'M34 80H66L70 91H30Z'); f('#2f3f8a', 'M54 80H66L70 91H57Z'); f('#5a71d6', 'M22 74.4Q50 71 78 74.4L73.6 81Q50 84 26.4 81Z'); f('#4155b0', 'M58 72.8Q70 73.2 78 74.4L73.6 81Q66 82.2 58 82.6Z'); f('#98a7e9', 'M22 74.4Q50 69.4 78 74.4Q50 79.4 22 74.4Z'); f('#6f86ea', 'M29 74.4Q50 71 71 74.4Q50 77.8 29 74.4Z');
         } },
     };
+    /** The two flat colours of a log, light first, as a set for its chips and the cut in its tree */
+    function woodOf(cv) {
+        const n = 32, t = document.createElement('canvas'), c = t.getContext('2d', { willReadFrequently: true }), bins = new Map(); t.width = t.height = n; c.drawImage(cv, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data;
+        for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 230) continue; const k = (d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4), b = bins.get(k) || [0, 0, 0, 0]; b[0]++; for (let e = 0; e < 3; e++) b[e + 1] += d[i + e]; bins.set(k, b); }
+        const top = [...bins.values()].sort((a, b) => b[0] - a[0]).slice(0, 2).map((b) => [b[1] / b[0], b[2] / b[0], b[3] / b[0]]).sort((a, b) => b[0] + b[1] + b[2] - a[0] - a[1] - a[2]), css = (q, to, k) => 'rgb(' + q.map((v) => Math.round(lerp(v, to, k))).join(',') + ')'; if (top.length < 2) return COLORS.wood;
+        return [css(top[0], 255, 0.62), css(top[0], 255, 0.12), css(top[1], 255, 0.06), css(top[1], 0, 0.32)];
+    }
+    /** From where to where the trunk goes in a picture of a tree at a height, all of it in hundredths */
+    function trunkAt(art, y) {
+        const w = art.width, c = document.createElement('canvas'); c.width = w; c.height = 1; const q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(art, 0, clamp(Math.round((y / 100) * art.height), 0, art.height - 1), w, 1, 0, 0, w, 1); const d = q.getImageData(0, 0, w, 1).data; let a = -1, b = w;
+        for (let x = 0; x < w; x++) { const on = d[x * 4 + 3] > 120; if (on && a < 0) a = x; else if (!on && a >= 0) { if (x - a > w * 0.025) { b = x; break; } a = -1; } } return a < 0 ? [45, 55] : [(a / w) * 100, (b / w) * 100];
+    }
+    let notchFor = null;
+    /** The cut an axe leaves, open to the left: the upper face in the shade, the lower one bright */
+    function notchArt(wood) { if (!notchFor || notchFor.wood !== wood) notchFor = { wood, art: flatArt(100, 200, (f) => { f(wood[3], 'M2 14L96 50L2 86Z'); f(wood[2], 'M2 20L90 50L2 56Z'); f(wood[1], 'M2 56L90 50L2 80Z'); f(wood[0], 'M2 72L74 53L2 80Z'); }) }; return notchFor.art; }
+
     /** still: art of the tool that stands there, for an alembic on its table */
     const station = (name, still) => flatArt(100, 420, (f, q) => { const S = STATIONS[name]; S.paint(f, q); if (still && S.still) { const [x, y, s] = S.still; q.imageSmoothingQuality = 'high'; q.drawImage(still, x - s / 2, y - s / 2, s, s); } });
 
     /** A big leafy bush for gathering from. SPOTS_ON: where things grow on it: x, y, size */
-    const GROWS = [[29, 62, 17], [51, 47, 18], [71, 61, 17], [42, 76, 16], [62, 79, 16], [22, 81, 14], [82, 80, 14]];
+    const GROWS = [[25, 60, 16], [15, 80, 14], [31, 46, 15.5], [52, 44, 17], [71, 60, 17], [45, 71, 17], [65, 80, 16], [84, 79, 14]]; // the first three are where the shears go
     const bushArt = () => flatArt(100, 420, (f, q) => {
         const blob = (col, ...B) => { q.fillStyle = col; q.beginPath(); for (const [x, y, r] of B) { q.moveTo(x + r, y); q.arc(x, y, r, 0, TAU); } q.fill(); };
         q.save(); q.beginPath(); q.rect(0, 0, 100, 97.5); q.clip();
@@ -3259,19 +3302,44 @@
     /** Where the other hand is, in body units, and how far what it holds is turned */
     const O = (x, y, od, o) => Object.assign({ la: around(Math.atan2(y - SH_L[1], x - SH_L[0]) / RAD, -90), lr: Math.hypot(x - SH_L[0], y - SH_L[1]) / REACH, od: od || 0 }, o);
     const W = (...parts) => Object.assign({}, ...parts);
-    /** The work itself, going round without a pause, for both hands. at: the moments of contact, 0..1, snip: when shears start to close, are shut, start to open, are open */
+    /**
+     * A pose at work told by where things are, in body units with the feet at 97: how the body stands, [x, y, which way the tool points]
+     * for the tool hand, [x, y, how far what it holds is turned] for the other hand. The arms follow from that.
+     */
+    function P(body, hand, other) {
+        const p = Object.assign({ turn: 0.8, lean: 0, dx: 0, dy: 0, sq: 1 }, body), J = skeleton(Object.assign({ hip: 0, tilt: 0 }, p)), L = J.lean;
+        const arm = (side, [x, y]) => { let a = side > 0 ? 40 : 120, k = 1; for (let i = 0; i < 5; i++) { const S = side > 0 ? J.shoulder(1, RAISE(a), JUT(a, k)) : J.shoulder(-1, RAISE(180 - a), 0); a = around(Math.atan2(y - S[1], x - S[0]) / RAD - L, side > 0 ? -180 : -90); k = Math.hypot(x - S[0], y - S[1]) / REACH; } return [a, k]; };
+        [p.ra, p.rr] = arm(1, hand); p.wd = hand[2] - L; if (other) { [p.la, p.lr] = arm(-1, other); p.od = other[2] || 0; } return p;
+    }
+    const TONGS = [52, 66], CHIP = [86, 58.4, 12], PAN = [65, 57.8, 0], PAGE = [47, 68.5, -3];
+    /**
+     * The work itself, going round without a pause, for both hands. at: the moments of contact, 0..1, snip: when shears start to close, are
+     * shut, start to open, are open, pour: when a stream starts and stops, lag: how much the arms trail the body, vary: the same stroke at other places, in turn
+     */
     const CYCLES = {
-        woodcutting: { beat: 1180, at: [0.46], trail: true, keys: [[0, H(80, 47, -96, { lean: -4, dx: -1 })], [0.22, H(84, 48, -108, { lean: -12, dx: -6, sq: 1.03, turn: 0.75 })], [0.46, H(88, 54, -30, { lean: 14, dx: 10, sq: 0.95 })], [0.57, H(88, 54, -33, { lean: 13, dx: 9, sq: 0.97 })], [0.78, H(84, 51, -62, { lean: 4, dx: 4 })]] },
+        woodcutting: { beat: 1180, at: [0.46], lag: 0.9, keys: [
+            [0, P({ lean: 2, dx: 1, yaw: 0.5 }, [78, 54, -74])], [0.22, P({ lean: -11, dx: -6, sq: 1.03, yaw: 0.45 }, [74, 47, -116])],
+            [0.46, P({ lean: 18, dx: 10, dy: 3.6, sq: 0.91, yaw: 0.6 }, [86.5, 70, -33])], [0.58, P({ lean: 17, dx: 9.6, dy: 3.2, sq: 0.92, yaw: 0.6 }, [86.2, 69.8, -34.5])], [0.78, P({ lean: 6, dx: 5, sq: 0.98, yaw: 0.55 }, [82, 59, -60])]] },
         milking: { beat: 1150, at: [0.24], keys: [[0, W(H(86, 48, -80, { lean: 5, dx: 8 }), O(28, 66))], [0.46, W(H(85, 70, -62, { lean: 10, dx: 11, dy: 1, turn: 0.74 }), O(29, 68))]] },
-        foraging: { beat: 960, at: [0.43], snip: [0.32, 0.44, 0.64, 0.88], keys: [[0, W(H(77, 56, -42, { lean: 1, dx: 3, turn: 0.5 }), O(30, 65))], [0.33, W(H(88, 52, -16, { lean: 11, dx: 11 }), O(27, 64))], [0.52, W(H(88, 54, -10, { lean: 12, dx: 11 }), O(27, 64))], [0.78, W(H(79, 60, -30, { lean: 3, dx: 5 }), O(31, 66))]] },
-        cheesesmithing: { beat: 1000, at: [0.42, 0.73], trail: true, keys: [[0, W(H(79, 40, -116, { lean: -6, dx: 0, dy: -1 }), O(54, 61, 4))], [0.42, W(H(88, 41, -5, { lean: 9, dx: 8, sq: 0.96 }), O(53, 58, 1))], [0.56, W(H(84, 38, -50, { lean: 5, dx: 6 }), O(53, 57, -1))], [0.73, W(H(88, 41.5, -5, { lean: 8, dx: 8, sq: 0.98 }), O(53, 58, 1))]] },
-        crafting: { beat: 780, at: [0.42], keys: [[0, W(H(77, 52, 4, { lean: 3, dx: 6 }), O(34, 66, -50))], [0.42, W(H(77, 51, 4, { lean: 9, dx: 9 }), O(45, 70, 30))], [0.58, W(H(77, 51, 4, { lean: 7, dx: 8 }), O(42, 70, 6))]] },
-        tailoring: { beat: 1350, at: [0.3], keys: [[0, W(H(82, 37, 22, { lean: 5, dx: 7 }), O(45, 66, 0))], [0.3, W(H(82, 42, 30, { lean: 10, dx: 9 }), O(47, 67, 4))], [0.45, W(H(82, 39, 14, { lean: 7, dx: 8 }), O(46, 66, 0))], [0.76, W(H(78, 32, -34, { lean: 0, dx: 4, turn: 0.76 }), O(42, 69, -6))]] },
-        cooking: { beat: 1400, at: [0.3, 0.7], keys: [[0, W(H(83, 42, -34, { lean: 5, dx: 7 }), O(55, 53, 2))], [0.16, W(H(83, 43, -36, { lean: 7, dx: 7, dy: 1.4 }), O(54, 56, 6))], [0.32, W(H(82, 38, -52, { lean: 1, dx: 5, dy: -2, sq: 1.02 }), O(56, 45, -14))], [0.52, W(H(82, 36, -30, { lean: 4, dx: 6 }), O(55, 51, -2))], [0.7, W(H(80, 37, 42, { lean: 8, dx: 8, dy: 1 }), O(54, 55, 3))], [0.8, W(H(80, 37, 40, { lean: 8, dx: 8, dy: 1 }), O(54, 55, 3))]] },
-        brewing: { beat: 2300, at: [0.25, 0.75], keys: [[0, W(H(84, 36, 8, { lean: 4, dx: 7, dy: -1 }), O(50, 62))], [0.5, W(H(85, 27, 17, { lean: 6, dx: 8, dy: -3, sq: 1.03 }), O(49, 61))]] },
-        alchemy: { beat: 1900, at: [0.3, 0.8], keys: [[0, W(H(82, 44, 0, { lean: 3, dx: 5, glow: 1 }), O(47, 62, -4))], [0.3, W(H(88, 50, 0, { lean: 7, dx: 7, glow: 1 }), O(48, 61, -1))], [0.6, W(H(84, 60, 0, { lean: 5, dx: 6, glow: 1, turn: 0.5 }), O(46, 63, -6))], [0.82, W(H(78, 52, 0, { lean: 3, dx: 5, glow: 1 }), O(46, 62, -5))]] },
-        enhancing: { beat: 1400, at: [0.5], keys: [[0, H(80, 55, -4, { lean: 4, dx: 6 })], [0.5, H(80.5, 53.5, 1, { lean: 6, dx: 7 })]] },
+        foraging: { beat: 960, at: [0.43], snip: [0.3, 0.43, 0.6, 0.86], vary: [[[87, 56, 10], 10, 10], [[83.5, 62, 38], 9, 7], [[92, 55.5, -11], 13, 14]].map(([cut, lean, dx]) => [
+            [0, P({ lean: 1, dx: 3 }, [80, 57, -42], [32, 66])], [0.32, P({ lean: lean - 1, dx }, [cut[0] - 2.4, cut[1] - 0.4, cut[2] - 3], [30, 66])], [0.5, P({ lean, dx }, cut, [30, 66])], [0.78, P({ lean: 3, dx: 5 }, [80, 60, -30], [33, 67])]]) },
+        cheesesmithing: { beat: 1000, at: [0.42, 0.73], lag: 0.8, keys: [
+            [0, P({ lean: -6, dx: 0, dy: -1, yaw: 0.35 }, [78, 41, -120], TONGS)], [0.42, P({ lean: 11, dx: 9, dy: 1.5, sq: 0.96, yaw: 0.4, elb: 1 }, [87, 56.6, 0], TONGS)],
+            [0.56, P({ lean: 5, dx: 6, yaw: 0.4, elb: 0.3 }, [84.5, 47, -46], TONGS)], [0.73, P({ lean: 10, dx: 8.5, dy: 1, sq: 0.97, yaw: 0.4, elb: 1 }, [87, 56.4, -1], TONGS)]] },
+        crafting: { beat: 780, at: [0.45], lag: 0.4, keys: [
+            [0, P({ lean: 2, dx: 5, yaw: 0.5 }, CHIP, [40, 65, -56])], [0.42, P({ lean: 9, dx: 9, dy: 1.5, sq: 0.97, yaw: 0.75 }, [87.4, 59, 15], [55.2, 68, 16])], [0.6, P({ lean: 6, dx: 7.5, dy: 0.6, yaw: 0.68 }, CHIP, [49, 68.5, -10])]] },
+        tailoring: { beat: 1350, at: [0.3], lag: 0.8, keys: [
+            [0, P({ lean: 4, dx: 6 }, [81.5, 49.5, 8], [45, 66, 0])], [0.3, P({ lean: 10, dx: 9 }, [83.6, 53.6, 20], [47, 67, 4])], [0.42, P({ lean: 10, dx: 9.4 }, [84.6, 54, 19], [47, 67, 4])], [0.74, P({ lean: 0, dx: 4, turn: 0.76 }, [88, 37, -38], [43, 68, -6])]] },
+        cooking: { beat: 1400, at: [0.3, 0.7], lag: 0.7, keys: [
+            [0, P({ lean: 5, dx: 7 }, [87, 40, -26], PAN)], [0.15, P({ lean: 8, dx: 9, dy: 1.2, sq: 0.97 }, [83, 44, -58], [64, 58, 1])], [0.31, P({ lean: 0, dx: 5, dy: -2, sq: 1.02 }, [79.5, 43, -80], [66, 46, -13])],
+            [0.5, P({ lean: 4, dx: 7 }, [80, 42.5, -74], [65.5, 53, -3])], [0.69, P({ lean: 7, dx: 8, dy: 1, sq: 0.98 }, [84, 38, -32], PAN)], [0.83, P({ lean: 8, dx: 8.4, dy: 1 }, [86, 39, 4], PAN)]] },
+        brewing: { beat: 2600, at: [0.13, 0.62], lag: 1, pour: [0.1, 0.62], keys: [
+            [0, P({ lean: 2, dx: 5 }, [80.6, 45, -6], [42, 66])], [0.12, P({ lean: 5, dx: 7 }, [84.6, 44, 22], [42, 66])], [0.42, P({ lean: -2, dx: 6, dy: -2.6, sq: 1.03 }, [82.6, 28.5, 25], [44, 65])],
+            [0.55, P({ lean: 4, dx: 6.4 }, [84.4, 41, 22], [42, 66])], [0.66, P({ lean: 3, dx: 5 }, [79.6, 45.6, -12], [41, 66.5])], [0.84, P({ lean: 0, dx: 4 }, [79, 46.4, -5], [43, 66])]] },
+        alchemy: { beat: 1900, at: [0.3, 0.8], keys: [[0, W(H(82, 44, 0, { lean: 3, dx: 5, glow: 1 }))], [0.3, W(H(88, 50, 0, { lean: 7, dx: 7, glow: 1 }))], [0.6, W(H(84, 60, 0, { lean: 5, dx: 6, glow: 1, turn: 0.5 }))], [0.82, W(H(78, 52, 0, { lean: 3, dx: 5, glow: 1 }))]].map(([t, k]) => { const q = P(k, [84, 50, 0], PAGE); return [t, Object.assign({}, k, { la: q.la, lr: q.lr, od: q.od })]; }) },
+        enhancing: { beat: 1400, at: [0.5], lag: 0.5, keys: [[0, P({ lean: 4, dx: 6, yaw: 0.7 }, [84.6, 52, -3])], [0.5, P({ lean: 6, dx: 7, yaw: 0.72 }, [85.6, 51, 1])]] },
     };
+    CYCLES.foraging.keys = CYCLES.foraging.vary[0];
     STANCE.tool = { idle: { ra: 40, wd: -58, la: 128, lr: 0.9 }, ready: { ra: 40, wd: -58 } };
     STANCE2.tool = { idle: { ra: 52, rr: 0.8, wd: -56 }, ready: { ra: 52, rr: 0.8, wd: -56 } };
     SPREAD.tool = 11;
@@ -3284,9 +3352,9 @@
 
     /** tool: the kind of tool, held: false when it stands at the station instead, aid: what the other hand has, station: what the work is done at */
     const SKILLS = {
-        milking: { tool: 'brush', aid: 'pail' }, foraging: { tool: 'shears', aid: 'basket' }, woodcutting: { tool: 'hatchet', two: true },
-        cheesesmithing: { tool: 'hammer', aid: 'tongs', station: 'anvil' }, crafting: { tool: 'chisel', aid: 'mallet', station: 'bench' }, tailoring: { tool: 'needle', aid: 'spool', station: 'table' },
-        cooking: { tool: 'spatula', aid: 'pan', station: 'stove', z: 0.82 }, brewing: { tool: 'pot', aid: 'towel', station: 'bar' }, alchemy: { tool: 'alembic', aid: 'book', station: 'burner', held: false },
+        milking: { tool: 'brush', aid: 'pail' }, foraging: { tool: 'shears', aid: 'basket' }, woodcutting: { tool: 'hatchet', two: true, z: 1.22 },
+        cheesesmithing: { tool: 'hammer', aid: 'tongs', station: 'anvil', z: 0.75 }, crafting: { tool: 'chisel', aid: 'mallet', station: 'bench' }, tailoring: { tool: 'needle', aid: 'spool', station: 'table' },
+        cooking: { tool: 'spatula', aid: 'pan', station: 'stove', z: 0.82 }, brewing: { tool: 'pot', aid: 'towel', station: 'bar', z: 0.88 }, alchemy: { tool: 'alembic', aid: 'book', station: 'burner', held: false },
         enhancing: { tool: 'enhancer', station: 'altar', two: true },
     };
     const TITLES = {
@@ -3299,10 +3367,10 @@
     class Prop extends Beast {
         moves() { return true; }
         show(art, solid) { if (this.shown === art) return; this.shown = art; this.solid = !!solid; this.born = solid || !this.art ? -1e9 : performance.now(); this.knock.x = this.tip.x = this.wob.x = this.press.x = 0; this.wear(art); }
-        /** Lay a picture on it: x, y: its middle, s: its size, in the units of the thing itself. o: rot, sx, sy, from, to (which rows), tint, show, melt */
+        /** Lay a picture on it: x, y: its middle, s: its size, in the units of the thing itself. o: rot, sx, sy, from, to (which rows, or which columns with side), tint, show, melt */
         put(img, x, y, s, o = {}) {
             const c = Math.cos(o.rot || 0), n = Math.sin(o.rot || 0), w = (s / 2) * (o.sx || 1), h = (s / 2) * (o.sy || 1), a = o.from || 0, b = o.to === undefined ? 1 : o.to, m = this.m, d = this.dpr; if (!img || b <= a) return;
-            for (let i = 0; i < 4; i++) { const u = i & 1, v = i >> 1 ? b : a, X = (u * 2 - 1) * w, Y = (v * 2 - 1) * h, px = x + X * c - Y * n, py = y + X * n + Y * c; PUT_V[i * 5] = (m[0] * px + m[2] * py + m[4]) * d; PUT_V[i * 5 + 1] = (m[1] * px + m[3] * py + m[5]) * d; PUT_V[i * 5 + 2] = u; PUT_V[i * 5 + 3] = v; PUT_V[i * 5 + 4] = 1; }
+            for (let i = 0; i < 4; i++) { const e = i & 1, f = i >> 1, u = !o.side ? e : e ? b : a, v = o.side ? f : f ? b : a, X = (u * 2 - 1) * w, Y = (v * 2 - 1) * h, px = x + X * c - Y * n, py = y + X * n + Y * c; PUT_V[i * 5] = (m[0] * px + m[2] * py + m[4]) * d; PUT_V[i * 5 + 1] = (m[1] * px + m[3] * py + m[5]) * d; PUT_V[i * 5 + 2] = u; PUT_V[i * 5 + 3] = v; PUT_V[i * 5 + 4] = 1; }
             Ink.mesh(img, PUT_V, 4, PUT_I, o);
         }
         ink(now, dpr) { this.dpr = dpr; if (this.live && this.behind) this.behind(now); super.ink(now, dpr); if (this.live && this.extra) this.extra(now); }
@@ -3313,7 +3381,7 @@
         const parse = (hash) => { const p = String(hash || '').split('::'); return { id: tail(p[2]), level: parseInt(p[3], 10) || 0 }; };
         const { box, words, count, Meter, figures } = UI, K = FX.kit;
         const actions = new Map(), hauls = new Map(), xpAt = {}, names = new Map(), bush = {}; // actions: id → the server's row; hauls: what each action has brought in so far
-        let root = null, ui = null, page = '', skill = null, shownKey = '', before = 0, started = 0, period = 0, pace = {}, piece = null, bump = -1e9, fresh = -1e9, ends = null, ended = 0, level = null, idleKey = '', actId = null, hold = 0, running = null, painted = '', busy = 0, seats = null, gap = null, flare = null, grown = [], usual = null, flow = 0, last = 0, loaded = 0, sure = true, asked = 0;
+        let root = null, ui = null, page = '', skill = null, shownKey = '', before = 0, started = 0, period = 0, pace = {}, piece = null, bump = -1e9, fresh = -1e9, ends = null, ended = 0, notched = 0, turnNo = 0, poured = [-1e9, -1e9], level = null, idleKey = '', actId = null, hold = 0, running = null, painted = '', busy = 0, seats = null, gap = null, flare = null, grown = [], usual = null, flow = 0, last = 0, loaded = 0, sure = true, asked = 0;
         const worker = { isPlayer: true, name: '', hp: 1, real: 1, status: {}, stats: {}, style: 'work', interval: 0, prepAt: 0, next: '', auto: true, stunned: false, element: null };
         const target = { isPlayer: false, name: '', hrid: '', hp: 1, real: 1, status: {}, stats: {}, interval: 0, prepAt: 0, next: '', auto: true, stunned: false };
         worker.actor = new Puppet(worker); target.actor = new Prop(target); worker.actor.z = 1;
@@ -3406,12 +3474,14 @@
             } else if (skill === 'foraging') {
                 it.show(bush.foraging || (bush.foraging = bushArt()), false);
                 Promise.all(goods.map((g) => Sprites.get('items', cleanId(g), 96).catch(() => null))).then((arts) => { const have = arts.filter(Boolean); if (!mine()) return; piece = have.length ? { id, arts: have } : null; grown = GROWS.map((g, i) => ({ at: -1e9, k: i })); it.extra = PIECES.foraging; });
-            } else if (id) Sprites.get('actions', id, 320).catch(() => null).then((art) => { if (mine() && art) { it.show(art, false); piece = { id, art }; } });
+            } else if (id) Sprites.get('actions', id, 320).catch(() => null).then((art) => { if (mine() && art) { it.show(art, false); if (skill === 'woodcutting') { piece = timber(art, id); it.extra = PIECES.woodcutting; } else piece = { id, art }; } });
         }
         /** What a gathering spot gives: from the game's rules, else what has come out of it so far */
         const gathered = (act) => { const known = GameData.drops(act.actionHrid), h = hauls.get(act.actionHrid), seenHere = h ? [...h.items.keys()].filter((i) => !RARE.test(i)) : [], id = split(act.actionHrid).id; return known.length ? known : seenHere.length ? seenHere : [GameData.output(act.actionHrid) || id]; };
         /** The art of the piece and the colours it brings along */
-        function prepare(art, id) { const pal = palette(art), light = 'rgb(' + (pal.main.match(/\d+/g) || [200, 200, 200]).map((v) => Math.round(lerp(+v, 255, 0.55))).join(',') + ')'; return { id, art, theme: ['#ffffff', light, pal.main, pal.dark], halo: null, haloLv: -1 }; }
+        function prepare(art, id) { const pal = palette(art), light = 'rgb(' + (pal.main.match(/\d+/g) || [200, 200, 200]).map((v) => Math.round(lerp(+v, 255, 0.55))).join(',') + ')'; const flat = /^(cheesesmithing|crafting)$/.test(skill) ? laidFlat(art) : { art, k: 1 }; return Object.assign({ id, theme: ['#ffffff', light, pal.main, pal.dark], halo: null, haloLv: -1, shape: shapeOf(flat.art) }, flat); }
+        /** A tree with the colours of its own wood, taken from the log it gives */
+        function timber(art, id) { const t = prepare(art, id), log = id.replace(/_?tree$/, ''); t.wood = COLORS.wood; Sprites.get('items', log ? log + '_log' : 'log', 96).catch(() => null).then((cv) => { if (cv) t.wood = woodOf(cv); }); return t; }
         function haloFor(lv) {
             if (piece.haloLv !== lv) { const tier = tierOf(lv); piece.haloLv = lv; piece.halo = null; if (tier) { const t = document.createElement('canvas'); t.width = t.height = 296; t.getContext('2d').drawImage(piece.art, 48, 48, 200, 200); piece.halo = { tier, frames: haloOf(t, tier, 14 + tier.k * 22) }; } }
             return piece.halo;
@@ -3432,11 +3502,14 @@
             return a.tipOf(S);
         }
         function arrange() {
-            const s = SKILLS[skill], z = s.z || (skill === 'woodcutting' ? 1.12 : skill === 'milking' ? 0.98 : skill === 'foraging' ? 0.94 : 1), small = slim(), h = root.clientHeight, w = root.clientWidth, U = h * (small ? 0.0061 : 0.0079), ground = Stage.pad + h * (small ? 0.92 : 0.905);
+            const s = SKILLS[skill], z = s.z || (skill === 'milking' ? 0.98 : skill === 'foraging' ? 0.94 : 1), small = slim(), h = root.clientHeight, w = root.clientWidth, U = h * (small ? 0.0061 : 0.0079), ground = Stage.pad + h * (small ? 0.92 : 0.905);
             if (gap === null || gap.of !== it.shape || gap.piece !== piece) {
                 const tip = meets(); if (!tip || !it.art) { if (gap === null) gap = { v: 76, of: null }; } else {
-                    let hx; if (s.station) { const S = STATIONS[s.station], e = S.edge && piece && shapeOf(piece.art), y = clamp((tip[1] - S.at[1] + 0.5) / S.size * 100 + 50, 6, 94); hx = e ? S.at[0] + ((e.mid(y) - e.half(y) - 50) / 100) * S.size + S.edge : S.hit[0]; } else { const y = 97 - (97 - tip[1]) / z, sh = it.shape, foot = skill === 'milking' ? 100 : sh.bottom, yy = clamp(foot - (97 - tip[1]) / z, sh.top + 2, foot - 1); hx = sh.mid(yy) - sh.half(yy) + (skill === 'foraging' ? 9 : skill === 'milking' ? 5 : 2.5); }
-                    gap = { v: clamp(tip[0] - hx * z, 40, 120), of: it.shape, piece };
+                    const base = skill === 'milking' ? 100 : skill === 'woodcutting' ? it.shape.bottom : 97.5, y = base - (97 - tip[1]) / z; let hx, cut = null; // y: the height at which they meet, in the units of the thing
+                    if (s.station) { const S = STATIONS[s.station]; hx = S.hit[0]; if (S.edge && piece) { const [px, py, ps] = lies(), sh = piece.shape, row = clamp(((y - py) / ps) * 100 + 50, sh.top + 2, sh.bottom - 2); hx = skill === 'cheesesmithing' && piece.long ? px + 5 : px + ((sh.mid(row) - sh.half(row) - 50) / 100) * ps + S.edge; } }
+                    else if (skill === 'woodcutting') { const [a, b] = trunkAt(it.art, y); cut = { x: a, y, w: b - a }; hx = a + Math.min(4.6, (b - a) * 0.42); }
+                    else { const sh = it.shape, row = clamp(y, sh.top + 2, base - 1); hx = sh.mid(row) - sh.half(row) + (skill === 'foraging' ? 9 : 5); }
+                    gap = { v: clamp(tip[0] - hx * z, skill === 'woodcutting' ? 16 : 34, 120), of: it.shape, piece, cut, y };
                 }
             }
             const base = skill === 'milking' ? 100 : skill === 'woodcutting' ? it.shape.bottom : 97.5, mid = (38 + gap.v + (skill === 'woodcutting' ? 50 : 56) * z) / 2, x = Stage.pad + w / 2 + (small ? 0 : clamp((w - 560) * 0.045, 0, 18)) - mid * U;
@@ -3450,18 +3523,30 @@
         }
 
         // ── the piece, as it takes shape ──
-        const at = () => STATIONS[SKILLS[skill].station].at, big = () => STATIONS[SKILLS[skill].station].size;
+        const bed = () => STATIONS[SKILLS[skill].station], big = () => bed().size, SEAM = 40; // SEAM: where on the table the needle goes in; the cloth is fed past it
+        const side = (row, right) => { const sh = piece.shape; return sh.mid(row) + (right ? 1 : -1) * sh.half(row); };
+        /** How far along the piece the finished part reaches, 0..1 of its picture */
+        const reached = (p) => { const row = skill === 'tailoring' ? seamRow() : null, sh = piece.shape; let a = 100, b = 0; if (row !== null) { a = side(row); b = side(row, true); } else for (let y = sh.top; y <= sh.bottom; y += 4) { a = Math.min(a, side(y)); b = Math.max(b, side(y, true)); } return lerp(a, b, p) / 100; };
+        const seamRow = () => { const S = bed(), sh = piece.shape; return clamp((((gap && gap.y) || 62) - S.top) / S.size * 100 + sh.bottom, sh.top + 6, sh.bottom - 5); };
+        /** Where the piece lies: the middle of its picture and how big that is. It rests on top of the station unless it has a place of its own there */
+        const lies = () => { const S = bed(), s = S.size * ((piece && piece.k) || 1); return S.top === undefined || !piece ? [S.at[0], S.at[1], s] : [skill === 'tailoring' ? SEAM - (reached(doing() ? progress(performance.now()) : 0.5) - 0.5) * s : S.at[0], S.top - ((piece.shape.bottom - 50) / 100) * s, s]; };
+        /** The middle of what we see of it */
+        const at = () => { const S = bed(); if (S.top === undefined) return S.at; if (!piece) return [S.at[0], S.top - 14]; const [x, y, s] = lies(), sh = piece.shape; return [x + ((sh.mid((sh.top + sh.bottom) / 2) - 50) / 100) * s, y + (((sh.top + sh.bottom) / 2 - 50) / 100) * s]; };
         const glare = (now) => { if (!flare) return null; const q = (now - flare.t) / flare.ms; if (q >= 1) { flare = null; return null; } return [...flare.col, flare.k * (1 - q)]; };
-        /** The unfinished piece, with the finished part growing up through it */
-        function growing(x, y, s, p, raw, o = {}) {
-            const k = birth(performance.now()); if (k <= 0) return; const S = s * k, Y = y + (s - S) / 2, q = Object.assign({}, o);
-            if (p < 1) it.put(piece.art, x, Y, S, Object.assign({}, q, { tint: raw, to: 1 - p })); if (p > 0) it.put(piece.art, x, Y, S, Object.assign({}, q, { from: 1 - p }));
-            if (p > 0.02 && p < 0.98) it.put(piece.art, x, Y, S, Object.assign({}, q, { from: Math.max(0, 1 - p - 0.022), to: Math.min(1, 1 - p + 0.022), tint: [1, 1, 1, 0.85] }));
+        /** The piece where it lies, at its size for now: a new one grows up from where it stands */
+        const placed = (now) => { const k = birth(now), [x, y, s] = lies(); return k <= 0 ? null : [x, y + ((s * (1 - k)) * (piece.shape.bottom - 50)) / 100, s * k]; };
+        /** The unfinished piece with the finished part spreading over it: upwards, or from the left with along */
+        function growing(now, p, raw, along, dx = 0) {
+            const q = placed(now); if (!q) return; const [x, y, s] = q, X = x + dx, f = along ? (p >= 1 ? 1 : p <= 0 ? 0 : reached(p)) : 1 - p, o = along ? { side: true } : {}, G = glare(now);
+            if (p < 1) it.put(piece.art, X, y, s, Object.assign({}, o, { tint: raw }, along ? { from: f } : { to: f })); if (p > 0) it.put(piece.art, X, y, s, Object.assign({}, o, { tint: G }, along ? { to: f } : { from: f }));
+            if (p > 0.02 && p < 0.98) it.put(piece.art, X, y, s, Object.assign({}, o, { from: Math.max(0, f - 0.016), to: Math.min(1, f + 0.016), tint: [1, 1, 1, 0.85] }));
         }
         const PIECES = {
-            cheesesmithing(now) { const on = !!doing(), p = on ? progress(now) : 1, k = kickOf(now), heat = on ? clamp(1.12 - p * 1.12) : 0, [x, y] = at(), s = big(), b = birth(now); if (b <= 0) return; const S = s * b, tint = heat > 0.01 ? [1, lerp(0.44, 0.86, heat * 0.55 + k * 0.45), lerp(0.1, 0.5, k * 0.7 + heat * 0.12), clamp(heat * 1.15 + k * 0.25, 0, 0.94)] : null; it.put(piece.art, x, y + (s - S) / 2 + k * 0.5, S, { sy: 1 - 0.1 * k, sx: 1 + 0.06 * k, tint: glare(now) || tint }); },
-            crafting(now) { const [x, y] = at(), k = kickOf(now); growing(x + k * 0.8 + Math.sin(now * 0.09) * k * 0.7, y, big(), doing() ? progress(now) : 1, [0.6, 0.42, 0.25, 0.93]); },
-            tailoring(now) { const [x, y] = at(); growing(x, y, big(), doing() ? progress(now) : 1, [0.8, 0.77, 0.93, 0.9]); },
+            /** Every blow leaves the cut a little deeper */
+            woodcutting(now) { const g = gap && gap.cut; if (!g || !piece || !piece.wood || !doing() || notched <= 0) return; const s = g.w * lerp(0.42, 0.78, notched) * 1.08, k = birth(now); it.put(notchArt(piece.wood), g.x + s * 0.46, g.y - 0.6, s * k, { sy: clamp(11 / s, 0.62, 1.1) }); },
+            cheesesmithing(now) { const q = placed(now); if (!q) return; const [x, y, s] = q, on = !!doing(), p = on ? progress(now) : 1, k = kickOf(now), heat = on ? clamp(1.12 - p * 1.12) : 0, tint = heat > 0.01 ? [1, lerp(0.44, 0.86, heat * 0.55 + k * 0.45), lerp(0.1, 0.5, k * 0.7 + heat * 0.12), clamp(heat * 1.15 + k * 0.25, 0, 0.94)] : null; it.put(piece.art, x, y + k * 0.6, s, { sy: 1 - 0.1 * k, sx: 1 + (piece.long ? 0.02 : 0.05) * k, tint: glare(now) || tint }); },
+            crafting(now) { const k = kickOf(now); growing(now, doing() ? progress(now) : 1, [0.6, 0.42, 0.25, 0.93], piece.long, k * 0.8 + Math.sin(now * 0.09) * k * 0.7); },
+            tailoring(now) { growing(now, doing() ? progress(now) : 1, [0.8, 0.77, 0.93, 0.9], true); },
             brewing(now) { const [x, y] = at(), on = !!doing(), p = on ? progress(now) : 1, k = birth(now); if (k > 0) it.put(piece.art, x, y + (big() * (1 - k)) / 2, big() * k, { tint: on ? [0.75, 0.79, 0.93, 0.62 * (1 - smooth(clamp(p * 1.15)))] : null }); },
             alchemy(now) { const on = !!doing(), p = progress(now), [x, y0] = at(), y = y0 + Math.sin(now * 0.0026) * 1.6, k = birth(now), melt = on ? smooth(ramp(p, 0.25, 1)) * 0.9 : 0; if (k > 0) it.put(piece.art, x, y, big() * k * (1 - melt * 0.16), { rot: on ? Math.sin(now * 0.004) * 0.12 : 0, melt: melt > 0.01 ? melt : 0, grain: 6, rim: [0.85, 0.72, 1], show: 1 }); },
             enhancing(now) {
@@ -3476,7 +3561,7 @@
         function food(put, now) {
             if (!piece) return; const on = !!doing(), k = birth(now); if (k <= 0) return; let up = 0, rot = 0, press = 0;
             if (on && me1.cyc) { const [a, b] = CYCLES.cooking.at, f = clamp((phase() - a) / (b - a)); if (phase() >= a && phase() < b) { up = Math.sin(f * Math.PI) * 27; rot = smooth(f) * TAU; } press = Math.max(0, 1 - Math.abs(phase() - b - 0.03) / 0.06); }
-            const raw = on ? 0.62 * (1 - smooth(progress(now))) : 0; put(piece.art, 36.4, 24.4, 25 * k, { lift: 7.4 + up - press, rot, sy: 1 - press * 0.12, tint: glare(now) || (raw > 0.01 ? [0.98, 0.93, 0.86, raw] : null) });
+            const raw = on ? 0.62 * (1 - smooth(progress(now))) : 0; const s = 23 * k; put(piece.art, 36.4, 24.4, s, { lift: ((piece.shape.bottom - 50) / 100) * s * (1 - press * 0.12) - 1.6 + up, rot, sy: 1 - press * 0.12, tint: glare(now) || (raw > 0.01 ? [0.98, 0.93, 0.86, raw] : null) });
         }
 
         // ── what runs between the hands and the work ──
@@ -3494,15 +3579,15 @@
         };
         const OVER = {
             tailoring(c, now) { // the thread runs from the spool through the needle's eye, and from the seam to where the needle last went in
-                if (!piece || !me1.rig || !me1.joints || !doing()) return; const u = me1.u, S = me1.joints, def = S.def, a = palmL(), eye = S.R.at(REACH), w = S.wdir, k = def.s / 50, e = me1.point(eye[0] - Math.cos(w) * 17 * k, eye[1] - Math.sin(w) * 17 * k), p = progress(now), [x, y] = at(), s = big(), n = 9;
-                const top = { x: a.x + 3 * u, y: a.y - 13 * u }, sag = 9 + 3 * Math.sin(now * 0.003); line(c, [top, { x: (top.x + e.x) / 2, y: Math.max(top.y, e.y) + sag * u }, e], 1.9 * u, '#c93d6e'); line(c, [top, { x: (top.x + e.x) / 2, y: Math.max(top.y, e.y) + sag * u }, e], 1.1 * u, '#ff9dbf');
-                const row = y + s / 2 - s * clamp(p, 0.04, 0.98), at0 = it.point(x - s * 0.3, row); line(c, [e, { x: lerp(e.x, at0.x, 0.35), y: Math.max(e.y, at0.y) + 5 * u }, at0], 1.5 * u, '#ff9dbf');
-                for (let i = 0; i < n; i++) { if (i / n > 1 - 0) break; const q = it.point(x - s * 0.3 + (i / n) * s * 0.62, row + (i % 2 ? 0.7 : -0.7)); K.stamp(c, K.S.dot, q.x, q.y, 1.15 * u, 0, i % 2 ? '#ff7fa8' : '#ffd3e2'); }
+                if (!piece || !me1.rig || !me1.joints || !doing()) return; const u = me1.u, S = me1.joints, def = S.def, a = palmL(), e = me1.point(...me1.spot(S.R.palm, S.wdir, def)(def.butt));
+                const top = { x: a.x + 3 * u, y: a.y - 13 * u }, sag = 8 + 2 * Math.sin(now * 0.003); line(c, [top, { x: (top.x + e.x) / 2, y: Math.max(top.y, e.y) + sag * u }, e], 1.9 * u, '#c93d6e'); line(c, [top, { x: (top.x + e.x) / 2, y: Math.max(top.y, e.y) + sag * u }, e], 1.1 * u, '#ff9dbf');
+                const [X, Y, S1] = lies(), row = Y + ((seamRow() - 50) / 100) * S1, x0 = X + ((side(seamRow()) - 50) / 100) * S1 + 1, last = it.point(SEAM - 0.6, row); line(c, [e, { x: lerp(e.x, last.x, 0.5), y: Math.max(lerp(e.y, last.y, 0.5), last.y - 6 * u) + 4 * u }, last], 1.5 * u, '#ff9dbf');
+                for (let v = SEAM - 2.8, i = 0; v > x0; v -= 3.9, i++) line(c, [it.point(v, row), it.point(Math.min(SEAM - 0.6, v + 2.1), row)], 1.5 * u, i % 2 ? '#ff7fa8' : '#ffc4d8');
             },
-            brewing(c, now) { // poured from the spout in one unbroken stream
-                if (!piece || !doing() || !me1.joints || flow < 0.04) return; const a = me1.origin(), b = it.point(at()[0] - 1, at()[1] - big() * 0.33), th = piece.theme, u = a.u, wob = Math.sin(now * 0.007) * 0.9 * u, P = K.curve([a.x, a.y], [lerp(a.x, b.x, 0.8) + 3 * u, a.y - 1 * u], [b.x + wob * 0.4, b.y], 16);
+            brewing(c, now) { // poured from the spout: the stream falls into the cup, is drawn out as the pot goes up, and drops off when it is tipped back
+                if (!piece || !doing() || !me1.joints) return; const [t0, t1] = poured, head = clamp((now - t0) / 110), tail0 = t1 > t0 ? clamp((now - t1) / 130) : 0; steam(c, it.point(at()[0], at()[1] - big() * 0.42), now, 4); if (now - t0 > 6000 || tail0 >= 1) return; const a = me1.origin(), b = it.point(at()[0] - 1, at()[1] - big() * 0.33), th = piece.theme, u = a.u, wob = Math.sin(now * 0.007) * 0.9 * u, P = K.curve([a.x, a.y], [lerp(a.x, b.x, 0.8) + 3 * u, a.y - 1 * u], [b.x + wob * 0.4, b.y], 20).filter((q, i, A) => i / (A.length - 1) >= tail0 && i / (A.length - 1) <= head); if (P.length < 2) return; const flow = 1;
                 K.band(c, P, (t) => (2.5 - t * 0.7 + Math.sin(t * 14 - now * 0.02) * 0.25) * u * flow, th[3]); K.band(c, P, (t) => (1.8 - t * 0.5 + Math.sin(t * 14 - now * 0.02) * 0.25) * u * flow, th[2]); K.band(c, P.map(([x, y]) => [x - 0.5 * u, y]), (t) => 0.6 * u * flow * Math.max(0, Math.sin(t * 9 - now * 0.022)), th[1]);
-                if (cfg.fx && cfg.bits !== false && Math.random() < 0.3 * flow) K.spray(1, { x: b.x, y: b.y, u, v: [40, 90], dir: -Math.PI / 2, arc: 0.9, g: 330, ms: [260, 420], s: [1.2, 2], shape: 'drop', cols: th, exact: true }); steam(c, it.point(at()[0], at()[1] - big() * 0.42), now, 4);
+                if (cfg.fx && cfg.bits !== false && head === 1 && Math.random() < 0.3) K.spray(1, { x: b.x, y: b.y, u, v: [40, 90], dir: -Math.PI / 2, arc: 0.9, g: 330, ms: [260, 420], s: [1.2, 2], shape: 'drop', cols: th, exact: true });
             },
             alchemy(c, now) { // motes stream from the hand and out of the item into the still, and what comes of it drips out at the other end
                 const act = doing(); if (!act || !me1.joints || !piece || flow < 0.04) return; const th = mood(), a = me1.handAt(), m = it.point(at()[0], at()[1]), neck = it.point(36.6, 30), belly = it.point(37, 61), u = a.u, shape = split(act.actionHrid).id === 'coinify' ? 'star' : split(act.actionHrid).id === 'decompose' ? 'ember' : 'star';
@@ -3533,11 +3618,11 @@
         const nudge = (x, r, b) => { it.knock.v += x; it.tip.v += r; it.wob.v += b || 0; };
         const spit = (n, p, o) => K.spray(n, Object.assign({ x: p.x, y: p.y, u: p.u }, o));
         const CONTACT = {
-            woodcutting() { nudge(70, 60, 190); const p = me1.origin(); FX.strike(it, p, { kind: 'smash', cols: COLORS.wood, k: 0.42 }); spit(9, p, { dir: Math.PI + 0.75, arc: 0.7, v: [90, 210], g: 420, ms: [420, 700], s: [2.6, 4.6], shape: 'chip', cols: COLORS.wood, drag: 1.4 }); const q = K.spot(it, 0, 0.22); spit(3, q, { r: [6, 24], v: [8, 30], dir: Math.PI / 2, arc: 1, g: 46, ms: [900, 1500], s: [3, 4.4], shape: 'leaf', cols: COLORS.nature, drag: 1.4, sway: 5 }); if (cfg.shake) FX.shake(1); },
+            woodcutting() { nudge(60, 50, 180); const p = me1.origin(), wood = (piece && piece.wood) || COLORS.wood; notched = Math.max(0.12, progress(performance.now())); FX.strike(it, p, { kind: 'smash', cols: wood, k: 0.34 }); spit(10, p, { dir: Math.PI + 0.95, arc: 0.75, v: [110, 240], g: 460, ms: [440, 720], s: [3, 5.4], shape: 'chip', cols: wood, drag: 1.2 }); const q = K.spot(it, 0, 0.22); spit(3, q, { r: [6, 24], v: [8, 30], dir: Math.PI / 2, arc: 1, g: 46, ms: [900, 1500], s: [3, 4.4], shape: 'leaf', cols: (piece && piece.theme) || COLORS.nature, drag: 1.4, sway: 5 }); if (cfg.shake) FX.shake(1); },
             milking() { it.press.v += 0.5; it.wob.v += 60; const p = me1.origin(); spit(4, p, { v: [26, 70], ms: [360, 620], s: [2, 3.4], shape: 'star', cols: COLORS.milk, drag: 3 }); if (Math.random() < 0.3) spit(1, K.spot(it, -0.2, 0.08), { dir: -Math.PI / 2, arc: 0.4, v: [26, 40], ms: [900, 1200], s: [4, 5.4], shape: 'heart', cols: COLORS.rose, drag: 0.6, sway: 4, exact: true }); },
             foraging() { nudge(14, 26, 120); const p = me1.origin(); spit(6, p, { v: [50, 130], g: 120, ms: [420, 800], s: [3, 4.6], shape: 'leaf', cols: COLORS.nature, drag: 2.4, sway: 3 }); pick(p); },
-            cheesesmithing() { bump = performance.now(); const p = me1.origin(), big1 = before < 0.5; FX.strike(it, p, { kind: 'smash', cols: COLORS.ember, k: big1 ? 0.5 : 0.36 }); spit(big1 ? 11 : 6, p, { dir: -Math.PI / 2, arc: 1.25, v: [120, 290], g: 520, ms: [360, 640], s: [2, 3.4], shape: 'line', cols: COLORS.ember, drag: 1.2 }); if (cfg.shake && big1) FX.shake(1.2); },
-            crafting() { bump = performance.now(); const p = me1.origin(); spit(6, p, { dir: -2.2, arc: 0.8, v: [70, 170], g: 380, ms: [360, 620], s: [2.2, 3.8], shape: 'chip', cols: COLORS.wood, drag: 1.4 }); const S = me1.joints; if (S) { const w = S.wdir, b = me1.point(S.R.palm[0] - Math.cos(w) * 12, S.R.palm[1] - Math.sin(w) * 12); FX.add(1, 0, 170, (c, q) => K.spikes(c, b.x, b.y, 11 * b.u, K.around8(6, 0.3, 0.5), q, COLORS.wood)); } },
+            cheesesmithing() { bump = performance.now(); const p = me1.origin(), big1 = before < 0.5; FX.strike(it, p, { kind: 'smash', cols: COLORS.ember, k: big1 ? 0.4 : 0.29 }); spit(big1 ? 11 : 6, p, { dir: -Math.PI / 2, arc: 1.25, v: [120, 290], g: 520, ms: [360, 640], s: [2, 3.4], shape: 'line', cols: COLORS.ember, drag: 1.2 }); if (cfg.shake && big1) FX.shake(1.2); },
+            crafting() { bump = performance.now(); const p = me1.origin(); spit(6, p, { dir: -2.2, arc: 0.8, v: [70, 170], g: 380, ms: [360, 620], s: [2.2, 3.8], shape: 'chip', cols: COLORS.wood, drag: 1.4 }); const S = me1.joints; if (S && S.def) { const b = me1.point(...me1.spot(S.R.palm, S.wdir, S.def)(S.def.butt)); FX.add(1, 0, 170, (c, q) => K.spikes(c, b.x, b.y, 11 * b.u, K.around8(6, 0.3, 0.5), q, COLORS.wood)); } },
             tailoring() { const p = me1.origin(); FX.add(1, 0, 200, (c, q) => K.spikes(c, p.x, p.y, 10 * p.u, K.around8(5, 0.4, 0.5), q, COLORS.rose)); spit(3, p, { v: [30, 70], ms: [260, 460], s: [1.6, 2.6], shape: 'star', cols: COLORS.rose, drag: 3 }); },
             cooking() { const p = it.point(46, 60); if (before < 0.5) spit(5, p, { dir: -Math.PI / 2, arc: 1, v: [50, 120], g: 90, ms: [300, 520], s: [1.8, 2.8], shape: 'ember', cols: COLORS.fire, drag: 2 }); else { const S = me1.joints, q = S ? me1.point(S.L.palm[0] + 35, S.L.palm[1] - 3) : p; spit(6, q, { dir: -Math.PI / 2, arc: 1.2, v: [50, 130], g: 260, ms: [260, 460], s: [1.6, 2.6], shape: 'drop', cols: COLORS.gold, drag: 1.6 }); } },
             brewing() {}, enhancing() {},
@@ -3545,18 +3630,18 @@
         };
         /** Something on the bush is cut off and drops into the basket; another grows in its place */
         function pick(p) {
-            if (!piece || !piece.arts || !me1.joints) return; const now = performance.now(), ripe = grown.filter((g) => now - g.at > 1700 || g.at < 0); if (!ripe.length) return; const near2 = (g) => { const q = it.point(GROWS[g.k][0], GROWS[g.k][1]); return Math.hypot(q.x - p.x, q.y - p.y); }, g = ripe.sort((a, b) => near2(a) - near2(b))[Math.random() < 0.7 ? 0 : Math.min(1, ripe.length - 1)], from = it.point(GROWS[g.k][0], GROWS[g.k][1]), art = piece.arts[g.k % piece.arts.length], s0 = GROWS[g.k][2] * (it.seat ? it.seat.w / 100 : 1); g.at = now;
+            if (!piece || !piece.arts || !me1.joints) return; const now = performance.now(), ripe = grown.filter((g) => now - g.at > 1700 || g.at < 0); if (!ripe.length) return; const near2 = (g) => { const q = it.point(GROWS[g.k][0], GROWS[g.k][1]); return Math.hypot(q.x - p.x, q.y - p.y); }, g = ripe.sort((a, b) => near2(a) - near2(b))[0], from = it.point(GROWS[g.k][0], GROWS[g.k][1]), art = piece.arts[g.k % piece.arts.length], s0 = GROWS[g.k][2] * (it.seat ? it.seat.w / 100 : 1); g.at = now;
             FX.add(1, 0, 620, (c, q) => { if (!me1.joints) return; const to = palmL(), e = q * q * (3 - 2 * q), x = lerp(from.x, to.x, e), y = lerp(from.y, to.y + 12 * to.u, e) - Math.sin(q * Math.PI) * 34 * to.u, s = s0 * lerp(1, 0.6, e); c.translate(x, y); c.rotate(-q * 5); c.globalAlpha = q > 0.94 ? (1 - q) / 0.06 : 1; c.drawImage(art, -s / 2, -s / 2, s, s); });
         }
 
-        /** Words and numbers that pop up, rise a little and go. They stay in the scene and clear of the panel. row: of several at once, which one from below, of how many, how far apart */
+        /** Words and numbers that pop up, rise a little and go. They stay in the scene and clear of the panel. row: of several at once, which one from below, of how many, how far apart, tall: the size of the tallest of them */
         function say(p, text, size, hi, lo, o = {}) {
             const all = o.ms || 1300, rise = o.rise === undefined ? 16 : o.rise, art = o.art, u = p.u, s = size * 1.35 * u, [i, n, step] = o.row || [0, 1, 0], job = Stage.rect(ui.job), left = p.x - (text.length * size * 0.3 + (art ? size * 0.7 : 0)) * u, ceil = left < job.x + job.w + 4 * u ? job.y + job.h : Stage.pad;
-            const y = Math.max(p.y - (n - 1) * step * u, ceil + (size * 0.72 + rise + (art ? size * 0.1 : 0)) * u) + (n - 1 - i) * step * u;
+            const y = Math.max(p.y - (n - 1) * step * u, ceil + ((o.tall || size) * 0.72 + rise + (art ? size * 0.1 : 0)) * u) + (n - 1 - i) * step * u;
             FX.add(1, o.wait || 0, all, (c, q, age) => { const [k, up, alpha] = UI.pop(age, all), w = figures(c, text, p.x + (art ? s * 0.5 : 0), y - up * rise * u, size * u, hi, lo, { k, alpha, ink: o.ink }); if (art) { c.globalAlpha *= alpha; c.drawImage(art, p.x + s * 0.5 - w / 2 - s * k * 1.04, y - up * rise * u - (s * k) / 2, s * k, s * k); } });
         }
-        const over = () => { const s = SKILLS[skill].station, st = s && STATIONS[s]; if (skill === 'cooking' && me1.joints) { const q = me1.joints.L.palm; return me1.point(q[0] + 36, q[1] - 30); } return st ? it.point(st.at[0], Math.max(-6, st.at[1] - st.size / 2 - 7)) : K.spot(it, 0, 0.06); };
-        const source = () => { const s = SKILLS[skill].station, st = s && STATIONS[s]; if (skill === 'cooking' && me1.joints) { const q = me1.joints.L.palm; return me1.point(q[0] + 36, q[1] - 8); } if (/foraging|milking/.test(skill) && me1.joints) { const p = palmL(); return { x: p.x, y: p.y + 10 * p.u, u: p.u }; } if (skill === 'alchemy') return it.point(67.4, 56); return st ? it.point(...st.at) : K.spot(it, skill === 'woodcutting' ? 0 : -0.1, skill === 'woodcutting' ? 0.7 : 0.62); };
+        const over = () => { const s = SKILLS[skill].station, st = s && STATIONS[s]; if (skill === 'cooking' && me1.joints) { const q = me1.joints.L.palm; return me1.point(q[0] + 60, q[1] - 22); } if (st && st.top !== undefined) { const [x, y] = at(), k = piece ? ((piece.shape.bottom - piece.shape.top) / 200) * st.size * (piece.k || 1) : 14; return it.point(x + (piece && piece.long ? 5 : 0), y - Math.max(k, 11) - 7); } return st ? it.point(st.at[0] + (skill === 'brewing' ? 20 : 0), Math.max(-6, st.at[1] - st.size / 2 - 7)) : K.spot(it, 0, skill === 'milking' ? -0.1 : 0.06); };
+        const source = () => { const s = SKILLS[skill].station, st = s && STATIONS[s]; if (skill === 'cooking' && me1.joints) { const q = me1.joints.L.palm; return me1.point(q[0] + 36, q[1] - 8); } if (/foraging|milking/.test(skill) && me1.joints) { const p = palmL(); return { x: p.x, y: p.y + 10 * p.u, u: p.u }; } if (skill === 'alchemy') return it.point(67.4, 56); return st ? it.point(...at()) : K.spot(it, skill === 'woodcutting' ? 0 : -0.1, skill === 'woodcutting' ? 0.7 : 0.62); };
 
         // ── what it brings in ──
         const RARE = /crate|cache|chest|butter_of|thread_of|branch_of|charm/;
@@ -3576,34 +3661,47 @@
         /** Things gained leap out of the work and fly to their place in the tray. More of them for a bigger haul */
         function loot(gains, xp) {
             const h = haulOf(doing() ? doing().actionHrid : ''), trayOn = cfg.drops !== false && shownHaul, many = gains.length > 1; gains = gains.slice(0, 6);
-            if (trayOn && xp) FX.later(420, () => setSlot(xpSlot(), h.xp, true));
+            if (trayOn && xp) { const s = xpSlot(); FX.later(420, () => setSlot(s, h.xp, true)); }
             gains.forEach((g, i) => {
                 Sprites.get('items', cleanId(g.id), 96).catch(() => null).then((art) => {
                     if (!root || !root.isConnected || !it.live) return; let slot = null; if (trayOn) { while (slots.size > room() + 1) { const old = [...slots.keys()].find((k) => k !== 'xp' && !RARE.test(k)) || [...slots.keys()][1]; slots.get(old).el.remove(); slots.delete(old); } slot = itemSlot(g.id); }
-                    const from = source(), n = slot ? clamp(Math.round((1 + Math.log2(Math.max(1, g.n)) * 0.8) * power().n), 1, 6) : 0, big1 = g.rare ? 27 : 21, total = h.items.get(g.id) || g.n, el = slot && slot.el;
+                    if (g.rare) { treasure(g, art, slot, i * 110); return; }
+                    const from = source(), far = /foraging|milking/.test(skill), n = slot ? clamp(Math.round((1 + Math.log2(Math.max(1, g.n)) * 0.8) * power().n), 1, 6) : 0, total = h.items.get(g.id) || g.n, el = slot && slot.el;
                     for (let k = 0; k < n; k++) {
-                        const a = -Math.PI / 2 + rnd(-1, 1) * (n > 1 ? 1 : 0.3), r = rnd(20, 36) * from.u, up = { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r }, turn = rnd(-1, 1), last = k === n - 1, wait = i * 110 + k * 55; let end = null;
-                        FX.add(1, wait, 760, (c, q) => {
+                        const a = -Math.PI / 2 + rnd(-1, 1) * (n > 1 ? 0.9 : 0.3) + (far ? -0.35 : 0.45), r = (far ? rnd(56, 78) : rnd(20, 36)) * from.u, up = { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r }, turn = rnd(-1, 1), last = k === n - 1, wait = i * 110 + k * 55; let end = null;
+                        FX.add(far ? 0 : 1, wait, 760, (c, q) => {
                             if (!end || Math.random() < 0.1) { if (!el.isConnected) return; const e = Stage.rect(el); end = { x: e.x + e.w / 2, y: e.y + e.h / 2, s: e.w * 0.7 }; }
-                            const o = K.outQuint(clamp(q / 0.42)), f = clamp((q - 0.36) / 0.64), e = f * f * (2.4 - 1.4 * f), x = lerp(lerp(from.x, up.x, o), end.x, e), y = lerp(lerp(from.y, up.y, o), end.y, e) - Math.sin(e * Math.PI) * 16 * from.u, s = lerp(big1 * from.u * (0.3 + 0.7 * o), end.s, e);
-                            if (g.rare) K.halo(c, x, y, s * 0.95, '#ffb52e', 1.4); c.translate(x, y); c.rotate(turn * (1 - e) * o * 0.7); if (art) c.drawImage(art, -s / 2, -s / 2, s, s); else K.stamp(c, K.S.star, 0, 0, s / 2, 0, '#ffe08a');
+                            const o = K.outQuint(clamp(q / 0.42)), f = clamp((q - 0.36) / 0.64), e = f * f * (2.4 - 1.4 * f), x = lerp(lerp(from.x, up.x, o), end.x, e), y = lerp(lerp(from.y, up.y, o), end.y, e) - Math.sin(e * Math.PI) * (far ? 26 : 16) * from.u, s = lerp(21 * from.u * (0.3 + 0.7 * o), end.s, e);
+                            c.translate(x, y); c.rotate(turn * (1 - e) * o * 0.7); if (art) c.drawImage(art, -s / 2, -s / 2, s, s); else K.stamp(c, K.S.star, 0, 0, s / 2, 0, '#ffe08a');
                         });
-                        if (last) FX.later(wait + 745, () => { if (!slot || !slot.el.isConnected) return; setSlot(slot, total, true); const e = Stage.rect(el), q = { x: e.x + e.w / 2, y: e.y + e.h / 2, u: from.u }; if (many && cfg.gains !== false && !g.rare) tell(e, g); if (cfg.fx) spit(g.rare ? 12 : 4, q, { v: g.rare ? [60, 150] : [40, 90], ms: [260, 480], s: [2, 3.2], shape: 'star', cols: g.rare ? COLORS.gold : COLORS.steel, drag: 3 }); });
+                        if (last) FX.later(wait + 745, () => { if (!slot || !slot.el.isConnected) return; setSlot(slot, total, true); const e = Stage.rect(el), q = { x: e.x + e.w / 2, y: e.y + e.h / 2, u: from.u }; if (many && cfg.gains !== false) tell(e, g); if (cfg.fx) spit(4, q, { v: [40, 90], ms: [260, 480], s: [2, 3.2], shape: 'star', cols: COLORS.steel, drag: 3 }); });
                     }
-                    if (cfg.gains !== false && !g.rare && !(many && trayOn) && i < 3) { const p = over(), size = many ? 13 : 15 + Math.min(6, Math.log2(Math.max(1, g.n)) * 1.1) + (g.big ? 3 : 0); say({ x: p.x, y: p.y + 6 * p.u, u: p.u }, '+' + g.n.toLocaleString('en'), size, g.big ? '#fff0b8' : '#ffffff', g.big ? '#ffb52e' : '#c9d2f7', { art, wait: 30 + i * 110, rise: 9, ms: 1150, row: [i, Math.min(3, gains.length), 18] }); }
-                    if (g.rare) { const p = source(); FX.hoop(p.x, p.y, 52, 7, COLORS.gold[2], 520, 1, i * 110, p.u); FX.hoop(p.x, p.y, 34, 5, COLORS.gold[1], 420, 1, i * 110 + 70, p.u); spit(18, p, { v: [90, 230], ms: [480, 900], s: [2.6, 4.8], shape: 'star', cols: COLORS.gold, drag: 2.4, wait: i * 110 }); if (cfg.shake) FX.shake(2); cheer(); if (cfg.gains !== false) banner(nameOf(g.id)); }
-                    else if (g.big) { const p = source(); FX.hoop(p.x, p.y, 40, 5, COLORS.gold[1], 420, 1, i * 110, p.u); spit(10, p, { v: [70, 170], ms: [400, 700], s: [2.2, 3.8], shape: 'star', cols: COLORS.gold, drag: 2.6 }); }
+                    if (cfg.gains !== false && !(many && trayOn) && i < 3) { const p = over(), size = many ? 13 : 15 + Math.min(6, Math.log2(Math.max(1, g.n)) * 1.1) + (g.big ? 3 : 0); say({ x: p.x, y: p.y + 6 * p.u, u: p.u }, '+' + g.n.toLocaleString('en'), size, g.big ? '#fff0b8' : '#ffffff', g.big ? '#ffb52e' : '#c9d2f7', { art, wait: 30 + i * 110, rise: 9, ms: 1150, row: [i, Math.min(3, gains.length), 18] }); }
+                    if (g.big) { const p = source(); FX.hoop(p.x, p.y, 40, 5, COLORS.gold[1], 420, 1, i * 110, p.u); spit(10, p, { v: [70, 170], ms: [400, 700], s: [2.2, 3.8], shape: 'star', cols: COLORS.gold, drag: 2.6 }); }
                 });
             });
         }
+        /** Something rare: it rises beside the lifted arm, hangs there in its own light, then goes to its place in the tray */
+        function treasure(g, art, slot, wait) {
+            const from = source(), u = from.u, turn = rnd(0, TAU), RISE = 0.17, STAY = 0.66, el = slot && slot.el; let end = null; if (cfg.gains !== false) FX.later(wait + 260, () => banner(nameOf(g.id)));
+            const spot = (now) => { const p = me1.point(8, 12); return { x: p.x, y: p.y + Math.sin(now * 0.005) * 1.4 * u }; };
+            FX.later(wait + 300, () => { if (!me1.live) return; const p = spot(performance.now()); FX.hoop(p.x, p.y, 34, 5, COLORS.gold[1], 420, 1, 0, u); FX.hoop(p.x, p.y, 46, 3, COLORS.gold[2], 520, 1, 60, u); spit(16, p, { r: [10, 16], v: [90, 210], ms: [480, 900], s: [2.4, 4.4], shape: 'star', cols: COLORS.gold, drag: 2.4 }); if (cfg.shake) FX.shake(1.6); }); cheer();
+            const at0 = (q, now) => { const h = spot(now), o = K.outQuint(clamp(q / RISE)); if (q <= STAY || !el) return [lerp(from.x, h.x, o), lerp(from.y, h.y, o) - Math.sin(o * Math.PI) * 8 * u, 22 * u * lerp(0.35, 1, K.outBack(clamp(q / RISE)))]; if (el.isConnected && !end) { const e = Stage.rect(el); end = { x: e.x + e.w / 2, y: e.y + e.h / 2, s: e.w * 0.7 }; } const f = (q - STAY) / (1 - STAY), e = f * f * (2.4 - 1.4 * f); return end ? [lerp(h.x, end.x, e), lerp(h.y, end.y, e) - Math.sin(e * Math.PI) * 22 * u, lerp(22 * u, end.s, e)] : [h.x, h.y, 0]; };
+            FX.add(0, wait, 1900, (c, q) => { // the rays turn slowly behind it, and the thing itself passes behind the worker
+                const now = performance.now(), [x, y, s] = at0(q, now), k = ramp(q, RISE * 0.6, RISE * 1.3) * (1 - ramp(q, STAY - 0.03, STAY + 0.08)); if (s <= 0) return;
+                if (k > 0 && cfg.fx) { c.save(); c.translate(x, y); c.rotate(turn + now * 0.0007); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, r = (i % 2 ? 27 : 33) * u * k, w = 0.13; c.globalAlpha = 0.5 * k; c.fillStyle = i % 2 ? '#ffd27a' : '#ffb52e'; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a - w) * r, Math.sin(a - w) * r); c.lineTo(Math.cos(a + w) * r, Math.sin(a + w) * r); c.closePath(); c.fill(); } c.restore(); K.halo(c, x, y, 19 * u * k, '#ffcf6b', 1.8); }
+                c.globalAlpha = !el && q > 0.9 ? (1 - q) / 0.1 : 1; if (art) c.drawImage(art, x - s / 2, y - s / 2, s, s); else K.stamp(c, K.S.star, x, y, s / 2, 0, '#ffe08a');
+            });
+            if (el) FX.later(wait + 1890, () => { if (!el.isConnected) return; const h = haulOf(doing() ? doing().actionHrid : ''); setSlot(slot, h.items.get(g.id) || g.n, true); const e = Stage.rect(el); if (cfg.fx) spit(12, { x: e.x + e.w / 2, y: e.y + e.h / 2, u }, { v: [60, 150], ms: [260, 480], s: [2, 3.2], shape: 'star', cols: COLORS.gold, drag: 3 }); });
+        }
         /** One of several things gained: how many, by its place in the tray */
-        const tell = (e, g) => { const t = '+' + count(g.n), size = Math.min(17, (17 * (e.w + 6)) / (t.length * 10)), half = t.length * size * 0.29; say({ x: slim() ? e.x - half - 5 : e.x + e.w / 2, y: slim() ? e.y + e.h / 2 + 4 : e.y + e.h + size * 0.8 + 6, u: 1 }, t, size, g.big ? '#fff0b8' : '#ffffff', g.big ? '#ffb52e' : '#c9d2f7', { rise: 4, ms: 1000 }); };
+        const tell = (e, g) => { if (slim() && [...slots.values()].some((s) => { const r = Stage.rect(s.el); return r.x < e.x - 4 && Math.abs(r.y - e.y) < e.h / 2; })) return; const t = '+' + count(g.n), size = Math.min(17, (17 * (e.w + 6)) / (t.length * 10)), half = t.length * size * 0.29; say({ x: slim() ? e.x - half - 5 : e.x + e.w / 2, y: slim() ? e.y + e.h / 2 + 4 : e.y + e.h + size * 0.8 + 6 + ($('.mlc-find', ui.haul) ? 2 * rem() : 0), u: 1 }, t, size, g.big ? '#fff0b8' : '#ffffff', g.big ? '#ffb52e' : '#c9d2f7', { rise: 4, ms: 1000 }); };
         /** Something rare has turned up: its name runs across the scene for a moment */
         function banner(text) { const e = box('mlc-find', Sprites.icon('misc', 'loot') || '', box('', text)); (slim() ? root : ui.haul).append(e); if (e.animate) e.animate([{ clipPath: 'inset(0 50% 0 50%)', opacity: 1 }, { clipPath: 'inset(0 0 0 0)', opacity: 1, offset: 0.1 }, { clipPath: 'inset(0 0 0 0)', opacity: 1, offset: 0.86 }, { clipPath: 'inset(0 0 0 0)', opacity: 0 }], { duration: 2600, easing: 'ease-out' }).onfinish = () => e.remove(); setTimeout(() => e.remove(), 2700); }
 
         // ── one piece is finished ──
         const DONE = {
-            woodcutting() { nudge(150, 150, 420); const p = K.spot(it, 0, 0.24); spit(13, p, { r: [6, 30], v: [20, 80], dir: Math.PI / 2, arc: 1.6, g: 60, ms: [900, 1600], s: [3, 5], shape: 'leaf', cols: COLORS.nature, drag: 1.6, sway: 6 }); },
+            woodcutting() { nudge(150, 150, 420); notched = 0; const p = K.spot(it, 0, 0.24); spit(13, p, { r: [6, 30], v: [20, 80], dir: Math.PI / 2, arc: 1.6, g: 60, ms: [900, 1600], s: [3, 5], shape: 'leaf', cols: (piece && piece.theme) || COLORS.nature, drag: 1.6, sway: 6 }); },
             milking() { it.press.v += 2.2; it.wob.v -= 90; spit(10, source(), { dir: -Math.PI / 2, arc: 1, v: [90, 190], g: 420, ms: [420, 700], s: [2.4, 4], shape: 'drop', cols: COLORS.milk, drag: 1.2 }); for (let i = 0; i < 3; i++) spit(1, K.spot(it, 0.78 + i * 0.1, 0.42 - i * 0.12), { wait: i * 120, dir: -Math.PI / 2, arc: 0.4, v: [30, 46], ms: [1000, 1300], s: [4.4, 6], shape: 'heart', cols: COLORS.rose, drag: 0.6, sway: 4, exact: true }); },
             foraging() { nudge(30, 60, 240); const p = K.spot(it, 0, 0.4); spit(12, p, { r: [4, 26], v: [60, 150], g: 130, ms: [500, 1000], s: [3, 4.8], shape: 'leaf', cols: COLORS.nature, drag: 2.2, sway: 4 }); },
             cheesesmithing() { made(COLORS.ember); const p = source(); spit(7, p, { dir: -Math.PI / 2, arc: 0.9, v: [30, 80], g: -50, ms: [520, 860], s: [4, 6.6], shape: 'puff', cols: ['#ffffff', '#e9ecfb', '#c3c9e6', '#8f97c0'], drag: 2.4 }); },
@@ -3612,7 +3710,7 @@
             alchemy(g, act) { const p = it.point(67.4, 54); if (!g.length) { fizz(p); ends = { ms: 1 }; say(over(), T('Failed', '失败'), 15, '#ffd3d6', '#e3858b', { rise: 8 }); slump(); return; } FX.hoop(p.x, p.y, 34, 5.5, mood()[1], 340, 1, 0, p.u); FX.add(1, 0, 280, (c, q) => K.spikes(c, p.x, p.y, 34 * p.u, K.around8(9, 0.2, 0.6), q, mood())); spit(12, p, { v: [80, 190], dir: -Math.PI / 2, arc: 1.4, g: 160, ms: [420, 760], s: [2.4, 4.2], shape: split(act.actionHrid).id === 'coinify' ? 'dot' : 'star', cols: mood(), drag: 2 }); },
         };
         /** The finished piece shines once and hops off its place */
-        function made(cols, shape = 'star') { flare = { t: performance.now(), ms: 260, col: [1, 1, 1], k: 0.95 }; const p = source(); FX.add(1, 0, 300, (c, q) => K.spikes(c, p.x, p.y, 40 * p.u, K.around8(10, 0.2, 0.7), q, cols)); FX.hoop(p.x, p.y, 38, 5.5, cols[1], 360, 1, 20, p.u); spit(10, p, { v: [80, 190], ms: [380, 680], s: [2.4, 4.2], shape, cols, drag: 2.6, g: shape === 'drop' ? 340 : 0 }); }
+        function made(cols, shape = 'star') { flare = { t: performance.now(), ms: 260, col: [1, 1, 1], k: 0.95 }; const p = source(), u = p.u * (skill === 'cooking' ? 0.7 : 0.9); FX.add(1, 0, 300, (c, q) => K.spikes(c, p.x, p.y, 40 * u, K.around8(10, 0.2, 0.7), q, cols)); FX.hoop(p.x, p.y, 38, 5.5, cols[1], 360, 1, 20, u); spit(10, p, { v: [80, 190], ms: [380, 680], s: [2.4, 4.2], shape, cols, drag: 2.6, g: shape === 'drop' ? 340 : 0 }); }
         const fizz = (p) => spit(10, p, { dir: -Math.PI / 2, arc: 1.4, v: [30, 90], g: -46, ms: [520, 920], s: [4, 7], shape: 'puff', cols: COLORS.smoke, drag: 2.4 });
         // how the worker takes it
         const cheer = () => me1.gesture([[0.13, { ra: 44, rr: 0.8, wd: -40, la: 118, lr: 0.8, two: 0, dy: 2.4, sq: 0.94, free: 1 }], [0.32, { ra: -42, rr: 1, wd: -78, la: 214, lr: 0.96, two: 0, dy: -9, lean: -4, sq: 1.05, turn: 0.4, free: 1 }], [0.5, { ra: -36, rr: 0.96, wd: -70, la: 208, lr: 0.92, dy: 0.6, sq: 0.95, turn: 0.4, free: 1 }], [0.62, { ra: -40, rr: 0.98, wd: -76, la: 212, lr: 0.95, dy: -1, sq: 1.01, turn: 0.4, free: 1 }], [1, { ra: 30, rr: 0.95, wd: -50, la: 122, lr: 0.9 }]], 1280);
@@ -3630,11 +3728,11 @@
                 burst(54 * big1, col); FX.hoop(p.x, p.y, 50 * big1, 7, col[1], 420, 1, 0, u); FX.hoop(p.x, p.y, 36 * big1, 5, col[2], 360, 1, 90, u); spit(12 + now * 1.6, p, { v: [100, 200 + now * 9], ms: [460, 900], s: [2.6, 4.8], shape: 'star', cols: col, drag: 2.4 });
                 const f = it.point(50, 74), pillar = (cols, wait) => FX.add(2, wait, 620, (c, q, age, side) => { const y = lerp(f.y, f.y - 74 * u, outCubic(q)), r = 34 * u * (1 - q * 0.25), w = 4.4 * u * (1 - q); K.ring(c, f.x, y, r, r * 0.26, w, cols[side ? 1 : 2], side ? 0 : Math.PI, side ? Math.PI : TAU); }); pillar(col, 0); if (blessed || now >= 10) pillar(COLORS.gold, 130);
                 if (blessed) { burst(70, COLORS.gold, 13, 60); spit(14, p, { wait: 60, v: [120, 260], ms: [520, 980], s: [3, 5], shape: 'star', cols: COLORS.gold, drag: 2.2 }); } for (let i = 0; i < (now >= 15 ? 5 : now >= 10 ? 3 : 0); i++) FX.later(160 + i * 170, () => { const q = { x: p.x + rnd(-46, 46) * u, y: p.y - rnd(6, 34) * u, u }, e = COLORS[['gold', 'rose', 'water', 'holy', 'veil'][i % 5]]; FX.add(1, 0, 260, (c, k) => K.spikes(c, q.x, q.y, 24 * u, K.around8(8, i, 0.6), k, e)); spit(10, q, { v: [70, 170], g: 120, ms: [420, 760], s: [2, 3.4], shape: 'star', cols: e, drag: 2 }); });
-                if (cfg.shake) FX.shake(1 + now * 0.25); say(over(), '+' + now, 20 + Math.min(9, now * 0.7), col[0] === '#ffffff' && key === 'steel' ? '#ffffff' : col[1], col[2], { ms: 1500, rise: 7 }); if (blessed) { const o = over(); say({ x: o.x, y: o.y + 20 * o.u, u: o.u }, T('Blessed!', '祝福！'), 12, '#fff0b8', '#ffb52e', { ms: 1500, rise: 7, wait: 110 }); }
+                const top = over(), tall = (20 + Math.min(9, now * 0.7)) * (blessed && slim() ? 0.8 : 1), step = slim() ? 14 : 18; if (blessed) top.y += 4 * top.u; if (cfg.shake) FX.shake(1 + now * 0.25); say(top, '+' + now, tall, col[0] === '#ffffff' && key === 'steel' ? '#ffffff' : col[1], col[2], { ms: 1500, rise: 6, row: blessed ? [1, 2, step] : null, tall }); if (blessed) say(top, T('Blessed!', '祝福！'), 12, '#fff0b8', '#ffb52e', { ms: 1500, rise: 6, wait: 110, row: [0, 2, step], tall });
                 if (now >= 5 || blessed) cheer(); else me1.press.v -= 1.4;
             } else if (kept) { // the protection takes the blow: a shell flares up and breaks
                 ends = { ms: 480, bad: true }; const R = 31 * u; FX.add(1, 0, 340, (c, q) => { const r = R * (0.94 + 0.06 * Math.sin(q * 20)); K.halo(c, p.x, p.y, r, '#93c8ff', 1.3); K.ring(c, p.x, p.y, r, r, 3 * u, '#dff1ff'); }); FX.later(330, () => { FX.hoop(p.x, p.y, 46, 6, '#dff1ff', 320, 1, 0, u); spit(14, p, { r: [20, 30], v: [90, 220], g: 260, ms: [420, 760], s: [3, 5.4], shape: 'shard', cols: COLORS.ice, drag: 1.6 }); });
-                say(over(), '+' + now, 17, '#e4f3ff', '#93c8ff', { ms: 1400, rise: 7 }); { const o = over(); say({ x: o.x, y: o.y + 18 * o.u, u: o.u }, T('Protected', '已保护'), 11.5, '#e4f3ff', '#93c8ff', { ms: 1400, rise: 7, wait: 60 }); } if (cfg.shake) FX.shake(2); me1.knock.v -= 90;
+                { const o = over(), step = slim() ? 13 : 16; o.y += 4 * o.u; say(o, '+' + now, 17, '#e4f3ff', '#93c8ff', { ms: 1400, rise: 6, row: [1, 2, step], tall: 17 }); say(o, T('Protected', '已保护'), 11.5, '#e4f3ff', '#93c8ff', { ms: 1400, rise: 6, wait: 60, row: [0, 2, step], tall: 17 }); } if (cfg.shake) FX.shake(2); me1.knock.v -= 90;
             } else {
                 ends = { ms: 640, bad: true }; const pain = clamp(high / 10, 0.4, 1.4); flare = { t: T0, ms: 520, col: [0.95, 0.2, 0.25], k: 0.9 }; const red = ['#ffffff', '#ffb9be', '#ff4a55', '#a01f2c'];
                 burst(34 + 22 * pain, red, 9); FX.hoop(p.x, p.y, 34 + 18 * pain, 6, '#ff7d86', 340, 1, 0, u); if (piece && was >= 1) shatter(p, 0.6 + pain * 0.5); fizz(p); if (cfg.shake) FX.shake(1.2 + 4.4 * clamp(high / 15));
@@ -3673,14 +3771,24 @@
             if (now - started > period * 3 + 4000) { me1.cyc = null; return; } // the action has stalled or ended without a word
             if (!me1.cyc || me1.cyc.of !== skill || me1.cyc.rig !== me1.rig) { me1.cyc = null; plan(); gap = null; }
             const w = CYCLES[skill], f = phase(), off = me1.rig.offDef, p = progress(now);
-            me1.pinch = w.snip ? 1 - 0.56 * (f < w.snip[2] ? ramp(f, w.snip[0], w.snip[1]) : 1 - ramp(f, w.snip[2], w.snip[3])) : 0;
-            if (off && off.steps) me1.rig.off = aidArt(off.aid, skill === 'foraging' ? 0.2 + p * 0.8 : p, piece && piece.arts ? piece.arts[0] : null);
+            me1.pinch = w.snip ? (f < w.snip[2] ? ramp(f, w.snip[0], w.snip[1]) : 1 - ramp(f, w.snip[2], w.snip[3])) : 0;
+            if (w.vary && f < before - 0.5) me1.recut(w.vary[(turnNo = (turnNo + 1) % w.vary.length)]);
+            if (w.pour) { const on = f >= w.pour[0] && f < w.pour[1] && !me1.body.track, was = poured[0] > poured[1]; if (on && !was) poured = [now, -1e9]; else if (!on && was) poured = [poured[0], now]; }
+            me1.grasp = null; if (off && off.jaw && piece) { const [px, py, ps] = lies(), sh = piece.shape, row = piece.long ? 50 : clamp(((63.5 - py) / ps) * 100 + 50, sh.top + 4, sh.bottom - 4), q = it.point(px + ((side(row) - 50) / 100) * ps + (piece.long ? 5 : 1.5), piece.long ? at()[1] : 63.5); me1.grasp = [(q.x - me1.m[4]) / me1.m[0], (q.y - me1.m[5]) / me1.m[3]]; }
+            if (off && off.steps) me1.rig.off = aidArt(off.aid, skill === 'foraging' ? 0.2 + p * 0.8 : p, (piece && piece.arts) || null);
             me1.swing = false;
             if (cfg.fx && !me1.body.track) for (const a of w.at) if (before <= f ? before < a && f >= a : before < a || f >= a) { const b = before; before = a - 0.001; CONTACT[skill](); before = b; }
             before = f;
         }
         function under(c, now) { if (!seats || !skill) return; if (cfg.scenery !== false && !Stage.lite && cfg.idle) PLACES.live(c, skill, now, Stage.pad + seats.w / 2, Stage.pad, seats.w, seats.h, { busy, p: progress(now), it: seats.mid, small: seats.small }); if (it.live && UNDER[skill]) { c.save(); UNDER[skill](c, now); c.restore(); } }
-        function front(c, now) { if (!it.live || !me1.live) return; if (skill === 'milking' && cfg.scenery !== false) { const f = it.point(50, 100), u = f.u; for (let i = 0; i < 15; i++) { const x = f.x + (i - 7) * 5.6 * u, h = (7 + ((i * 37) % 5) * 1.5) * u, s = Math.sin(now * 0.0012 + i) * 0.9 * u; c.fillStyle = i % 3 ? '#2b7767' : '#1f5f55'; c.beginPath(); c.moveTo(x - 2.6 * u, f.y + 2.5 * u); c.quadraticCurveTo(x - 1 * u + s * 0.4, f.y - h * 0.5, x + s, f.y - h); c.quadraticCurveTo(x + 1.4 * u, f.y - h * 0.45, x + 2.6 * u, f.y + 2.5 * u); c.closePath(); c.fill(); } } if (OVER[skill]) { c.save(); OVER[skill](c, now); c.restore(); } }
+        /** The grass the cow sits in: a low rise with tufts on it, some behind and some before its edge */
+        const TUFTS = [[-49, 7], [-39, 10], [-27, 6.4], [-15, 9], [-3, 6], [8, 8.4], [20, 6.4], [31, 10], [41, 7], [50, 8.6]];
+        function meadow(c, now) {
+            const f = it.point(50, 100), u = f.u, y = f.y + 1.6 * u, hill = (r, h, dy, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(f.x - r * u, y + 3 * u); c.bezierCurveTo(f.x - r * 0.86 * u, y - h * u + dy * u, f.x - r * 0.5 * u, y - h * u + dy * u, f.x, y - (h - 0.7) * u + dy * u); c.bezierCurveTo(f.x + r * 0.5 * u, y - (h + 0.5) * u + dy * u, f.x + r * 0.86 * u, y - h * u + dy * u, f.x + r * u, y + 3 * u); c.closePath(); c.fill(); };
+            const blade = (x, h, lean, w, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x - w * u, y); c.quadraticCurveTo(x - w * 0.5 * u + lean * 0.3 * u, y - h * 0.62 * u, x + lean * u, y - h * u); c.quadraticCurveTo(x + w * 0.7 * u + lean * 0.4 * u, y - h * 0.5 * u, x + w * u, y); c.closePath(); c.fill(); };
+            hill(58, 5.4, 0, '#1f5f55'); TUFTS.forEach(([x, h], i) => { const s = Math.sin(now * 0.0012 + i * 1.7) * 0.8, X = f.x + x * u; blade(X - 1.8 * u, h * 0.86 + 1.6, -3 + s, 1.7, '#1f5f55'); blade(X + 2 * u, h * 0.8 + 1.6, 3.2 + s, 1.6, '#1f5f55'); blade(X, h + 2, 0.4 + s * 1.2, 1.8, '#2f8371'); }); hill(60, 3.4, 0.6, '#26695d');
+        }
+        function front(c, now) { if (!it.live || !me1.live) return; if (skill === 'milking' && cfg.scenery !== false) meadow(c, now); if (OVER[skill]) { c.save(); OVER[skill](c, now); c.restore(); } }
 
         // ── the server's words ──
         function setActions(rows, all) {
@@ -3720,7 +3828,7 @@
         .mlc-scene *{box-sizing:border-box}
         .mlc-place{position:absolute;inset:0;width:100%;height:100%}
         [data-place="plain"] .mlc-place{display:none}
-        .mlc-job{position:absolute;z-index:1;left:var(--mlc-edge);top:var(--mlc-edge);width:15rem;display:grid;grid-template-columns:2.25rem 1fr auto;column-gap:.5rem;row-gap:.3125rem;align-items:center;padding:.4375rem .5rem;border-radius:.375rem;background:var(--color-midnight-700,#20212f)}
+        .mlc-job{position:absolute;z-index:6;left:var(--mlc-edge);top:var(--mlc-edge);width:15rem;display:grid;grid-template-columns:2.25rem 1fr auto;column-gap:.5rem;row-gap:.3125rem;align-items:center;padding:.4375rem .5rem;border-radius:.375rem;background:var(--color-midnight-700,#20212f)}
         .mlc-job-pic{width:2.25rem;height:2.25rem;padding:.25rem;border-radius:.25rem;background:var(--color-midnight-500,#2c2e45)}
         .mlc-job-pic svg,.mlc-slot-pic svg,.mlc-find svg{display:block;width:100%;height:100%}
         .mlc-job-words{grid-column:2/4;min-width:0}
@@ -3744,14 +3852,14 @@
         .mlc-try[data-how="kept"]{background:var(--color-ocean-400,#4aa3e6);color:#06203a}
         .mlc-try[data-how="down"]{background:var(--color-scarlet-400,#d95c64);color:#2b0508}
         .mlc-find{order:9;display:flex;align-items:center;gap:.375rem;height:1.75rem;padding:.125rem .75rem .125rem .375rem;border-radius:.25rem;background:var(--color-orange-500,#faa21e);box-shadow:inset 0 -.1875rem 0 rgba(0,0,0,.14);color:#3a2400;font-size:.875rem;font-weight:700;white-space:nowrap}
-        .mlc-slim .mlc-find{position:absolute;z-index:4;left:50%;bottom:.5rem;transform:translateX(-50%)}
+        .mlc-slim .mlc-find{position:absolute;z-index:6;left:50%;bottom:.5rem;transform:translateX(-50%)}
         .mlc-find svg{flex:none;width:1.375rem;height:1.375rem}
         .mlc-slim{height:14.5rem;--mlc-edge:.375rem}
         .mlc-slim .mlc-job{width:auto;right:var(--mlc-edge);grid-template-columns:1.875rem 1fr auto;padding:.3125rem .375rem;row-gap:.25rem}
         .mlc-slim .mlc-job-pic{width:1.875rem;height:1.875rem;padding:.1875rem}
         .mlc-slim .mlc-job-words{grid-column:2/3}
         .mlc-slim .mlc-job-rate{grid-column:3;grid-row:1;align-self:start;padding-top:.125rem}.mlc-slim .mlc-job-left{grid-column:3;grid-row:1;align-self:end;padding-bottom:.125rem}
-        .mlc-slim .mlc-haul{top:4.25rem;width:2.25rem;flex-direction:column;flex-wrap:nowrap;align-items:flex-end}
+        .mlc-slim .mlc-haul{top:4.875rem;bottom:var(--mlc-edge);width:4.5rem;flex-direction:column;flex-wrap:wrap-reverse;justify-content:flex-start;align-content:flex-start}
         .mlc-slim .mlc-slot{width:2.125rem;height:2.125rem}
         .mlc-slim .mlc-slot-num{font-size:.6875rem;line-height:.875rem}
         @media (prefers-reduced-motion:reduce){.mlc-find{animation:none}}
@@ -3970,7 +4078,7 @@
         function call(u, id, e, wait) {
             const col = (COLORS[e] || COLORS.steel)[e === 'steel' || !e ? 1 : 2]; burst = { t: performance.now() + wait - 60, col }; if (!cfg.callouts || !root || !u.card || !Stage.placed(u)) return; const was = calls.get(u); if (was) was.el.remove();
             const text = document.createElement('span'), tag = box('mlc-call', box('mlc-pic', Sprites.icon('abilities', id)), text), n = parseInt(col.slice(1), 16), lum = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; text.textContent = names[id] || words(id);
-            tag.style.setProperty('--c', col); tag.style.setProperty('--ink', lum > 0.42 ? '#191a24' : '#fff'); tag.style.visibility = 'hidden'; UI.fit(text, text.textContent, Stage.rect(u.card).w - 34 * em, 0.75, 700); Stage.over.append(tag); calls.set(u, { el: tag, t: performance.now() + Math.max(0, wait - 170), up: false });
+            tag.style.setProperty('--c', col); tag.style.setProperty('--ink', lum > 0.42 ? '#191a24' : '#fff'); tag.style.visibility = 'hidden'; UI.fit(text, text.textContent, Stage.rect(u.card).w - 37 * em, 0.75, 700); Stage.over.append(tag); calls.set(u, { el: tag, t: performance.now() + Math.max(0, wait - 170), up: false });
             if (u.name === me.name && u.isPlayer) FX.later(wait - 170, () => slotOf(id)); // its place in the row of your abilities jumps too
         }
         function slotOf(id) {
