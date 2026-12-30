@@ -89,3 +89,8 @@ test('a failed chunk, an HTML fallback or a non-static URL fails the read', asyn
         }), reason);
     }
 });
+
+test('messages registered in a loop are checked as well', () => {
+    const refs = collect('mods/queue.js', "for (const type of ['actions_updated', 'pong']) {\n    onMessage(type, (m) => send(m));\n}");
+    assert.deepEqual(refs.map((r) => r.name), ['actions_updated', 'pong']);
+});

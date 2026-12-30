@@ -38,6 +38,9 @@ export function collect(file, source) {
         for (const part of m[2].replace(/[()]/g, '').split('|')) stem(m.index, m[1] + part);
     }
     for (const m of source.matchAll(/\bonMessage\(\s*['"]([\w-]+)['"]/g)) add(m.index, 'message', m[1]);
+    for (const m of source.matchAll(/for \(const (\w+) of \[([^\]]+)\]\)\s*\{?\s*onMessage\(\s*(\w+)\s*,/g)) {
+        if (m[1] === m[3]) for (const item of m[2].matchAll(/['"]([\w-]+)['"]/g)) add(m.index, 'message', item[1]);
+    }
     // Living Combat uses both method shorthand and key: callback in its dispatch table.
     const table = /\bHANDLERS\s*=\s*\{[\s\S]*?\n\s*\};/.exec(source);
     if (table) {
