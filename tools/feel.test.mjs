@@ -62,6 +62,10 @@ test('weapons and skills only use known sounds', () => {
         assert.equal(choose({ kind }).id, kind);
         sounds.add(kind);
     }
+    for (const [skill, count, id] of [['cooking', 3, 'done'], ['alchemy', 2, 'transmute'], ['alchemy', 0, 'fizzle'], ['enhancing', 1, 'enchant'], ['enhancing', 0, 'fizzle']]) {
+        assert.equal(choose({ kind: 'done', skill, count }).id, id);
+        sounds.add(id);
+    }
     const files = readdirSync(new URL('../app/src/main/res/raw/', import.meta.url)).filter((name) => name.startsWith('sfx_'));
     assert.deepEqual([...sounds].map((id) => 'sfx_' + id + '.ogg').sort(), files.sort());
     for (const m of [{ kind: 'miss' }, { kind: 'work', skill: 'kill' }, { kind: 'unknown' }]) assert.equal(choose(m), undefined);

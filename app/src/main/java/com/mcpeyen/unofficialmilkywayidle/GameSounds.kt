@@ -143,7 +143,7 @@ class GameSounds(
         val FIGHT = listOf("swing_light", "swing_heavy", "bow", "cast", "hit_slash", "hit_smash", "hit_stab",
             "hit_arrow", "hit_magic", "crit", "heal", "kill", "down", "wave")
         val SKILLS = listOf(PREVIEW, "milking", "foraging", "woodcutting", "cheesesmithing", "crafting", "tailoring",
-            "cooking", "brewing", "alchemy", "enhancing")
+            "cooking", "brewing", "alchemy", "transmute", "enhancing", "enchant", "fizzle")
         val REWARDS = listOf("rare", "level")
         var files: Map<String, Int>? = null
 
