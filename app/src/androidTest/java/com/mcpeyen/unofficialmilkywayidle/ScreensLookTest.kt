@@ -81,6 +81,7 @@ class ScreensLookTest {
             val own = Configuration(activity.resources.configuration)
             own.fontScale = look.font
             own.densityDpi = look.width?.let { activity.resources.displayMetrics.widthPixels * 160 / it } ?: ownDensity
+            own.screenWidthDp = own.screenWidthDp * activity.resources.configuration.densityDpi / own.densityDpi // dialogs go by it
             @Suppress("DEPRECATION")
             activity.resources.updateConfiguration(own, null)
         }
