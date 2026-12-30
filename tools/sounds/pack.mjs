@@ -1,17 +1,90 @@
-// WAV masters → res/raw/sfx_<id>.ogg: mono, trimmed of silence at the end, levelled by kind of sound
-import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
-const [sheet, dir, out] = process.argv.slice(2), sum = JSON.parse(fs.readFileSync(path.join(dir, 'cues.summary.json'), 'utf8')), cues = JSON.parse(fs.readFileSync(sheet, 'utf8')).cues;
-// Loudness of the loudest 100 ms, dB: rewards stand out, plain hits stay in the background, small work sounds are quiet
-const LEVEL = { swing_light: -26, swing_heavy: -23, bow: -22, cast: -23, hit_slash: -20, hit_smash: -19, hit_stab: -20, hit_arrow: -20, hit_magic: -20, crit: -15, heal: -21, kill: -18, down: -16, wave: -17, done: -21, rare: -15, level: -14 };
-fs.mkdirSync(out, { recursive: true });
-const run = (args) => spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...args], { encoding: 'utf8' });
-let bytes = 0;
-for (const cue of cues) {
-  const v = sum.cues[cue.id] || Object.values(sum.cues).find((x) => x.id === cue.id), wav = (v?.delivered || []).map((d) => d.path || d.file || d).find((f) => /\.wav$/.test(f)); if (!wav) { console.log(cue.id, 'MISSING'); continue; }
-  const src = cue.id === 'alchemy' ? path.join(dir, 'DSGNMisc_Alchemy_v01.wav') : path.resolve(dir, wav), log = run(['-i', src, '-af', 'aformat=channel_layouts=mono,asetnsamples=4800,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level', '-f', 'null', '-']).stderr;
-  const loud = Math.max(...[...log.matchAll(/RMS_level=(-?[\d.]+)/g)].map((m) => +m[1])), gain = (LEVEL[cue.id] ?? -22) - loud, to = path.join(out, `sfx_${cue.id}.ogg`);
-  const r = run(['-y', '-i', src, '-af', `pan=mono|c0=${cue.id === 'heal' ? 'c0' : '0.5*c0+0.5*c1'},silenceremove=stop_periods=-1:stop_threshold=-55dB:stop_duration=0.05,volume=${gain.toFixed(2)}dB,alimiter=limit=0.89:level=false`, '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '3', to]);
-  if (r.status) { console.log(cue.id, 'FAILED', r.stderr.slice(-300)); continue; }
-  const s = fs.statSync(to).size; bytes += s; console.log(cue.id.padEnd(16), 'loudest', loud.toFixed(1), 'gain', gain.toFixed(1), Math.round(s / 1024) + ' KB');
+// Level the actual mono mix. Work in float up to the one Vorbis encode.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const [sheet, dir, out] = process.argv.slice(2);
+const { cues } = JSON.parse(fs.readFileSync(sheet, 'utf8'));
+const summary = path.join(dir, 'cues.summary.json');
+const wavs = fs.existsSync(summary) && JSON.parse(fs.readFileSync(summary, 'utf8')).cues;
+if (out && path.resolve(dir) === path.resolve(out)) throw Error('Keep the sources in a separate directory');
+if (out) fs.mkdirSync(out, { recursive: true });
+
+// Loudest 100 ms in K-weighted dBFS. Leave the most room for the sounds heard over and over.
+const level = {
+    swing_light: -17, swing_heavy: -17, bow: -17, cast: -17,
+    hit_slash: -14, hit_smash: -14, hit_stab: -14, hit_arrow: -14, hit_magic: -14,
+    crit: -10, heal: -15, kill: -13, down: -12, wave: -13, done: -13, rare: -10, level: -10,
+};
+
+function ffmpeg(args, input) {
+    const result = spawnSync('ffmpeg', ['-v', 'error', ...args], { input, maxBuffer: 16 * 1024 * 1024 });
+    if (result.error) throw result.error;
+    if (result.status) throw Error(result.stderr.toString());
+    return result.stdout;
 }
-console.log('total', Math.round(bytes / 1024), 'KB', sum.cues ? '' : '');
+
+const pcm = ['-f', 'f32le', '-ar', '192000', '-ac', '1'];
+function decode(file, filters = []) {
+    return ffmpeg(['-i', file, ...filters, ...pcm, '-']);
+}
+
+function biquad(b0, b1, b2, a1, a2) {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    return (x) => {
+        const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        return y;
+    };
+}
+
+function measure(data) {
+    // True peak at 192 kHz, BS.1770 K weighting at 48 kHz (the clips are band-limited to 22.05 kHz).
+    const samples = new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4);
+    const shelf = biquad(1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585);
+    const lowCut = biquad(1, -2, 1, -1.99004745483398, 0.99007225036621);
+    const window = new Float64Array(4800);
+    let peak = 0, sum = 0, loud = 0;
+    for (let i = 0; i < samples.length; i++) {
+        peak = Math.max(peak, Math.abs(samples[i]));
+        if (i % 4) continue;
+        const slot = (i / 4) % window.length, power = lowCut(shelf(samples[i])) ** 2;
+        sum += power - window[slot];
+        window[slot] = power;
+        loud = Math.max(loud, sum);
+    }
+    return { rms: 10 * Math.log10(loud / window.length), peak: 20 * Math.log10(peak) };
+}
+
+function source(id, name) {
+    if (!wavs) return decode(path.join(dir, name));
+    const cue = wavs[id] || Object.values(wavs).find((v) => v.id === id);
+    const wav = id === 'alchemy' ? 'DSGNMisc_Alchemy_v01.wav' : cue.delivered.map((d) => d.path || d.file || d).find((f) => /\.wav$/.test(f));
+    const mix = id === 'heal' ? 'pan=mono|c0=c0' : 'aformat=channel_layouts=mono';
+    return decode(path.resolve(dir, wav), ['-af', mix + ',silenceremove=stop_periods=-1:stop_threshold=-55dB:stop_duration=0.05']);
+}
+
+function adjust(data, gain) {
+    // Allow headroom for Vorbis overshoot. Compensate the lookahead so hits stay in time.
+    const filter = `volume=${gain}dB,alimiter=limit=0.72:attack=3:release=35:level=false:latency=true`;
+    return ffmpeg([...pcm, '-i', '-', '-af', filter, ...pcm, '-'], data);
+}
+
+const show = ({ rms, peak }) => `${rms.toFixed(1)} | ${peak.toFixed(1)}`;
+for (const { id } of cues) {
+    const name = `sfx_${id}.ogg`, data = source(id, name), before = measure(data);
+    if (!out) { console.log(`| ${id} | ${show(before)} |`); continue; }
+    const target = level[id] ?? -15, file = path.join(out, name);
+    let gain = target - before.rms, mix = adjust(data, gain);
+    // A few sharp transients need extra gain after limiting. Always start from the decoded source.
+    for (let i = 0; i < 4; i++) {
+        const delta = target - measure(mix).rms;
+        if (delta < 0.15) break;
+        gain += delta;
+        mix = adjust(data, gain);
+    }
+    ffmpeg([...pcm, '-i', '-', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '6', '-y', file], mix);
+    const after = measure(decode(file));
+    console.log(`| ${id} | ${show(before)} | ${show(after)} |`);
+    if (!(after.peak <= -1 && Math.abs(after.rms - target) < 1)) throw Error('Check the level of ' + id);
+}

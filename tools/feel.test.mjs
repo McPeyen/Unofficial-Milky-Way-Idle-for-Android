@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const read = (name) => readFileSync(new URL('../app/src/main/assets/mods/' + name + '.js', import.meta.url), 'utf8');
-const defaults = { sound: true, soundVolume: 60, fight: true, skills: true, rewards: true, fightHaptics: true };
+const defaults = { sound: true, soundVolume: 80, fight: true, skills: true, rewards: true, fightHaptics: true };
 const hit = { kind: 'hit', who: 'me', style: 'slash' }, crit = { ...hit, crit: true };
 const kill = { kind: 'kill', who: 'me' }, down = { kind: 'down', on: 'me' };
 const noop = () => {};
@@ -17,10 +17,13 @@ function page() {
         tag, text, children: [], append(...nodes) { this.children.push(...nodes); }, setAttribute: noop, style: { setProperty: noop },
         remove() { cards.splice(cards.indexOf(this), 1); },
     });
-    const document = { addEventListener: listen, body: { append: (card) => cards.push(card) } };
+    const document = {
+        addEventListener: listen, body: { append: (card) => cards.push(card) },
+        documentElement: { classList: { contains: (cls) => cls === 'mwa-float' && document.floating } },
+    };
     const context = {
         document, config, app, stage: 'game', addEventListener: listen, onMessage: listen,
-        $$: () => [], buzz: noop, calm: () => true, guard: (fn) => fn,
+        $$: () => [], navEntries: () => [], alertAway: noop, buzz: noop, calm: () => true, guard: (fn) => fn,
         addStyle: noop, onConfig: noop, onBack: (fn) => { back = fn; }, watch: (fn) => { watch = fn; },
         performance: { now: () => now }, requestAnimationFrame: (fn) => { frame = fn; return 1; },
         setTimeout: (fn, ms) => { timer = { fn, ms }; return 1; }, clearTimeout: () => { timer = null; },
@@ -42,17 +45,25 @@ const batch = (moments, history = [], now = 0) => limitFeel(moments.map((m) => c
 const ids = (result) => Array.from(result.sounds, (s) => s.id);
 
 test('weapons and skills only use known sounds', () => {
+    const sounds = new Set([choose(crit).id, choose(kill).id, choose(down).id]);
     for (const [style, swing, impact] of [
         ['slash', 'swing_light', 'hit_slash'], ['stab', 'swing_light', 'hit_stab'], ['smash', 'swing_heavy', 'hit_smash'],
         ['magic', 'cast', 'hit_magic'], ['ranged', 'bow', 'hit_arrow'],
     ]) {
         assert.equal(choose({ kind: 'swing', style }).id, swing);
         assert.equal(choose({ ...hit, style }).id, impact);
+        sounds.add(swing).add(impact);
     }
     for (const skill of 'milking foraging woodcutting cheesesmithing crafting tailoring cooking brewing alchemy enhancing'.split(' ')) {
         assert.equal(choose({ kind: 'work', skill }).id, skill);
+        sounds.add(skill);
     }
-    for (const kind of ['wave', 'heal', 'done', 'rare', 'level']) assert.equal(choose({ kind }).id, kind);
+    for (const kind of ['wave', 'heal', 'done', 'rare', 'level']) {
+        assert.equal(choose({ kind }).id, kind);
+        sounds.add(kind);
+    }
+    const files = readdirSync(new URL('../app/src/main/res/raw/', import.meta.url)).filter((name) => name.startsWith('sfx_'));
+    assert.deepEqual([...sounds].map((id) => 'sfx_' + id + '.ogg').sort(), files.sort());
     for (const m of [{ kind: 'miss' }, { kind: 'work', skill: 'kill' }, { kind: 'unknown' }]) assert.equal(choose(m), undefined);
 });
 
@@ -79,6 +90,17 @@ test('a crowd of simultaneous hits cannot bury a reward, down, kill, crit or my 
     assert.equal(batch([{ ...hit, who: 'foe' }, hit]).sounds[0].gain, choose(hit).gain);
 });
 
+test('a crowd in earlier frames leaves room for my hit and a reward', () => {
+    const foes = ['slash', 'stab', 'magic', 'smash', 'ranged'].map((style) => ({ ...hit, style, who: 'foe' }));
+    const first = batch(foes);
+    assert.equal(first.sounds.length, 3);
+    const next = batch([{ ...crit, who: 'ally' }, { ...kill, who: 'ally' }], first.history, 100);
+    assert.equal(next.sounds.length, 1);
+    const mine = batch([hit], next.history, 200);
+    assert.equal(mine.sounds[0].gain, 1);
+    assert.deepEqual(ids(batch([{ kind: 'level' }], mine.history, 300)), ['level']);
+});
+
 test('rolling limits leave room for later highlights and expire exactly on the boundary', () => {
     let history = [];
     for (const ms of [660, 740, 820, 900, 980, 1060]) {
@@ -88,7 +110,7 @@ test('rolling limits leave room for later highlights and expire exactly on the b
         history = result.history;
     }
     const burst = batch([crit, kill, down], history, 1140);
-    assert.deepEqual(ids(burst), ['down', 'kill']);
+    assert.deepEqual(ids(burst), ['down']); // one place stays free for a reward
     assert.equal(burst.haptic, 'down');
     assert.deepEqual(ids(batch([crit], burst.history, 1659)), []);
     assert.equal(batch([crit], burst.history, 1659).haptic, undefined);
@@ -110,6 +132,26 @@ test('a celebration sounds as its card appears, including queued cards', () => {
     p.timer().fn(); p.send({ kind: 'rare', skill: 'combat' }); p.at(2800);
     assert.deepEqual(p.posts.map((m) => m.id), ['level', 'rare']);
     assert.ok(p.posts.every((m) => m.type === 'sound'));
+});
+
+test('skill and item updates sound without Living Combat or celebration cards', () => {
+    const p = page(), itemHrid = '/items/star', skillHrid = '/skills/milking';
+    p.config.celebrations = false;
+    p.context.localStorageUtil = { getInitClientData: () => ({
+        itemDetailMap: { [itemHrid]: { name: 'Star' } },
+        actionDetailMap: { cow: { rareDropTable: [{ itemHrid, dropRate: 0.001 }] } },
+    }) };
+    p.fire('init_character_data', { characterSkills: [{ skillHrid, level: 2 }] });
+    p.at(0);
+    assert.deepEqual(p.posts, []);
+    p.fire('action_completed', {
+        endCharacterAction: { actionHrid: '/actions/milking/cow' },
+        endCharacterSkills: [{ skillHrid, level: 3 }],
+        endCharacterItems: [{ itemHrid, hash: 'star', count: 1 }],
+    });
+    p.at(10);
+    assert.deepEqual(p.posts.map((m) => m.id), ['level', 'rare']);
+    assert.equal(p.cards.length, 0);
 });
 
 test('a sustained fight stays within both budgets in every rolling second', () => {
@@ -143,7 +185,7 @@ test('plain hits fade after ten minutes, a new fight or touch restores them', ()
     p.fire('pointerdown'); p.send(hit); p.at(606001);
     p.at(1300000); p.fire('new_battle', { combatStartTime: 2 }); p.send(hit); p.at(1300001);
     const sounds = p.posts.filter((e) => e.type === 'sound');
-    assert.ok(sounds[0].gain < 0.5 && sounds[1].gain > 0.8 && sounds[2].gain > 0.8);
+    assert.deepEqual(sounds.map((s) => s.gain), [0.5, 1, 1]);
     for (const s of sounds) assert.ok(s.rate >= 0.94 && s.rate <= 1.06 && Math.abs(s.pan) <= 1);
 });
 
@@ -152,6 +194,17 @@ test('hidden and disabled frames cannot play on return', () => {
     p.send(hit); p.hide(true); p.send(down); p.hide(false); p.at(100);
     p.send(crit); p.config.sound = p.config.fightHaptics = false; p.at(200);
     assert.deepEqual(p.posts, []);
+});
+
+test('hidden and floating scenes spend none of the next visible frame’s budget', () => {
+    const p = page();
+    p.send({ kind: 'rare' }); p.at(0);
+    p.hide(true); p.hide(false);
+    p.context.document.floating = true;
+    p.send({ kind: 'rare' }); p.send(hit); p.at(10);
+    p.context.document.floating = false;
+    p.send({ kind: 'rare' }); p.send({ kind: 'work', skill: 'brewing' }); p.send({ kind: 'done' }); p.at(20);
+    assert.deepEqual(p.posts.map((m) => m.id), ['rare', 'rare', 'done', 'brewing']);
 });
 
 test('offer waits for Living Combat and disappears after 20 seconds, Back or a decision', () => {

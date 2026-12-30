@@ -55,7 +55,7 @@ class AppSettings(context: Context) {
         }
 
     var soundVolume: Int
-        get() = prefs.getInt(KEY_SOUND_VOLUME, 60).coerceIn(0, 100)
+        get() = prefs.getInt(KEY_SOUND_VOLUME, 80).coerceIn(0, 100)
         set(value) = prefs.edit { putInt(KEY_SOUND_VOLUME, value.coerceIn(0, 100)) }
 
     var fight: Boolean
