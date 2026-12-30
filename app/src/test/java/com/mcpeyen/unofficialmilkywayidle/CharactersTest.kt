@@ -78,10 +78,14 @@ class CharactersTest {
         val (a, b) = listOf(GameSite.address(site, 1), GameSite.address(site, 2))
         assertTrue("nothing asked for: the player moves about", journey.hasArrived(a))
         journey.leaveFor(b)
+        journey.setOff()
         assertFalse("the old page still moves", journey.hasArrived("$site/characterSelect"))
         assertEquals(b, journey.to)
         journey.leaveFor(a)
-        journey.started(b) // late news of the first
+        journey.started(b) // late news of the first, while the scripts for the second are got ready
+        assertFalse(journey.hasArrived(b))
+        assertEquals("so a third tap, on the first again, is not taken for one on the page that is there", a, journey.to)
+        journey.setOff()
         assertFalse(journey.hasArrived("$site/characterSelect"))
         journey.started(a)
         assertTrue(journey.hasArrived(a))
@@ -92,6 +96,7 @@ class CharactersTest {
     @Test fun theServerMaySendThePageElsewhere() {
         val journey = Journey()
         journey.leaveFor(GameSite.address(site, 1))
+        journey.setOff()
         journey.started("$site/")
         assertTrue(journey.hasArrived("$site/"))
         assertNull(journey.to)
@@ -112,6 +117,18 @@ class CharactersTest {
         val test = "https://test.milkywayidle.com"
         assertEquals("the same number is somebody else there", Characters(test, listOf(jane)), all.with(test, jane))
         assertEquals(Characters(test, listOf(jane)), all.replacedBy(test, listOf(jane)))
+    }
+
+    @Test fun aCompleteListIsNotLostAmongManyChanges() {
+        val waiting = Waiting<String>(20)
+        waiting.add("old list", isAll = true)
+        waiting.add("before", isAll = false)
+        waiting.add("list", isAll = true)
+        repeat(30) { waiting.add("$it", isAll = false) }
+        assertEquals(listOf("list") + (11..29).map { "$it" }, waiting.take())
+        assertTrue(waiting.isEmpty)
+        waiting.add("a", isAll = false); waiting.add("list", isAll = true); waiting.add("b", isAll = false)
+        assertEquals("in the order they came", listOf("a", "list", "b"), waiting.take())
     }
 
     @Test fun whatWasStoredIsCheckedLikeAMessage() {

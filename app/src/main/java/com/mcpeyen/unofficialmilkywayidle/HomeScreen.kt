@@ -18,19 +18,17 @@ internal class HomeScreen(private val context: Context) {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val inTurn = Dispatchers.IO.limitedParallelism(1)
     private val store = CharacterStore(context)
-    private val changes = ArrayDeque<(CharacterStore) -> Boolean>()
+    private val changes = Waiting<(CharacterStore) -> Boolean>(20)
     private var job: Job? = null
 
-    /** On the main thread. [what] tells whether there is something new to show. */
-    fun change(what: (CharacterStore) -> Boolean) {
-        if (changes.size == MOST_WAITING) changes.removeFirst()
-        changes += what
+    /** On the main thread. [what] tells whether there is something new to show, [isAll] that it says who there is. */
+    fun change(isAll: Boolean = false, what: (CharacterStore) -> Boolean) {
+        changes.add(what, isAll)
         if (job?.isActive == true) return
         job = scope.launch {
-            while (changes.isNotEmpty()) {
+            while (!changes.isEmpty) {
                 delay(WAIT)
-                val all = changes.toList()
-                changes.clear()
+                val all = changes.take()
                 withContext(inTurn) {
                     if (all.count { it(store) } == 0) return@withContext
                     CharacterWidget.update(context)
@@ -47,6 +45,20 @@ internal class HomeScreen(private val context: Context) {
 
     private companion object {
         const val WAIT = 500L
-        const val MOST_WAITING = 20
     }
+}
+
+/** In the order they came. Of too many the oldest goes, but never the last complete list: the others only add to it. */
+internal class Waiting<T>(private val most: Int) {
+    private class Change<T>(val what: T, val isAll: Boolean)
+    private val all = mutableListOf<Change<T>>()
+    val isEmpty get() = all.isEmpty()
+
+    fun add(what: T, isAll: Boolean) {
+        if (isAll) all.removeAll { it.isAll }
+        if (all.size == most) all.remove(all.first { !it.isAll })
+        all += Change(what, isAll)
+    }
+
+    fun take(): List<T> = all.map { it.what }.also { all.clear() }
 }

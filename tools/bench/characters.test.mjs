@@ -66,6 +66,19 @@ for (const mobileView of [true, false]) test(`Back goes to the characters once n
     } finally { await g.close(); }
 });
 
+test('Back while the game connects goes nowhere, or its connection would open over there', async () => {
+    const g = await open({ view: 'phone', page: 'inventory', config: { backToCharacters: true } });
+    try {
+        await g.ev('void [...__bench.sockets].forEach((s)=>s.close())');
+        const answers = [];
+        for (let i = 0; i < 60 && !(i > 5 && await g.ev('__bench.sockets.size')); i++) { answers.push(await g.ev('__mwiApp.back()')); await g.settle(60); }
+        assert.ok(answers.length > 6 && !answers.includes(true), answers.join());
+        assert.equal(await where(g), '/game');
+        await g.until(`__bench.sockets.size===1&&!!document.querySelector('[class*="NavigationBar_navigationLink__"]')&&!document.querySelector('[class*="GamePage_connectionMessage__"]')`, 9000);
+        assert.deepEqual(g.ours, []);
+    } finally { await g.close(); }
+});
+
 test('Back on a side page is left to the app, and the App tab closes first', async () => {
     const g = await open({ view: 'phone', page: 'milking', config: { backToCharacters: true } });
     try {

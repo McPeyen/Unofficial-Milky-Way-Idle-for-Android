@@ -54,15 +54,19 @@ internal fun parsePageMessage(raw: String): JSONObject? {
 internal class Journey {
     var to: String? = null
         private set
+    private var isOff = false
 
-    fun leaveFor(address: String) { to = address }
+    fun leaveFor(address: String) { to = address; isOff = false }
+
+    /** The scripts are ready and the page is asked for. What is heard before that is still about the journey before. */
+    fun setOff() { isOff = true }
 
     /** A new page has begun, and the server may have sent it somewhere else than asked */
-    fun started(address: String?) { if (to != null && address != null) to = address }
+    fun started(address: String?) { if (to != null && isOff && address != null) to = address }
 
     /** False while it is only the page that is leaving that moves about */
     fun hasArrived(address: String?): Boolean {
-        if (to != null && address != to) return false
+        if (to != null && (!isOff || address != to)) return false
         to = null
         return true
     }

@@ -52,7 +52,7 @@
         const since = performance.now() - wentAt;
         if (since < 1000) return true; // the same press, or one too many
         if (location.pathname === '/characterSelect') return since < 5000 && !$(cls('CharacterSelectPage_slot')); // still loading
-        if (location.pathname !== '/game' || !$(cls('GamePage_gamePanel'))) return false;
+        if (location.pathname !== '/game' || !$(cls('GamePage_gamePanel')) || $(cls('GamePage_connectionMessage'))) return false; // it would connect over there
         wentAt = performance.now();
         // As the game's own router does it, without loading a page. Afterwards, so that the app has its answer right away.
         setTimeout(guard(() => { history.pushState({}, '', '/characterSelect'); dispatchEvent(new PopStateEvent('popstate', { state: {} })); }));

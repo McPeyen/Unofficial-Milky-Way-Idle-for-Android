@@ -113,6 +113,7 @@ class MainActivity : AppCompatActivity() {
     internal var withoutScripts = false
         private set
     private var pageFailed = false
+    private var isSlow = false
     private var waitingForNetwork = false
     private var lastCrash = 0L
     private val files = PageFilePicker(this)
@@ -195,9 +196,8 @@ class MainActivity : AppCompatActivity() {
     private fun openCharacter(address: String) {
         val view = webView
         if (view != null && !pageFailed && GameSite.addressOf(journey.to ?: view.url) == address) { // it is here already, or on its way
-            if (journey.to != null) return
-            if (overlay.isShowing && slowJob?.isActive != true) load(reload = true) // here for long, and nothing came up
-            else view.evaluateJavascript("!!(window.__mwiApp&&window.__mwiApp.isLost())") { isLost ->
+            if (isSlow) load(reload = true) // for long, and nothing came up
+            else if (journey.to == null && !overlay.isShowing) view.evaluateJavascript("!!(window.__mwiApp&&window.__mwiApp.isLost())") { isLost ->
                 if (isLost == "true" && view === webView && journey.to == null) load(reload = true)
             }
             return
@@ -297,6 +297,7 @@ class MainActivity : AppCompatActivity() {
         updated = false
         updateNotice?.dismiss()
         pageFailed = false
+        isSlow = false
         waitingForNetwork = false
         retryJob?.cancel()
         overlay.loading(R.string.shell_loading_scripts)
@@ -306,6 +307,7 @@ class MainActivity : AppCompatActivity() {
             lifecycle.withStarted { // nobody waits for a page that nobody sees
                 overlay.loading(R.string.shell_connecting)
                 watchForSlowness()
+                journey.setOff()
                 if (isReload) view.reload() else view.loadUrl(address)
             }
         }
@@ -374,6 +376,7 @@ class MainActivity : AppCompatActivity() {
         slowJob = lifecycleScope.launch {
             delay(SLOW_AFTER)
             if (!overlay.isShowing || pageFailed) return@launch
+            isSlow = true
             overlay.problem(
                 getString(R.string.shell_slow),
                 R.string.shell_show_page to { overlay.hide() },
@@ -483,10 +486,11 @@ class MainActivity : AppCompatActivity() {
                 resetPage()
                 configurePage()
                 if (overlay.floating) floatPage()
+                (application as McMilkyWayIdle).absence.again()
             }
             "stage" -> {
                 slowJob?.cancel()
-                (application as McMilkyWayIdle).absence.again()
+                isSlow = false
                 if (!pageFailed) { retries = 0; overlay.hide() }
                 gameShowing = !pageFailed && message.optString("stage") == "game"
                 if (!gameShowing) watchable = false
@@ -526,7 +530,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 soundOfferUntil = 0L
             }
-            "characters" -> CharacterMessage.list(message)?.let { all -> home.change { it.replace(origin, all) } }
+            "characters" -> CharacterMessage.list(message)?.let { all -> home.change(isAll = true) { it.replace(origin, all) } }
             "character" -> CharacterMessage.character(message)?.let { one ->
                 home.change { it.update(origin, one, CharacterMessage.look(message), CharacterMessage.picture(message)) }
             }
@@ -785,12 +789,12 @@ class MainActivity : AppCompatActivity() {
         overlay.floating = on
         floatPage()
         if (on) {
+            sounds.stream("")
             container.updatePadding(0, 0, 0, 0)
             updateNotice?.takeIf { it.isShownOrQueued }?.let { updated = true; it.dismiss() }
         } else {
             updateFloating()
             if (hasWindowFocus()) { offerView(); offerSound(); showUpdate() }
-            sounds.stream("")
         }
         applyBars()
         ViewCompat.requestApplyInsets(root)
