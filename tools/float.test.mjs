@@ -42,30 +42,30 @@ function load(t) {
         MwiNative: { postMessage: (data) => messages.push(JSON.parse(data)) },
         MutationObserver: class { constructor(fn) { changed = fn; } observe() {} },
         MessageEvent: class { get data() { return ''; } }, setTimeout, clearTimeout, setInterval, clearInterval, Date,
-        console: { warn: noop, error: (...args) => errors.push(args) }, navEntries: () => links, layers: [],
+        console: { warn: noop, error: (...args) => errors.push(args) }, navEntries: () => links,
     };
     ctx.window = ctx;
-    const app = runInNewContext(`(function(){'use strict'; const config = {};
+    const { app, layers } = runInNewContext(`(function(){'use strict'; const config = {};
         ${read('core')}
         ${read('float')}
-        return app;
+        return { app, layers };
     })()`, ctx);
     const info = { action: 'Cheese', progress: { value: 0.4 }, endsAt: 107000, idle: false };
     app.status = () => info;
     const round = () => { changed(); t.mock.timers.tick(200); };
     round();
     t.after(() => assert.deepEqual(errors, []));
-    return { app, info, root, body, events, ctx, nodes, clicks, links, round,
+    return { app, layers, info, root, body, events, ctx, nodes, clicks, links, round,
         reports: () => messages.filter((m) => m.type === 'watch').map((m) => m.ok) };
 }
 
 test('only an active game without an open sheet is watchable, and changes are sent once', (t) => {
-    const { nodes, info, round, reports, ctx } = load(t);
+    const { nodes, info, round, reports, layers } = load(t);
     round();
     info.idle = true; round(); round();
     info.idle = false; round();
-    ctx.layers.push({}); round();
-    ctx.layers.pop(); round();
+    layers.push({}); round();
+    layers.pop(); round();
     nodes.delete(panel); round();
     assert.deepEqual(reports(), [true, false, true, false, true, false]);
 });

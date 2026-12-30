@@ -20,10 +20,12 @@ const KINDS = {
     'item menu': item('large_treasure_chest'), 'ability choice': at('zones', ['AbilitySlot_abilitySlot Ability_ability']), 'consumable picker': at('zones', ['ConsumableSlot_itemSelectorContainer ItemSelector_itemContainer']),
     'item picker with a filter': at('enhancing', ['ItemSelector_itemContainer']), 'avatar menu': at('avatar'), queue: at('queue'), 'friend menu': at('social', ['SocialPanel_characterName span']),
     action: at('action'), zone: at('zone'), room: at('room'), dictionary: at('dictionary'), 'shop item': at('shop', ['ShopPanel_shopItem']), 'sell listing': listings('New Sell'), 'buy now': listings('^Buy'), 'chest opened': at('opened'), 'welcome back': at('offline'),
-    profile: at('profile'), 'house buffs': at('house', ['button', 'View Buffs']), question: at('avatar', ['Header_avatarMenu button', 'Logout']), quest: at('milking', ['Header_quest']), 'marketplace window': async (g) => { await item('large_treasure_chest')(g); await press(g, '.MuiTooltip-popper button', 'View Marketplace'); },
+    profile: at('profile'), 'house buffs': at('house', ['button', 'View Buffs']), question: at('avatar', ['Header_avatarMenu button', 'Logout']), quest: at('header', ['Header_quest']), 'marketplace window': async (g) => { await item('large_treasure_chest')(g); await press(g, '.MuiTooltip-popper button', 'View Marketplace'); },
 };
 const BOX = '.MuiTooltip-popperInteractive>.MuiTooltip-tooltip,.MuiDialog-paper,[class*="_modalContainer__"]>[class*="_modal__"],[class*="_marketplaceModal__"],[class*="QuestModal_open__"]>[class*="QuestModal_questModal__"]';
-const count = (g) => g.ev(`${seen(BOX)}.length`), gone = (g, left = 0) => g.until(`${seen(BOX)}.length===${left}&&(${left}||!document.querySelector('.mwa-veil'))`, 1500);
+const count = (g) => g.ev(`${seen(BOX)}.length`), gone = (g, left = 0) => g.until(`${seen(BOX)}.length===${left}&&(${left}||![...document.querySelectorAll('.mwa-veil')].some(v=>v.style.zIndex==='1069'))`, 1500);
+/** The queue and the task are opened from the full header, which stays under them and goes with the next Back */
+const below = async (g) => { if (!await g.ev(`!!document.querySelector('.mwa-veil')`)) return false; assert.equal(await g.back(), true); await g.until(`!document.querySelector('.mwa-veil')`, 2000); return true; };
 const rest = (g) => g.until(`(b=>b&&!b.getAnimations().length)(${seen(BOX)}.at(-1))`, 2000);
 const top = (g) => g.ev(`(()=>{const b=${seen(BOX)}.at(-1),r=b.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,end:innerHeight-r.bottom,room:r.height/innerHeight}})()`);
 /** What is wrong with the sheet on top, as text. Nothing is right. */
@@ -43,6 +45,7 @@ for (const [view, list] of [['phone', names.slice(0, 11)], ['phone', names.slice
         assert.deepEqual(await faults(g), [], kind);
         if (view === 'small' && kind === 'item menu') assert.ok(await g.box('.stand-in-menu'), 'a row of a script');
         assert.equal(await g.back(), true, kind); await gone(g).catch(() => { throw new Error('Back does not close: ' + kind); });
+        assert.equal(await below(g), ['queue', 'quest'].includes(kind), kind);
     }
     assert.deepEqual(await g.ev(`[...new Set(__bench.sent.map(m=>m.type))].filter(t=>/action|logout|buy|sell|post|equip|quest/.test(t))`), []);
 });
@@ -53,7 +56,7 @@ bench('on its side the same is a panel in the middle', { view: 'land', page: 'mi
         const box = await top(g);
         assert.ok(box.w <= 480 && Math.abs(box.x + box.w / 2 - g.width / 2) < 1 && Math.abs(box.end) < 1 && box.room <= 0.921, `${kind}: ${JSON.stringify(box)}`);
         assert.deepEqual(await faults(g), [], kind);
-        assert.equal(await g.back(), true); await gone(g);
+        assert.equal(await g.back(), true); await gone(g); await below(g);
     }
 });
 
@@ -66,6 +69,7 @@ bench('the finger: down closes, a little way does not, and lists scroll', { view
         await new Promise((r) => setTimeout(r, 150)); await g.lift(); await rest(g);
         assert.equal((await top(g)).y, box.y, kind + ' springs back');
         await g.swipe(grip, [g.width / 2, g.height - 20], { ms: 200 }); await gone(g).catch(() => { throw new Error('A pull does not close: ' + kind); });
+        assert.equal(await below(g), kind === 'quest', kind);
     }
     // The question counted as no
     assert.equal(await g.ev('location.pathname'), '/game');
@@ -82,7 +86,7 @@ bench('the finger: down closes, a little way does not, and lists scroll', { view
     await KINDS.queue(g); await rest(g);
     const handle = await g.box('QueuedActions_dragHandle'), before = await top(g);
     await g.swipe([handle.x + 10, handle.y + 20], [handle.x + 10, handle.y + 90], { stay: true });
-    assert.equal((await top(g)).y, before.y); await g.lift();
+    assert.equal((await top(g)).y, before.y); await g.lift(); await g.back(); await gone(g); await below(g);
 });
 
 bench('beside it, the cross, and what lies on top of what', { view: 'phone', page: 'milking' }, async (g) => {

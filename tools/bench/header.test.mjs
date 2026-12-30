@@ -60,12 +60,14 @@ test('header', { concurrency: 3 }, async (t) => {
             await g.back(); await g.settle(200);
             assert.equal(await g.box('QueuedActions_queuedActionsEditMenu'), null);
             assert.equal(await isOpen(g), true);
-            await g.tap('Header_quest'); await closed(g); await g.settle(400);
+            await g.tap('Header_quest'); await g.settle(400);
             const quest = await g.box('QuestModal_open');
             assert.deepEqual([quest.w, quest.h], [360, 640]);
-            await g.back(); assert.equal(await g.box('QuestModal_open'), null);
+            assert.equal(await g.back(), true); await g.until(`!document.querySelector('[class*="QuestModal_open__"]')`, 1500);
+            assert.equal(await isOpen(g), true, 'the header is still there');
+            assert.equal(await g.back(), true); await closed(g);
         }),
-        on('the avatar opens the game\'s menu below itself, and closes it', { view: 'small', page: 'milking' }, async (g) => {
+        on('the avatar opens the game\'s menu, and a tap up there closes it', { view: 'small', page: 'milking' }, async (g) => {
             await g.tap('#mwa-top .face'); await g.settle(200);
             const menu = await g.box('Header_avatarMenu');
             assert.ok(menu.x >= 0 && menu.y >= 36 && menu.x + menu.w <= 360 && menu.x < 40, JSON.stringify(menu));

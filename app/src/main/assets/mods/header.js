@@ -151,7 +151,8 @@ addStyle('mwa-top-style', `
 
     html.mwa-f-head ${HEAD}{position:fixed;top:0;left:0;right:0;z-index:149;box-sizing:border-box;width:auto;min-height:0;max-height:82%;overflow:auto;overscroll-behavior:contain;padding:.75rem .75rem 0;display:flex;flex-direction:column;gap:.75rem;background:var(--color-midnight-700,#20212f);border-radius:0 0 1rem 1rem}
     html.mwa-head-open ${HEAD}{z-index:170}
-    html.mwa-f-head:not(.mwa-head-open) ${HEAD},html.mwa-f-head ${HEAD}:has(>${QUEST}){transform:none!important;visibility:hidden!important}
+    html.mwa-f-head:not(.mwa-head-open) ${HEAD}{transform:none!important;visibility:hidden!important}
+    html.mwa-f-head ${HEAD}:has(>${QUEST}){z-index:300}
     html.mwa-f-head ${HEAD}>${QUEST}{position:fixed;inset:0;visibility:visible}
     html.mwa-f-head ${HEAD}::after{content:"";flex:none;align-self:center;width:2.25rem;height:.25rem;margin-bottom:.5rem;border-radius:1rem;background:var(--color-midnight-100,#454771)}
     html.mwa-f-head ${HEAD}>:is(${cls('Header_leftHeader')},${cls('Header_rightHeader')}){--font-size-xs:.6875rem;--font-size-sm:.8125rem;--font-size-base:.875rem;--font-size-md:1rem;--spacing-xs:.375rem;--spacing-lg-plus:1.25rem;--spacing-2xl-plus:2.75rem;--item-size-normal:2.75rem;flex:none;width:100%;max-width:none;min-width:0}
@@ -211,10 +212,13 @@ const head = slider({
     find: () => $(HEAD), side: () => 'top', z: 170, opener: '#mwa-top',
     onMove: (p) => document.documentElement.classList.toggle('mwa-head-open', p > 0),
     // A slow pull brings up the game's tooltip for what is under the finger, and it would stay behind
-    onRest: (isOpen) => { if (!isOpen && $$('.MuiTooltip-popper').some(shown)) escape(document); },
+    onRest: (isOpen) => { if (!isOpen) for (const layer of openLayers()) if (layer.isNote) closeLayer(layer); },
 });
-// What was opened from the header lies over it, and Back closes the newest first
-backHandlers.unshift(guard(() => head.isOpen && $$(`.MuiTooltip-popper,.MuiModal-root,${QUEST}`).some(shown) && closeGameLayer()));
+/** A choice in the character's menu opens a window over the header, or leads away, at times to the page that is open already */
+const closeAfterMenu = (sheet) => document.addEventListener('click', guard((event) => {
+    if (sheet.isOpen && event.target.closest && event.target.closest(`${cls('Header_avatarMenu')} button`)) setTimeout(guard(() => { if (topLayer()?.own) sheet.close(); }), 300);
+}), true);
+closeAfterMenu(head);
 
 function openLastSkill() {
     const entries = navEntries(), entry = entries.find((e) => e.key === lastSkill) || entries.find((e) => SKILLS.includes(e.key));
@@ -254,7 +258,3 @@ const headPart = feature('head', {
 addEventListener('mwa-status', guard(drawTop));
 addEventListener('resize', headPart);
 document.addEventListener('visibilitychange', guard(drawTop));
-// These lead to another page or open a window of their own, and the header would be in the way
-document.addEventListener('click', guard((event) => {
-    if (head.isOpen && event.target.closest && event.target.closest(`${cls('Header_avatarMenu')} button,${cls('Header_quest')}`)) head.close();
-}), true);

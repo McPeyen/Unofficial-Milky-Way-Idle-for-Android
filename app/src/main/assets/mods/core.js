@@ -83,38 +83,60 @@ const onMessage = (type, fn) => { (listeners[type] = listeners[type] || []).push
     }));
 })();
 
-// Back: the topmost thing that can be closed is closed. Handlers return true when they did something.
+// Back closes the topmost thing, one at a time. Sheets and what the game opens are known to openLayers(); anything else
+// registers a function that returns true when it closed something, and its z-index, so that its turn comes at its height.
 const backHandlers = [];
-const onBack = (fn) => backHandlers.push(guard(fn));
+const onBack = (fn, z = 160) => backHandlers.push({ run: guard(fn), z });
 
 const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
 const press = (e) => { if (typeof e.click === 'function') e.click(); else e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); };
-const layerOf = (e) => { for (let n = e; n && n !== document.body; n = n.parentElement) { const z = parseInt(getComputedStyle(n).zIndex, 10); if (z) return z; } return 0; };
-
 /** The game's dialogs and item menus come from a library that closes the top one on Escape. For a question that means no. */
 const escape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
 
-function closeLayer(e) {
+// ── who is on top ──
+// The one place that knows. Back, the finger on a sheet, a tap beside it and the sheets themselves all ask here.
+const MENU = '.MuiTooltip-popperInteractive:has(>.MuiTooltip-tooltip>*)'; // choices; plain information is not interactive
+const NOTE = `.MuiTooltip-popper:not(${MENU})`;
+const WINDOWS = ['_modalContainer', '_marketplaceModalContainer', 'QuestModal_open'].map(cls).join();
+const layers = []; // our open sheets: { find, close }, see slider()
+const leaving = new Set(); // still sliding out, but no longer there for anybody who asks
+let slideOut = null; // (layer) => true: dialogs.js lets the game's own slide out before they are closed
+
+/** The z-indexes from the outside in: what is nested in a window lies over it, whatever its own number says */
+const heightOf = (e) => { const z = []; for (let n = e; n && n !== document.body; n = n.parentElement) { const s = getComputedStyle(n), i = parseInt(s.zIndex, 10); if (i && s.position !== 'static') z.unshift(i); } return z; };
+function byHeight(a, b) {
+    for (let i = 0; i < Math.max(a.z.length, b.z.length); i++) { const d = (a.z[i] ?? -1e9) - (b.z[i] ?? -1e9); if (d) return d; }
+    return a.e.compareDocumentPosition(b.e) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+}
+/** What lies over the page, lowest first: { e, z, own, isNote }. own is the entry in layers for a sheet of ours. A note explains something and covers nothing. */
+function openLayers() {
+    const game = $$(`.MuiModal-root,.MuiTooltip-popper,${WINDOWS}`).filter((e) => !leaving.has(e) && shown(e)).map((e) => ({ e, isNote: e.matches(NOTE) }));
+    const ours = layers.map((own) => ({ e: own.find(), own })).filter(({ e }) => e);
+    return [...game, ...ours].map((layer) => Object.assign(layer, { z: heightOf(layer.e) })).sort(byHeight);
+}
+const topLayer = () => openLayers().filter((layer) => !layer.isNote).pop();
+
+/** Closes this one and nothing under it, the way the game would */
+function closeLayer({ e, own, isNote }) {
+    if (own) { own.close(); return true; }
+    if (isNote) { // Escape would take an open menu along
+        const about = e.firstElementChild && $(`[aria-describedby="${CSS.escape(e.id)}"]`);
+        if (about) about.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); else escape(document);
+        return true;
+    }
     if (e.matches('.MuiModal-root')) { escape($('[tabindex]', e) || e); return true; }
     if (e.matches('.MuiTooltip-popper')) { escape(document); return true; }
     const close = $$('[class*="loseButton__"]', e).find(shown) || $$('[class*="_background__"]', e).find(shown);
     if (close) press(close);
     return !!close;
 }
-
-function closeGameLayer() {
-    const floating = $$('.MuiModal-root').filter(shown).pop() || $$('.MuiTooltip-popper').find(shown);
-    if (floating) return closeLayer(floating);
-    const menu = $(cls('Header_avatarMenu')), avatar = $(cls('Header_avatar'));
-    const layers = $$(['_modalContainer', '_modalWrapper', '_marketplaceModalContainer', 'QuestModal_open'].map(cls).join())
-        .filter(shown)
-        .map((e, i) => ({ e, i, z: layerOf(e) }))
-        .sort((a, b) => b.z - a.z || b.i - a.i);
-    for (const { e } of layers) if (closeLayer(e)) return true;
-    if (menu && avatar && shown(menu)) { press(avatar); return true; }
+function closeTop(top = openLayers().pop()) {
+    return !!top && ((!top.own && !top.isNote && !!slideOut && slideOut(top)) || closeLayer(top));
+}
+function closeNavigation() {
     const overlay = $(`${cls('NavigationBar_expanded')} ${cls('NavigationBar_navOverlay')}`);
-    if (overlay) { press(overlay); return true; }
-    return false;
+    if (overlay) press(overlay);
+    return !!overlay;
 }
 
 /** What scripts float over the game. They hang it on the page body, at times inside a wrapper of its own. */
@@ -158,7 +180,7 @@ function closeScriptPanel(onlyOnTop) {
         // Off the middle, only wide ones: small panels at the side are there to stay
         return onlyOnTop ? r.width > innerWidth * 0.4 && e.contains(middle) : r.width > innerWidth * 0.7;
     };
-    const panels = scriptLayers().filter(isOpen).map((e, i) => ({ e, i, z: layerOf(e) })).sort((a, b) => b.z - a.z || b.i - a.i);
+    const panels = scriptLayers().filter(isOpen).map((e) => ({ e, z: heightOf(e) })).sort(byHeight).reverse();
     for (const { e } of panels) {
         const close = closeButtonOf(e);
         if (!close) continue;
@@ -178,8 +200,9 @@ const app = window.__mwiApp = {
         if (!window.dispatchEvent(event)) return true;
         const combat = window.MWILivingCombat;
         if ($('.mlc-modal') && combat && combat.Settings && combat.Settings.close) { combat.Settings.close(); return true; }
-        for (const fn of backHandlers) if (fn()) return true;
-        return [() => closeScriptPanel(true), closeGameLayer, () => closeScriptPanel(false)].some((close) => guard(close)() === true);
+        const top = guard(openLayers)()?.pop(), height = top ? top.z[0] || 0 : -1;
+        for (const { run, z } of backHandlers) if (z > height && run()) return true;
+        return [() => closeScriptPanel(true), () => closeTop(top), closeNavigation, () => closeScriptPanel(false)].some((close) => guard(close)() === true);
     },
     /** Called when a setting changes in the app, so it applies without a reload */
     configure(next) { Object.assign(config, next); for (const fn of configured) fn(); },

@@ -105,10 +105,13 @@ describe('theatre mode', { concurrency: 3 }, () => {
 
             await g.tap('#mwa-now'); await headDown(g);
             await g.tap('Header_quest'); await g.settle(900);
-            const quest = await g.box('QuestModal_questModalContent');
+            const quest = await g.box('QuestModal_questModal');
             assert.ok(quest.x > 56 && quest.y >= 0 && quest.y + quest.h <= 360, JSON.stringify(quest));
             assert.equal(await g.back(), true); await g.settle(400);
             assert.equal(await g.ev(`!!document.querySelector('[class*="QuestModal_open__"]')`), false);
+            assert.equal((await g.box('Header_header')).y, 0, 'the header stays under the task');
+            assert.equal(await g.back(), true); await g.settle(600);
+            assert.ok((await g.box('Header_header')).y < -50);
             assert.deepEqual(texts(g), []);
         } finally { await g.close(); }
     });

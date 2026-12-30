@@ -2,8 +2,7 @@
 // game opens them, and closes them itself when a sheet is pulled down, tapped beside or left with Back.
 
 (() => {
-    const MENU = '.MuiTooltip-popperInteractive:has(>.MuiTooltip-tooltip>*)'; // choices; plain information is not interactive
-    const NOTE = `.MuiTooltip-popper:not(${MENU})`, DIALOG = '.MuiDialog-root';
+    const DIALOG = '.MuiDialog-root';
     const MODAL = cls('_modalContainer'), MARKET = cls('_marketplaceModalContainer'), QUEST = cls('QuestModal_open');
     const LAYERS = `body>${MENU},${DIALOG},${MODAL},${MARKET},${QUEST}`;
     const PULLED = ':is(input,textarea,select,[draggable="true"],[class*="_dragHandle__"])'; // these have their own use for a finger
@@ -32,6 +31,7 @@
         @keyframes mwa-dim{from{opacity:0}}
 
         ${on}:is(${MODAL},${MARKET},${cls('QuestModal_questModalContainer')}){position:fixed;inset:0;width:auto;height:auto}
+        ${on}${cls('QuestModal_questModalContainer')}:not(${QUEST}){pointer-events:none}
         ${on}${VEILS}{background:#08090e;opacity:.62;animation:mwa-dim .16s;touch-action:none}
         ${on}${BODY}{box-sizing:border-box;flex:0 1 auto;min-height:0;padding:0 1rem;overflow:hidden auto;overscroll-behavior:contain;scroll-padding:1rem 0 5rem}
         ${on}${BODY}>:not(button){flex:none;box-sizing:border-box;width:100%!important;max-width:none!important;min-width:0;height:auto;overflow:visible}
@@ -144,23 +144,19 @@
         @media (prefers-reduced-motion:reduce){${on}:is(${BOX},${VEILS},${NOTE}>.MuiTooltip-tooltip){animation:none;transition:none}}
     `);
 
-    // ── which sheet is on top ──
+    // ── the sheet on top ──
     const veil = el('div', 'mwa-veil'); // the game puts nothing behind its menus
-    let isOn = false, isArmed = false, leaving = null, drag = null;
+    let isOn = false, isArmed = false, drag = null;
 
-    /** Windows open inside other windows, with a lower number than those */
-    const highest = (e) => { let z = 0; for (let n = e; n && n !== document.body; n = n.parentElement) z = Math.max(z, parseInt(getComputedStyle(n).zIndex, 10) || 0); return z; };
-    /** The topmost thing of the game, as { layer, box, veil }, or null when that is not a sheet (a drop-down, a note) */
-    function topSheet() {
-        const all = $$(`.MuiModal-root,.MuiTooltip-popper,${MODAL},${MARKET},${QUEST}`).filter(shown);
-        const level = (e) => (e.matches('.MuiModal-root') ? 1e5 : e.matches('.MuiTooltip-popper') ? 1e4 : highest(e));
-        const layer = all.map((e, i) => ({ e, i, z: level(e) })).sort((a, b) => a.z - b.z || a.i - b.i).map(({ e }) => e).pop();
-        const box = layer && $(BOX, layer);
+    /** A layer of the game as { layer, box, veil }, or null when it is not a sheet (a drop-down, one of ours) */
+    function sheetOf(top) {
+        const layer = top && !top.own && top.e, box = layer && $(BOX, layer);
         if (!box) return null;
         const isWindow = !layer.matches(`${DIALOG},${MENU}`);
         if (isWindow && !$(CROSS, layer)) return { layer, box, isFast: true }; // the game wants an answer first
         return { layer, box, veil: isWindow ? $(VEILS, layer) : layer.matches(MENU) ? veil : $('.MuiBackdrop-root', layer) };
     }
+    const topSheet = () => sheetOf(topLayer());
 
     const moved = (box) => new DOMMatrix(getComputedStyle(box).transform).m42;
     /** Slides a sheet out, then lets the game close it. If the game does not, it comes back. */
@@ -169,10 +165,10 @@
         const moves = [box.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(100%)' }], options)];
         if (sheet.veil) moves.push(sheet.veil.animate([{ opacity: getComputedStyle(sheet.veil).opacity }, { opacity: 0 }], options));
         release(sheet);
-        leaving = box;
+        leaving.add(layer);
         const close = guard(() => {
-            if (layer.isConnected && isOn) closeLayer(layer);
-            setTimeout(() => { if (leaving === box) leaving = null; for (const move of moves) move.cancel(); }, 350);
+            if (layer.isConnected) closeLayer({ e: layer });
+            setTimeout(() => { leaving.delete(layer); for (const move of moves) move.cancel(); }, 350);
         });
         if (options.duration) setTimeout(close, options.duration); else close();
     }
@@ -186,7 +182,7 @@
         drag = null;
         if (!isOn || event.touches.length !== 1 || !event.target.closest || event.target.closest(PULLED)) return;
         const sheet = topSheet();
-        if (!sheet || leaving === sheet.box || !sheet.box.contains(event.target)) return;
+        if (!sheet || !sheet.box.contains(event.target)) return;
         for (let n = event.target; n && n !== sheet.box.parentElement; n = n.parentElement) if (n.scrollTop > 0) return;
         const { clientX: x, clientY: y } = event.touches[0];
         drag = { ...sheet, x, y, isOurs: false, by: 0, speed: 0, when: event.timeStamp, was: sheet.veil ? sheet.veil.style.opacity : '' };
@@ -227,7 +223,7 @@
 
     // ── the other ways out: beside it, the cross, Back ──
     for (const type of ['touchend', 'mousedown']) veil.addEventListener(type, (event) => event.stopPropagation()); // the game would close the menu at once
-    veil.addEventListener('click', guard(() => { const sheet = topSheet(); if (sheet && sheet.veil === veil && leaving !== sheet.box) leave(sheet); }));
+    veil.addEventListener('click', guard(() => { const sheet = topSheet(); if (sheet && sheet.veil === veil) leave(sheet); }));
     addEventListener('click', guard((event) => {
         if (!isOn || !event.isTrusted || !event.target.closest || event.target === veil) return;
         const isBeside = event.target.matches(`${VEILS},.MuiDialog-container`);
@@ -235,19 +231,16 @@
         const sheet = topSheet();
         if (!sheet || sheet.isFast || !sheet.layer.contains(event.target)) return;
         event.stopPropagation(); event.preventDefault();
-        if (leaving !== sheet.box) leave(sheet);
+        leave(sheet);
     }), true);
-    onBack(() => {
-        if (!isOn) return false;
-        const sheet = topSheet();
+    slideOut = (top) => {
+        const sheet = isOn && sheetOf(top);
         if (!sheet || sheet.isFast) return false;
-        if (leaving === sheet.box) return true;
-        const at = sheet.box.getBoundingClientRect();
-        if (!sheet.layer.contains(document.elementFromPoint(at.left + at.width / 2, at.top + 10))) return false; // something else lies over it
         leave(sheet);
         return true;
-    });
-
+    };
+    // The game closes a menu as soon as anything else is touched, so a question over the menu would take it along
+    for (const type of ['touchend', 'mousedown']) document.addEventListener(type, guard((event) => { if (isOn && $(`body>${MENU}`) && !topLayer()?.e.matches(MENU)) event.stopImmediatePropagation(); })); // ours is the first listener there
     addEventListener('click', () => { if (isOn) setTimeout(() => { if (isOn) arm(!!$(LAYERS)); }, 50); }, true); // a task opens by its class alone, which nobody hears of
 
     // ── menus and notes hang on the page body ──
@@ -293,7 +286,7 @@
         off() {
             isOn = false; arm(false);
             if (drag && drag.isOurs) release(drag);
-            drag = leaving = null;
+            drag = null;
             isGoing = false; veil.remove();
             for (const note of $$('.MuiTooltip-popper')) note.style.removeProperty('--mwa-note');
         },

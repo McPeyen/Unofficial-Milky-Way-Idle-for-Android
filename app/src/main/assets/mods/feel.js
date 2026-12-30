@@ -124,5 +124,5 @@ function checkSoundOffer() {
 app.offerSound = () => { if (offerState === 'idle') { offerState = 'active'; checkSoundOffer(); } };
 watch(checkSoundOffer);
 onConfig(checkSoundOffer);
-onBack(dismissSound);
+onBack(dismissSound, 155);
 document.addEventListener('visibilitychange', checkSoundOffer);
