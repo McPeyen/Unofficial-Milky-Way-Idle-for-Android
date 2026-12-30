@@ -25,7 +25,7 @@ addStyle('mwa-layout', `
         ${cls('Chat_chatInputContainer')} :is(form,${cls('Chat_chatInput')},${cls('Chat_buttonContainer')},button){height:100%!important;box-sizing:border-box}
         html.mwa-nav{--mwa-bar:3.5rem}
         html.mwa-nav.mwa-typing{--mwa-bar:0rem}
-        html.mwa-nav #root{height:calc(100% - var(--mwa-bar))}
+        html.mwa-nav.mwa-nav body>#root{height:calc(100% - var(--mwa-bar))!important}
         html.mwa-nav ${cls('GamePage_navPanel')}{position:absolute!important;width:0!important;height:0!important;overflow:hidden!important;visibility:hidden;pointer-events:none}
         html.mwa-nav ${cls('GamePage_contentPanel')}{min-width:0!important}
         html.mwa-nav #mwa-bar{display:flex;position:fixed;left:0;right:0;bottom:0;height:var(--mwa-bar);z-index:150;background:var(--color-midnight-700,#20212f);border-top:1px solid var(--color-midnight-400,#323450)}
@@ -66,6 +66,8 @@ addStyle('mwa-script-layout', `
         ${cls('Header_leftHeader')},${cls('Header_actionInfo')},${cls('Header_myActions')},${cls('Header_actionName')}{min-width:0!important}
         ${cls('Header_actionName')}{flex-wrap:wrap;height:auto!important}
         ${cls('Header_actionName')}>*{min-width:0;white-space:normal}
+        ${cls('Header_communityBuffs')}:has(.tm-buff-remaining){padding-bottom:.75rem}
+        .tm-buff-remaining{bottom:-.75rem!important;padding:0!important;font-size:.5625rem!important}
         ${cls('Header_rightHeader')}{max-width:8.5rem}
         ${cls('Header_totalLevel')}{white-space:nowrap}
         .mwi-appended-stats{font-size:.5625rem;line-height:1.15}

@@ -455,19 +455,20 @@ class MainActivity : AppCompatActivity() {
     // ── back ──
 
     private val onBack = object : OnBackPressedCallback(true) {
+        private var leave: Runnable? = null // set while the page is being asked
+
         override fun handleOnBackPressed() {
             val view = webView
             if (view == null || overlay.isShowing) { moveTaskToBack(true); return }
-            var answered = false
-            val leave = Runnable {
-                if (answered) return@Runnable
-                answered = true
-                leavePage(view)
-            }
-            view.postDelayed(leave, BACK_TIMEOUT) // a page that is stuck must not take the Back button with it
+            // A page that is stuck must not take the Back button with it: pressing again leaves right away
+            leave?.let { view.removeCallbacks(it); it.run(); return }
+            val waiting = Runnable { leave = null; leavePage(view) }
+            leave = waiting
+            view.postDelayed(waiting, BACK_TIMEOUT)
             view.evaluateJavascript("!!(window.__mwiApp&&window.__mwiApp.back())") { closed ->
-                view.removeCallbacks(leave)
-                if (closed == "true") answered = true else leave.run()
+                if (leave !== waiting) return@evaluateJavascript
+                view.removeCallbacks(waiting)
+                if (closed == "true") leave = null else waiting.run()
             }
         }
     }
@@ -561,7 +562,7 @@ class MainActivity : AppCompatActivity() {
         const val RETRY_AFTER = 4_000L
         const val RETRY_AT_MOST = 60_000L
         const val CRASH_WINDOW = 90_000L
-        const val BACK_TIMEOUT = 400L
+        const val BACK_TIMEOUT = 2000L
         val MAIN_PATHS = setOf("", "/", "/game", "/characterSelect")
     }
 }
