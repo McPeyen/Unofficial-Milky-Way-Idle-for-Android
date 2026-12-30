@@ -38,36 +38,68 @@ const ready = new Promise((resolve) => { started = resolve; });
 const hash = (id) => `${ME}::/item_locations/inventory::${id}::0`;
 const now = () => new Date().toISOString();
 
+// ── what the server knows, and its answers to what the client asks ──
+const me = JSON.parse(CHARACTER);
+const inBag = (itemHrid) => me.characterItems.find((i) => i.hash === hash(itemHrid));
+/** The queue as it should be from now on. The client gets told what is new, moved or gone. */
+function setActions(list) {
+    const gone = me.characterActions.filter((a) => !list.some((b) => b.id === a.id)).map((a) => ({ ...a, isDone: true }));
+    if (list[0]?.id !== me.characterActions[0]?.id) fight.stop();
+    me.characterActions = list.map((a, i) => ({ ...a, ordinal: i }));
+    say({ type: 'actions_updated', endCharacterActions: [...gone, ...me.characterActions] });
+}
+const profile = (name) => ({
+    sharableCharacter: { ...me.character, name, isOnline: true, hideOnlineStatus: false, actionType: '/action_types/milking', hasMooPass: true, createdAt: '2024-02-01T00:00:00Z' },
+    guildName: 'Dairy Queens', guildID: 7, guildRole: 'member', characterSkills: me.characterSkills, combatLevel: 96, totalTaskPoints: 312, collectionPoints: 140, bestiaryPoints: 61, famePoints: 0, characterAchievements: me.characterAchievements,
+    wearableItemMap: Object.fromEntries(me.characterItems.filter((i) => !/inventory$/.test(i.itemLocationHrid)).map((i) => [i.itemLocationHrid, i])), equippedAbilities: me.characterAbilities.filter((a) => a.slotNumber), characterHouseRoomMap: me.characterHouseRoomMap, slottedTalismans: [], guildBuffLevelMap: {},
+});
+let actionId = 500;
 const REPLIES = {
     ping: () => say({ type: 'pong', serverTimestamp: now() }),
-    get_market_item_order_books: (m) => { const itemHrid = Object.values(m)[1]?.itemHrid || '/items/milk'; say({ type: 'market_item_order_books_updated', marketItemOrderBooks: orderBooks(itemHrid) }); },
+    get_market_item_order_books: (m) => say({ type: 'market_item_order_books_updated', marketItemOrderBooks: orderBooks(m.getMarketItemOrderBooksData.itemHrid) }),
     get_loot_log: () => say({ type: 'loot_log_updated', lootLog: [{ actionHrid: '/actions/milking/holy_cow', characterActionId: 1, difficultyTier: 0, partyId: 0, primaryItemHash: '', startTime: new Date(Date.now() - 72e5).toISOString(), endTime: now(), actionCount: 610, drops: { '/items/holy_milk::0': 2210, '/items/milking_essence::0': 34 } }] }),
     get_collections: () => say({ type: 'collections_updated', collections: ['milk', 'holy_milk', 'egg', 'holy_sword'].map((id, i) => ({ itemHrid: '/items/' + id, characterID: ME, count: 10 ** (i + 1) })) }),
     get_monsters: () => say({ type: 'monsters_updated', monsters: ['fly', 'rat', 'gobo_stabby'].map((id, i) => ({ monsterHrid: '/monsters/' + id, characterID: ME, difficultyTier: 0, count: 40 * (i + 1) })) }),
-    send_chat_message: (m) => { const { channelTypeHrid, message } = Object.values(m).find((v) => v && typeof v === 'object') || {}; chat(channelTypeHrid, message, { cId: ME, sName: 'Benchy' }); },
-    cancel_character_action: (m) => { const id = Object.values(m).find((v) => v && v.characterActionId)?.characterActionId; const action = JSON.parse(CHARACTER).characterActions.find((a) => a.id === id); if (action) say({ type: 'actions_updated', endCharacterActions: [{ ...action, isDone: true }] }); },
+    get_leaderboard: ({ getLeaderboardData: d }) => { const row = (rank, name) => ({ rank, name, chatIconHrid: '', specialChatIconHrid: '', nameColorHrid: '', value1: Math.max(1304, 2100 - rank * 7), value2: Math.round(9e9 / rank) }); say({ type: 'leaderboard_updated', leaderboardType: d.leaderboardType, leaderboardCategory: d.leaderboardCategory, guildTypeFilter: d.guildTypeFilter, gameModeFilter: d.gameModeFilter, trialFilter: d.trialFilter, leaderboardRevision: 1, leaderboard: { type: d.leaderboardType, category: d.leaderboardCategory, columnNames: ['leaderboardPanel.level', 'leaderboardPanel.experience'], rows: Array.from({ length: 40 }, (_, i) => row(i + 1, 'Player' + (i + 1))) }, personalRow: row(812, me.character.name) }); },
+    view_profile: (m) => say({ type: 'profile_shared', profile: profile(m.viewProfileData.characterName) }),
+    send_chat_message: ({ sendChatMessageData: d }) => chat(d.channelTypeHrid, d.message, { cId: ME, sName: me.character.name, ...(d.receiverName ? { rId: 2003, rName: d.receiverName } : {}) }),
+    new_character_action: ({ newCharacterActionData: d }) => { const next = { ...me.characterActions[0], ...d, id: ++actionId, characterID: ME, partyID: 0, currentCount: 0, characterLoadoutID: d.characterLoadoutId || 0, isDone: false, createdAt: now(), updatedAt: now() }; setActions(d.isStartNow ? [next, ...me.characterActions.slice(1)] : [...me.characterActions, next]); if (d.isStartNow && /^\/actions\/combat\//.test(d.actionHrid)) fight.start({ keep: true }); },
+    cancel_character_action: (m) => setActions(me.characterActions.filter((a) => a.id !== m.cancelCharacterActionData.characterActionId)),
+    cancel_all_queued_character_actions: () => setActions(me.characterActions.slice(0, 1)),
+    move_character_action_to_front: (m) => { const id = m.moveCharacterActionToFrontData.characterActionId; setActions([...me.characterActions].sort((a, b) => (b.id === id) - (a.id === id))); },
+    move_character_action: ({ moveCharacterActionData: d }) => { const moved = me.characterActions.find((a) => a.id === d.characterActionId), rest = me.characterActions.filter((a) => a !== moved); rest.splice(rest.findIndex((a) => a.id === d.afterCharacterActionId) + 1, 0, moved); setActions(rest); },
+    claim_character_quest: (m) => { const quest = me.characterQuests.find((q) => q.id === m.claimCharacterQuestData.characterQuestId); if (quest) say({ type: 'quests_updated', endCharacterQuests: [{ ...quest, status: '/quest_status/claimed' }] }); },
+    update_character_setting: (m) => { Object.assign(me.characterSetting, m.updateCharacterSettingData.characterSettingUpdate); say({ type: 'setting_updated', characterSetting: { ...me.characterSetting } }); },
+    open_loot: ({ openLootData: d }) => opened(d.itemHash.split('::')[2], d.count),
 };
 function orderBooks(itemHrid) {
     const rows = (start, step) => Array.from({ length: 20 }, (_, i) => ({ listingId: 900 + i, quantity: 37 * (i + 1) ** 2, price: start + step * i, createdTimestamp: new Date(Date.now() - i * 36e5).toISOString() }));
     return { itemHrid, orderBooks: Array.from({ length: 21 }, (_, level) => (level % 4 ? null : { asks: rows(420 * (level + 1), 5), bids: rows(400 * (level + 1), -5) })) };
 }
+/** The window that lists what was in a chest */
+const opened = (itemHrid = '/items/large_treasure_chest', count = 1) => say({ type: 'loot_opened', openedItem: { itemHrid, count }, gainedItems: [['coin', 812345], ['pearl', 3], ['amber', 2], ['philosophers_mirror', 1]].map(([id, n]) => ({ itemHrid: '/items/' + id, count: n * count, enhancementLevel: 0 })), grantedBuffs: [] });
+/** The window that greets a player who was away */
+const welcomeBack = (hours = 9) => say({ ...me, currentTimestamp: now(), character: { ...me.character, lastOfflineTime: new Date(Date.now() - hours * 36e5).toISOString(), inactiveTime: now() }, offlineItems: [['holy_milk', 9120], ['milking_essence', 210], ['small_meteorite_cache', 3], ['super_milking_tea', -108]].map(([id, n]) => ({ itemHrid: '/items/' + id, enhancementLevel: 0, offlineCount: n })), offlineSkills: [{ skillHrid: '/skills/milking', offlineExperience: 912345 }] });
 let chatId = 9000;
 function chat(channel, text, more) { say({ type: 'chat_message_received', message: { id: ++chatId, chan: channel.startsWith('/') ? channel : '/chat_channel_types/' + channel, cId: 2003, sName: 'Pip', rId: 0, rName: '', gm: 'standard', icon: '', specIcon: '', color: '', m: text, isSystemMessage: false, isModMessage: false, linksMetadata: '', t: now(), ...more } }); }
 
 // ── the fight ──
 const fight = {
     on: 0, id: 0, sides: null,
-    start({ live = true, action = 'gobo_planet' } = {}) {
-        this.stop();
-        say({ type: 'actions_updated', endCharacterActions: [{ ...JSON.parse(CHARACTER).characterActions[0], id: 77, actionHrid: '/actions/combat/' + action, hasMaxCount: false, maxCount: 0, currentCount: 3, primaryItemHash: '', ordinal: -1 }] });
+    /** keep: the fight belongs to the action that is running already */
+    start({ live = true, action = 'gobo_planet', keep = false } = {}) {
+        clearTimeout(this.pause); this.stop();
+        const first = me.characterActions[0];
+        if (!keep && !/^\/actions\/combat\//.test(first?.actionHrid || '')) setActions([{ ...first, id: ++actionId, characterID: ME, actionHrid: '/actions/combat/' + action, hasMaxCount: false, maxCount: 0, currentCount: 3, primaryItemHash: '', difficultyTier: 0 }, ...me.characterActions]);
         const m = structuredClone(BATTLE);
         m.battleId = ++this.id; m.combatStartTime = now();
         this.sides = { p: m.players, m: m.monsters };
         for (const u of [...m.players, ...m.monsters]) { u.step = 0; u.at = 0; this.next(u); }
         say(m);
+        this.hit('p1', 'm0', 212, true); this.hit('p2', 'm1', 148); this.hit('m2', 'p0', 61); this.hit('p4', 'm3', 0); // so that there is something to see at once
         if (live) this.on = setInterval(() => this.tick(), 100);
     },
-    stop() { clearInterval(this.on); this.on = 0; },
+    stop() { clearInterval(this.on); clearTimeout(this.pause); this.on = 0; },
     next(u) { u.preparingAbilityHrid = u.order[u.step++ % u.order.length]; u.isPreparingAutoAttack = !u.preparingAbilityHrid; u.attackOrCastInterval = (u.isPlayer ? 2200 : 3100) * 1e6; u.at = Date.now() + (u.isPlayer ? 2200 : 3100) + (u.at ? 0 : Math.random() * 1500); },
     wire: (u) => ({ cHP: u.currentHitpoints, mHP: u.maxHitpoints, cMP: u.currentManapoints, mMP: u.maxManapoints, atkCounter: u.attackAttemptCounter, dmgCounter: u.damageSplatCounter, critCounter: u.criticalDamageSplatCounter, abilityHrid: u.preparingAbilityHrid, isAutoAtk: u.isPreparingAutoAttack, int: u.attackOrCastInterval, isActive: u.currentHitpoints > 0, combatBuffMap: {} }),
     /** One blow: who strikes whom, as 'p0' and 'm2'. For tests that want to choose the moment. */
@@ -86,13 +118,15 @@ const fight = {
             const foes = this.sides[side === 'p' ? 'm' : 'p'], alive = foes.map((f, k) => k).filter((k) => foes[k].currentHitpoints > 0);
             if (alive.length) this.hit(side + i, (side === 'p' ? 'm' : 'p') + alive[Math.floor(Math.random() * alive.length)], Math.round(side === 'p' ? 90 + Math.random() * 160 : 20 + Math.random() * 40), Math.random() < 0.15);
         });
-        if (this.sides.m.every((u) => u.currentHitpoints <= 0) || this.sides.p.every((u) => u.currentHitpoints <= 0)) { this.stop(); setTimeout(() => this.start(), 1500); }
+        if (this.sides.m.every((u) => u.currentHitpoints <= 0) || this.sides.p.every((u) => u.currentHitpoints <= 0)) { this.stop(); this.pause = setTimeout(() => this.start({ keep: true }), 1500); }
     },
 };
 
 /** One finished action of the skill at the front of the queue, with what it brought */
 function finish(item = 'holy_milk', gained = 3) {
-    const me = finish.me || (finish.me = JSON.parse(CHARACTER)), action = me.characterActions[0], itemHrid = '/items/' + item, had = me.characterItems.find((i) => i.hash === hash(itemHrid)) || { characterID: ME, itemHrid, itemLocationHrid: '/item_locations/inventory', enhancementLevel: 0, count: 0, hash: hash(itemHrid) };
+    const action = me.characterActions[0], itemHrid = '/items/' + item;
+    let had = inBag(itemHrid);
+    if (!had) me.characterItems.push(had = { characterID: ME, itemHrid, itemLocationHrid: '/item_locations/inventory', enhancementLevel: 0, count: 0, hash: hash(itemHrid) });
     action.currentCount++; had.count += gained;
     const skill = me.characterSkills.find((s) => s.skillHrid === '/skills/' + action.actionHrid.split('/')[2]);
     if (skill) skill.experience += 105;
@@ -116,4 +150,4 @@ function script(name, at, run) {
     else if (document.readyState !== 'loading') call(); else document.addEventListener('DOMContentLoaded', call, { once: true });
 }
 
-window.__bench = { say, chat, fight, finish, script, sent, native, ready, sockets };
+window.__bench = { say, chat, fight, finish, opened, welcomeBack, setActions, profile, me, script, sent, native, ready, sockets };

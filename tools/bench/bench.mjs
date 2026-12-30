@@ -16,6 +16,10 @@ let browser = null, opened = 0;
 const queue = [];
 
 async function launch() {
+    for (const old of fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('mwi-bench-'))) try { // left behind by a run that was stopped
+        const at = path.join(os.tmpdir(), old);
+        if (Date.now() - fs.statSync(at).mtimeMs > 36e5) fs.rmSync(at, { recursive: true, force: true });
+    } catch { /* in use */ }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mwi-bench-'));
     // Second fence next to the one in open(): no host name resolves in this browser, so not even a stray socket gets out
     const child = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-component-update', '--mute-audio', '--hide-scrollbars', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--ignore-gpu-blocklist', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -53,33 +57,43 @@ export async function shutdown() { const b = browser; browser = null; if (b) awa
 export const css = (sel) => sel.split(' ').map((word) => (/^[A-Z]\w+_\w+$/.test(word) ? `[class*="${word}__"]` : word)).join(' ');
 
 const shownJs = (sel) => `[...document.querySelectorAll(${JSON.stringify(css(sel))})].find(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden'})`;
-const click = (sel) => async (g) => { await g.until(`!!(${shownJs(sel)})`, 3000); await g.ev(`(${shownJs(sel)}).click()`); };
+const click = (sel, at = 0) => async (g) => { const all = shownJs(sel).replace('.find(', '.filter('); await g.until(`!!${all}.at(${at})`, 3000); await g.ev(`${all}.at(${at}).click()`); };
+const tab = (at) => click('GamePage_mainPanel TabsComponent_tabsContainer button', at);
 /** How a page is reached: the name of its icon in the game's navigation, then what else has to happen */
 const PAGES = {
-    combat: ['combat', (g) => g.ev('__bench.fight.start()')],
-    zones: ['combat', async (g) => { if (await g.ev('__bench.fight.on>0')) await click('BattlePanel_battlePanel')(g).catch(() => 0); }],
-    inventory: ['loot'], lootlog: ['loot_tracker'], cowbells: ['cowbell_store'], stats: ['achievements'],
-    item: ['loot', click('Item_clickable')], // the menu of an item in the bag
+    combat: ['combat', async (g) => { await g.ev('__bench.fight.on||__bench.fight.start()'); await tab(-1)(g); }],
+    zones: ['combat', async (g) => { await tab(0)(g); }],
+    zone: ['combat', async (g) => { await tab(0)(g); await click('CombatPanel_combatPanel SkillAction_skillAction')(g); }],
+    inventory: ['loot'], lootlog: ['loot_tracker'], cowbells: ['cowbell_store'],
+    item: ['loot', click('Item_clickable', 4)], // the menu of an item in the bag
     action: ['milking', click('SkillAction_skillAction')], // the dialog that starts an action
+    room: ['house', click('HousePanel_houseRoom')],
+    dictionary: ['loot', async (g) => { await click('Item_clickable', 8)(g); await g.ev(`[...document.querySelectorAll('[class*="Item_actionMenu__"] button')].find(b=>/dictionary|字典|词典|图鉴/i.test(b.textContent)).click()`); }],
     orderbook: ['marketplace', click('MarketplacePanel_marketItems Item_clickable')],
+    options: ['settings', tab(1)], // the tab our own entries are added to
     avatar: ['', click('Header_avatar')], // the menu of the character
+    profile: ['', (g) => g.ev(`__bench.say({type:'profile_shared',profile:__bench.profile('Benchy')})`)],
     queue: ['', click('QueuedActions_queuedActions')],
-    chatmenu: ['', click('ChatMessage_clickable')], // the menu of a player in the chat
-    more: ['', click('#mwa-bar button:last-child')], // our own sheet
+    chatmenu: ['', click('ChatMessage_clickable', -1)], // the menu of a player in the chat
+    opened: ['loot', (g) => g.ev('__bench.opened()')], // what was in a chest
+    offline: ['', (g) => g.ev('__bench.welcomeBack()')], // the greeting after a night away
+    more: ['', click('#mwa-bar button:last-child')], // our own sheet, only up to 768 px
 };
-export const pages = ['milking', 'combat', 'zones', 'inventory', 'item', 'action', 'marketplace', 'orderbook', 'foraging', 'cheesesmithing', 'alchemy', 'enhancing', 'tasks', 'labyrinth', 'shop', 'cowbells', 'lootlog', 'house', 'guild', 'social', 'achievements', 'leaderboard', 'settings', 'avatar', 'queue', 'chatmenu', 'more'];
+export const pages = ['milking', 'combat', 'zones', 'zone', 'inventory', 'item', 'dictionary', 'action', 'marketplace', 'orderbook', 'foraging', 'cheesesmithing', 'alchemy', 'enhancing', 'tasks', 'labyrinth', 'shop', 'cowbells', 'lootlog', 'house', 'room', 'guild', 'social', 'achievements', 'leaderboard', 'settings', 'options', 'avatar', 'profile', 'queue', 'chatmenu', 'opened', 'offline', 'more'];
 
 export async function open({ view = 'phone', page = '', config, scripts = [], action, storage, lang, patch, dpr = 2, wait = true } = {}) {
     if (opened >= MAX_PAGES) await new Promise((r) => queue.push(r));
     opened++;
-    try { return await openPage({ view, page, config, scripts, action, storage, lang, patch, dpr, wait }); } catch (e) { release(); throw e; }
+    let done = false;
+    const release = () => { if (done) return; done = true; opened--; const next = queue.shift(); if (next) next(); };
+    try { return await openPage({ view, page, config, scripts, action, storage, lang, patch, dpr, wait, release }); } catch (e) { release(); throw e; }
 }
-const release = () => { opened--; const next = queue.shift(); if (next) next(); };
 
-async function openPage({ view, page, config, scripts, action, storage, lang, patch, dpr, wait }) {
+async function openPage({ view, page, config, scripts, action, storage, lang, patch, dpr, wait, release }) {
     browser = browser || launch();
     const { send, subscribers } = await browser;
-    const [width, fullHeight] = Array.isArray(view) ? view : VIEWS[view] || (() => { throw new Error('No such view: ' + view); })();
+    const sizeOf = (v) => (Array.isArray(v) ? v : VIEWS[v]) || (() => { throw new Error('No such view: ' + v); })();
+    let [width, fullHeight] = sizeOf(view);
     const { browserContextId } = await send('Target.createBrowserContext');
     const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -109,7 +123,7 @@ async function openPage({ view, page, config, scripts, action, storage, lang, pa
         else if (method === 'Runtime.exceptionThrown') { const d = params.exceptionDetails; problem((d.exception && d.exception.description) || d.text, d.stackTrace, d.url); }
     });
 
-    const size = (height, w = width) => s('Emulation.setDeviceMetricsOverride', { width: w, height, deviceScaleFactor: dpr, mobile: true, screenWidth: w, screenHeight: fullHeight, screenOrientation: w > fullHeight ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
+    const size = (height) => s('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: true, screenWidth: width, screenHeight: fullHeight, screenOrientation: width > fullHeight ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
     // Fetch.enable comes first: from then on nothing leaves this page without going through serve()
     await Promise.all([s('Fetch.enable', { patterns: [{ urlPattern: '*' }] }), s('Page.enable'), s('Runtime.enable'), size(fullHeight), s('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }), s('Emulation.setFocusEmulationEnabled', { enabled: true }),
         s('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36', platform: 'Linux armv8l' })]);
@@ -160,6 +174,7 @@ async function openPage({ view, page, config, scripts, action, storage, lang, pa
             }
             if (then) await then(g);
             await settle();
+            if (!await ev(`!!document.querySelector(${JSON.stringify(css('GamePage_gamePage'))})`)) throw new Error('The game crashed on this page: ' + (await ev('document.body.innerText')).split('\n').slice(2, 6).join(' '));
             g.page = name;
             return g;
         },
@@ -176,7 +191,7 @@ async function openPage({ view, page, config, scripts, action, storage, lang, pa
         /** The app makes the page shorter while the keyboard is up */
         async keyboard(isOpen) { await size(isOpen ? Math.round(fullHeight - Math.min(300, fullHeight * 0.55)) : fullHeight); await ev(`window.__mwiApp&&__mwiApp.keyboard(${!!isOpen})`); await settle(); },
         /** Turns the phone: the page stays open and changes its size */
-        async turn(to) { const [w, h] = VIEWS[to]; await s('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: true, screenWidth: w, screenHeight: h, screenOrientation: w > h ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } }); await settle(); },
+        async turn(to) { [width, fullHeight] = sizeOf(to); Object.assign(g, { view: to, width, height: fullHeight }); await size(fullHeight); await settle(); },
         say: (message) => ev(`__bench.say(${JSON.stringify(message)})`),
         back: async () => { const did = await ev('!!(window.__mwiApp&&__mwiApp.back())'); await settle(); return did; },
         configure: async (next) => { await ev(`__mwiApp.configure(${JSON.stringify(next)})`); await settle(); },
