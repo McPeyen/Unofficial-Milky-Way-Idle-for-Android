@@ -41,7 +41,7 @@ const ROBOTO = [process.env.BENCH_ROBOTO, 'C:/Program Files/Android/Android Stud
 export const hasRoboto = !!ROBOTO;
 const FONT_CSS = ROBOTO ? "@font-face{font-family:Roboto;font-weight:100 900;src:url(/__bench/roboto.ttf)}" : '';
 
-const DEFAULTS = { mobileView: true, viewOffered: true, floating: false, celebrations: true, haptics: true, fightHaptics: false, sound: false, soundVolume: 60, fight: true, skills: true, rewards: true, theme: 'game', canFloat: true, canAddWidget: true, version: '0.0-bench' };
+const DEFAULTS = { mobileView: true, viewOffered: true, floating: false, celebrations: true, haptics: true, fightHaptics: false, backToCharacters: false, sound: false, soundVolume: 60, fight: true, skills: true, rewards: true, theme: 'game', canFloat: true, canAddWidget: true, version: '0.0-bench' };
 const kotlin = (name) => fs.readFileSync(path.join(APP, 'java/com/mcpeyen/unofficialmilkywayidle', name), 'utf8');
 
 /** Our modules, joined as PageMods.source does it. Which files, and in which order, is read from there. */

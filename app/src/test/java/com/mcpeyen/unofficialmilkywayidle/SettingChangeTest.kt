@@ -9,7 +9,7 @@ import org.junit.Test
 
 /** Any script in the page can send these, so what is not exactly right must not get through */
 class SettingChangeTest {
-    private val switches = listOf("mobileView", "floating", "celebrations", "haptics", "fightHaptics", "sound", "fight", "skills", "rewards")
+    private val switches = listOf("mobileView", "floating", "celebrations", "haptics", "fightHaptics", "backToCharacters", "sound", "fight", "skills", "rewards")
 
     private fun set(key: String, value: String) =
         SettingChange.parse(requireNotNull(parsePageMessage("""{"type":"set","key":"$key","value":$value}""")))

@@ -50,6 +50,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_FIGHT_HAPTICS, false)
         set(value) = prefs.edit { putBoolean(KEY_FIGHT_HAPTICS, value) }
 
+    /** With nothing left to close, Back opens the game's own page with all characters before it leaves the app */
+    var backToCharacters: Boolean
+        get() = prefs.getBoolean(KEY_BACK_TO_CHARACTERS, false)
+        set(value) = prefs.edit { putBoolean(KEY_BACK_TO_CHARACTERS, value) }
+
     var sound: Boolean
         get() = prefs.getBoolean(KEY_SOUND, false)
         set(value) = prefs.edit {
@@ -98,6 +103,7 @@ class AppSettings(context: Context) {
         .put("celebrations", celebrations)
         .put("haptics", haptics)
         .put("fightHaptics", fightHaptics)
+        .put("backToCharacters", backToCharacters)
         .put("sound", sound)
         .put("soundVolume", soundVolume)
         .put("fight", fight)
@@ -127,6 +133,7 @@ class AppSettings(context: Context) {
         const val KEY_SOUND_OFFERED = "sound_offered"
         const val KEY_GAME_STARTS = "game_starts"
         private const val KEY_FIGHT_HAPTICS = "fight_haptics"
+        private const val KEY_BACK_TO_CHARACTERS = "back_to_characters"
         private const val KEY_SOUND_VOLUME = "sound_volume"
         private const val KEY_SOUND_FIGHT = "sound_fight"
         private const val KEY_SOUND_SKILLS = "sound_skills"

@@ -191,9 +191,17 @@ class MainActivity : AppCompatActivity() {
         if (intent.action == Intent.ACTION_VIEW) GameSite.addressOf(intent.dataString) else null
 
     private fun openCharacter(address: String) {
-        if (webView != null && !pageFailed && GameSite.addressOf(journey.to ?: webView?.url) == address) return // it is here already, or on its way
+        val view = webView
+        if (view != null && !pageFailed && GameSite.addressOf(journey.to ?: view.url) == address) { // it is here already, or on its way
+            if (journey.to != null) return
+            if (overlay.isShowing && slowJob?.isActive != true) load(reload = true) // here for long, and nothing came up
+            else view.evaluateJavascript("!!(window.__mwiApp&&window.__mwiApp.isLost())") { isLost ->
+                if (isLost == "true" && view === webView && journey.to == null) load(reload = true)
+            }
+            return
+        }
         settings.lastGame = address
-        if (webView == null) createWebView()
+        if (view == null) createWebView()
         load(reload = false)
     }
 
@@ -629,6 +637,7 @@ class MainActivity : AppCompatActivity() {
 
     private val onBack = object : OnBackPressedCallback(true) {
         private var leave: Runnable? = null // set while the page is being asked
+        private var askedAt = 0L
 
         /** The page is about to go, and it won't answer any more */
         fun forget() {
@@ -640,9 +649,16 @@ class MainActivity : AppCompatActivity() {
             val view = webView
             if (view == null || overlay.isShowing) { moveTaskToBack(true); return }
             // A page that is stuck must not take the Back button with it: pressing again leaves right away
-            leave?.let { view.removeCallbacks(it); it.run(); return }
+            leave?.let {
+                // On the way to the characters the page can take a moment, and two quick presses are not meant to leave
+                if (settings.backToCharacters && SystemClock.uptimeMillis() - askedAt < BACK_TWICE) return
+                view.removeCallbacks(it)
+                it.run()
+                return
+            }
             val waiting = Runnable { leave = null; leavePage(view) }
             leave = waiting
+            askedAt = SystemClock.uptimeMillis()
             view.postDelayed(waiting, BACK_TIMEOUT)
             view.evaluateJavascript("!!(window.__mwiApp&&window.__mwiApp.back())") { closed ->
                 if (leave !== waiting) return@evaluateJavascript
@@ -825,6 +841,7 @@ class MainActivity : AppCompatActivity() {
         private const val RETRY_AT_MOST = 60_000L
         private const val CRASH_WINDOW = 90_000L
         private const val BACK_TIMEOUT = 2000L
+        private const val BACK_TWICE = 1000L
         private val MAIN_PATHS = setOf("", "/", "/game", "/characterSelect")
     }
 }

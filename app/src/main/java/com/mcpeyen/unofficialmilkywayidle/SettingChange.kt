@@ -18,6 +18,7 @@ internal class SettingChange private constructor(val key: String, val value: Any
             "celebrations" to AppSettings::celebrations,
             "haptics" to AppSettings::haptics,
             "fightHaptics" to AppSettings::fightHaptics,
+            "backToCharacters" to AppSettings::backToCharacters,
             "sound" to AppSettings::sound,
             "fight" to AppSettings::fight,
             "skills" to AppSettings::skills,

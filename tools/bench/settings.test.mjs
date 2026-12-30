@@ -93,7 +93,7 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             const touch = async (sel) => { await g.ev(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:'center',behavior:'instant'})`); await g.tap(sel); };
             /** What was sent, without the buzz of a tap and the portrait that is drawn meanwhile */
             const sent = async (what) => { const from = g.native.length; await what(); await g.settle(100); return g.native.slice(from).filter((m) => !['haptic', 'bar', 'character'].includes(m.type)); };
-            const DEFAULTS = { floating: false, celebrations: true, fight: true, skills: true, rewards: true, haptics: true, fightHaptics: false };
+            const DEFAULTS = { floating: false, celebrations: true, fight: true, skills: true, rewards: true, haptics: true, fightHaptics: false, backToCharacters: false };
             for (const [key, was] of Object.entries(DEFAULTS)) {
                 assert.equal(await g.ev(`document.querySelector('${control(key)}').checked`), was, key);
                 assert.deepEqual(await sent(() => touch(control(key))), [{ type: 'set', key, value: !was }]);
