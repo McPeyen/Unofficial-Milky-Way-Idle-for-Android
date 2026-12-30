@@ -185,8 +185,8 @@ function drawSheet() {
     }
     const appRow = el('div', 'row'), minor = el('div', 'row');
     for (const [label, type] of [[T('Scripts', '脚本'), 'scripts'], [T('App settings', '应用设置'), 'settings'], [T('Reload', '重新加载'), 'reload']]) {
-        const b = el('button', '', label); b.type = 'button';
-        b.addEventListener('click', () => { closeSheet(); post(type); });
+        const b = el('button', '', label); b.type = 'button'; b.dataset.mwa = type;
+        b.addEventListener('click', (event) => { if (type === 'settings') { app.openSettings(event); return; } closeSheet(); post(type); });
         appRow.append(b);
     }
     for (const link of $$(cls('NavigationBar_minorNavigationLink'))) {

@@ -1,6 +1,6 @@
 # Android beta checklist
 
-Use the debug APK for this test. Record your phone model, Android version and the version under **App settings**. Mark each check as passed, failed or skipped. For a failure, note the page, phone orientation, scripts and what you saw. Hide private messages and account details in screenshots.
+Use the debug APK for this test. Record your phone model, Android version and the version under **About** in **App settings**. Mark each check as passed, failed or skipped. For a failure, note the page, phone orientation, scripts and what you saw. Hide private messages and account details in screenshots.
 
 1. [ ] **Install.** Open the debug APK. Android should offer to install a second app. If it offers to replace the released app, cancel and check the APK. Use **Open** after installation to start the new copy.
 2. [ ] **Sign in.** Sign in through the game and choose a character. The game should open on that character. Allow notifications for the reminder tests.
@@ -13,11 +13,11 @@ Use the debug APK for this test. Record your phone model, Android version and th
 9. [ ] **Turn the phone.** Try a battle and a skill page sideways. On a short screen, look for the menu on the left and chat on the right. Turn back. No row of fighters or controls should disappear.
 10. [ ] **Item menu.** Tap an item in your bag. The menu should open from the bottom. Its last option should be reachable. Back should close the menu without using the item.
 11. [ ] **Marketplace.** Search for an item and open its orders. Prices and quantities should be readable. Close the panel without placing an order. The market should still respond.
-12. [ ] **Sound and vibration.** Decline the sound offer if it appears. Sound and fight vibration should start off. Turn both on in **App settings**. In a fight, listen for hits and feel your own strikes. Silent mode should stop the sounds. Restore your sound settings.
+12. [ ] **Sound and vibration.** Decline the sound offer if it appears. Sound and fight vibration should start off. Turn both on in **App settings**. In a fight, listen for hits and feel your own strikes. They should also play while the ringer is on silent. With the media volume at 0 they should stop, and the settings should say why. Restore your sound settings.
 13. [ ] **Queue reminder.** Leave **Stay connected in the background** and **Floating window** off. Enable **Your queue is finished**. With just a few minutes of gathering left and no other work queued, close the app normally. Expect one notification around the finish time. Record any delay.
 14. [ ] **Widget.** Add **Action queue** to the home screen. After the previous check it should say **Idle**. Tap it to open the game. With new work running, check that the widget shows the action and counts down.
 15. [ ] **Floating window.** If supported, turn it on. During a fight, close any menus and go Home. The small window should keep showing the fight. Expand it to return to the game. Turn it off afterwards.
 16. [ ] **Toolasha and MWITools.** In **Scripts**, enable Toolasha and add MWITools from a source you trust. Reload. Open their panels and try chat with the keyboard up. Buttons and text should stay in reach. Back should dismiss open panels. Disable both and reload.
 17. [ ] **One hour of combat.** Start unplugged. Note the battery percentage, brightness and effects. Watch for an hour at the same brightness. Fights should stay smooth and taps should still work. Record the final percentage, warmth and any slowdown. Stop early if the phone gets too hot.
 18. [ ] **Offline reminder.** For a longer check, enable **Offline progress ends** and choose **15 minutes before**. Leave enough work for the whole offline limit. Close the app normally with the background connection off. Stay offline until the reminder. Expect it about 15 minutes before the limit.
-19. [ ] **Original layout.** Turn off **New layout** in **App settings**. The game's header and chat should return. The bottom bar should remain until you switch off **Bottom navigation** too. Then the game's side menu should return.
+19. [ ] **Original layout.** Open **App settings** and choose **Classic View**. The game's header, chat and side menu should return at once, and the **App** tab should stay open. Choose **Mobile View** again.

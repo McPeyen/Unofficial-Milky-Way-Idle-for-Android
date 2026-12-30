@@ -96,13 +96,14 @@ class ScriptManagerActivity : AppCompatActivity(), ScriptAdapter.Listener {
     private fun setUpToolbar() {
         val toolbar: MaterialToolbar = findViewById(R.id.toolbar)
         toolbar.setNavigationOnClickListener { finish() }
+        toolbar.menu.findItem(R.id.menu_app_settings).isVisible = intent.getBooleanExtra(EXTRA_IN_GAME, false)
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.menu_check_updates -> viewModel.updateAll()
-                R.id.menu_app_settings -> startActivity(
-                    Intent(this, AppSettingsActivity::class.java)
-                        .putExtra(AppSettingsActivity.EXTRA_FROM_SCRIPTS, true)
-                )
+                R.id.menu_app_settings -> {
+                    setResult(RESULT_OK, Intent().putExtra(EXTRA_SETTINGS, true))
+                    finish()
+                }
             }
             true
         }
@@ -271,6 +272,10 @@ class ScriptManagerActivity : AppCompatActivity(), ScriptAdapter.Listener {
     companion object {
         /** Result extra: true when the user asked for the game to be reloaded */
         const val EXTRA_RELOAD = "reload"
+        /** Result extra: true when the user wants the app's settings, which are a tab in the game */
+        const val EXTRA_SETTINGS = "settings"
+        /** Set when the game is showing behind this screen */
+        const val EXTRA_IN_GAME = "in_game"
 
         private const val KEY_REVISION = "opened_revision"
         private const val UNDO_DURATION_MS = 8000

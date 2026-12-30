@@ -10,6 +10,9 @@ The rule: what asks the server happens only inside the player's own event for ex
 | --- | --- | --- | --- | --- |
 | `layout.js` `go()`: bar, "More" | press an entry of the game's navigation | the player's tap on that button | what that page asks for, such as `get_social_info`, `get_guild_info`, `get_loot_log`, the market or a leaderboard | the player asked for the page. Tested |
 | `layout.js` `go()` without that event | the same, only for the pages in `QUIET` | a swipe over the page, a script that clicks our button | nothing | other pages are refused. Tested |
+| `settings.js` `openSettings()` | press the game's Settings through `goTo()`, then our own tab there, and give that the focus | a tap on "App settings", also in the list of scripts, where it comes from the app without an event | nothing | the page is in `QUIET`, the game's tabs are not pressed. Tested |
+| `settings.js` Back from the App tab | press the page the player came from | Back | nothing | `goTo()` without an event refuses pages that ask the server. Then the game's own tab stays. Tested |
+| `settings.js` the App tab | `aria-selected` off the game's tab while ours is chosen, and on again | a tap on a tab, arrow keys | nothing | only a mark for screen readers. The controls send messages to the app, never to the server |
 | `header.js` `openLastSkill()` | press the entry of a skill | a tap on the header line while nothing runs | nothing | skill pages are in `QUIET` |
 | `layout.js` "More", News, Patch Notes and the like | press the game's small navigation entry | the player's own tap on it | `update_character_setting` with the time the news were read | needs the real event since this review |
 | `layout.js` "More", launchers of scripts | `click()` on the script's button | the player's own tap on it | whatever that script does | needs the real event since this review |

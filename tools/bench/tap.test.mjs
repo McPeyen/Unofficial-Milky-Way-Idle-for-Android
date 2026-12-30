@@ -95,6 +95,15 @@ test('nothing is sent without a tap', { concurrency: true }, async (t) => {
             assert.deepEqual(await during(g, () => g.tap('#mwa-bar button')), ['get_social_info']);
         } finally { await g.close(); }
     });
+    t.test('the App tab opens from any quiet page and Back leads there again, all in silence', async () => {
+        const g = await open({ view: 'phone' });
+        try {
+            for (const key of ['milking', 'enhancing', 'combat', 'loot', 'tasks', 'labyrinth', 'shop', 'cowbell_store', 'house', 'achievements', 'settings']) {
+                await g.ev(press(key)); await g.settle(400);
+                assert.deepEqual(await during(g, async () => { await g.ev('__mwiApp.openSettings()'); await g.settle(400); assert.ok(await g.box('#mwa-settings'), key); assert.equal(await g.back(), true); assert.equal(await g.box('#mwa-settings'), null); }), [], key);
+            }
+        } finally { await g.close(); }
+    });
     t.test('a swipe up on the chat button does not mark whispers as read', async () => {
         const g = await open({ view: 'phone', storage: { isChatCollapsed: 'collapsed' } });
         try {

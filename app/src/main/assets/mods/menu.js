@@ -1,4 +1,4 @@
-// Entries in the game's own menus for screens that live in the app. The page builds these menus when they are opened,
+// Entries in the game's own menus for what belongs to the app. The page builds these menus when they are opened,
 // so they are added whenever they are missing.
 
 const ENTRIES = [['scripts', T('Scripts', '脚本')], ['settings', T('App settings', '应用设置')], ['reload', T('Reload game', '重新加载游戏')]];
@@ -22,7 +22,7 @@ function addMenuEntries() {
         for (const [type, label] of [...ENTRIES].reverse()) {
             const b = el('button', like ? like.className : gameButton(), label);
             b.type = 'button'; b.dataset.mwa = type;
-            b.addEventListener('click', () => post(type));
+            b.addEventListener('click', (event) => { if (type === 'settings') app.openSettings(event); else post(type); });
             if (title) title.after(b); else menu.prepend(b);
         }
         // The bottom bar's own sheet lists these when it is showing
@@ -42,7 +42,7 @@ watch(() => {
     if (tab && !$('[data-mwa]', tab)) {
         const row = el('div'); row.dataset.mwa = 'row';
         row.style.cssText = 'display:flex;flex-wrap:wrap;gap:.5rem;grid-column:1/-1;margin:.5rem 0';
-        for (const [type, label] of ENTRIES) { const b = el('button', gameButton(), label); b.type = 'button'; b.addEventListener('click', () => post(type)); row.append(b); }
+        for (const [type, label] of ENTRIES.filter(([t]) => t !== 'settings')) { const b = el('button', gameButton(), label); b.type = 'button'; b.addEventListener('click', () => post(type)); row.append(b); }
         tab.prepend(row);
     }
 });

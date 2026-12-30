@@ -6,7 +6,6 @@
     <string name="back">Back</string>
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>
-    <string name="done">Done</string>
     <string name="undo">Undo</string>
     <string name="error_no_browser">No app on this phone can open links.</string>
 
@@ -127,64 +126,11 @@
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>
 
-    <!-- App settings -->
-    <string name="settings_title">App settings</string>
-    <string name="section_look">Look</string>
-    <string name="theme">Theme</string>
-    <string name="theme_game">Game</string>
-    <string name="theme_black">Black</string>
-    <string name="theme_nebula">Nebula</string>
-    <string name="theme_ember">Ember</string>
-    <string name="theme_jade">Jade</string>
-    <string name="mobile_view">Mobile View</string>
-    <string name="mobile_view_summary">A bottom bar in place of the sidebar, a one-line header, chat that slides up, and a wide view when you turn your phone. Off is Classic View, the game\'s own layout.</string>
-    <string name="celebrations">Level-up and rare drop effects</string>
-    <string name="celebrations_summary">Shows a full-screen effect when something special happens.</string>
-    <string name="section_vibration">Vibration</string>
-    <string name="vibration">Taps and rewards</string>
-    <string name="vibration_summary">Vibrate on taps, level-ups and rare finds.</string>
-    <string name="fight_haptics">Fights</string>
-    <string name="fight_haptics_summary">Vibrate when you hit, land a critical hit, make a kill or go down.</string>
-    <string name="section_sound">Sound</string>
-    <string name="sound_effects">Sound effects</string>
-    <string name="sound_effects_summary">Plays alongside your music. Quiet on silent or vibrate.</string>
-    <string name="sound_volume">Volume</string>
-    <string name="sound_percent">%1$d%%</string>
-    <string name="sound_fight">Fight sounds</string>
-    <string name="sound_skills">Skill sounds</string>
-    <string name="sound_rewards">Reward sounds</string>
-    <string name="sound_rewards_summary">Level-ups and rare finds.</string>
-    <string name="section_alerts">Alerts</string>
-    <string name="alerts">Tell me about</string>
-    <string name="alerts_none">Nothing</string>
-    <string name="alert_idle">Going idle</string>
-    <string name="alert_whisper">Whispers</string>
-    <string name="alert_market">Filled market listings</string>
-    <string name="alert_party">Party battles starting</string>
-    <string name="alert_level">Level-ups</string>
-    <string name="alert_achievement">Achievements</string>
-    <string name="alert_rare">Rare finds</string>
-    <string name="alerts_allowed">Notifications are allowed</string>
-    <string name="alerts_not_allowed">Notifications are off, so alerts and reminders can\'t reach you</string>
-    <string name="alerts_allow">Allow notifications</string>
-    <string name="alerts_open_settings">Open notification settings</string>
-    <string name="floating">Floating window</string>
-    <string name="floating_summary">Keep watching in a small window when you leave the app.</string>
+    <!-- Floating window and reminders -->
     <string name="floating_problem">Open the app to check the game.</string>
-    <string name="background_mode">Stay connected in the background</string>
-    <string name="background_mode_summary">Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running. It shows a permanent notification and uses more battery. The reminders below pause meanwhile.</string>
-    <string name="section_reminders">Reminders</string>
     <string name="queue_channel">Queue and offline limit</string>
     <string name="queue_finished">Your queue is finished</string>
-    <string name="queue_summary">A reminder when your character runs out of work while the app is closed.</string>
     <string name="offline_ends">Offline progress ends</string>
-    <string name="offline_summary">A reminder when your character reaches the offline limit and stops.</string>
-    <string name="offline_lead">Offline reminder time</string>
-    <string-array name="offline_leads">
-        <item>At the limit</item>
-        <item>15 minutes before</item>
-        <item>1 hour before</item>
-    </string-array>
     <string name="queue_body">%1$s has work until %2$s.</string>
     <string name="queue_body_about">%1$s has work until about %2$s.</string>
     <string name="offline_body">%1$s works on %3$s until %2$s.</string>
@@ -212,10 +158,4 @@
     <string name="widget_sample_waiting">+2</string>
     <string name="widget_sample_time">1:24:36</string>
     <string name="widget_sample_end">→ 14:05</string>
-
-    <string name="manage_scripts">Manage scripts</string>
-    <string name="section_about">About</string>
-    <string name="about_version">Version %1$s</string>
-    <string name="about_notice">This is an unofficial app made by a fan. It isn\'t made or supported by the developers of Milky Way Idle.</string>
-    <string name="about_project">Project page on GitHub</string>
 </resources>

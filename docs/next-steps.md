@@ -93,7 +93,7 @@ Each one ends with an APK for the user to test, and with commits on the local br
 ### 4. Feel
 - **Motion:** page transitions, sheets that follow the finger, swiping between the pages on the bar, items flying into the bag, numbers counting up. All off with the system's "remove animations".
 - **Vibration** on the script's moments: light on hits, stronger on crits and kills. Off by default in fights, because it runs for hours.
-- **Sound:** about 25 short sounds from `local-sounds`, played natively. It mixes with the player's music and stays quiet when the phone is on silent. Volume and groups (fight, skills, rewards) in App settings, and the one-time offer.
+- **Sound:** about 25 short sounds from `local-sounds`, played natively. It mixes with the player's music and follows the media volume (until 30 December it followed the ringer, and nobody heard anything). Volume and groups (fight, skills, rewards) in App settings, and the one-time offer.
 - Desktop gets sound later, if at all.
 
 **Done when** an hour of fighting stays smooth on the Mi 9T Pro and battery use is compared with effects off.

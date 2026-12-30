@@ -22,7 +22,6 @@ import kotlinx.coroutines.withContext
 class GameSounds(
     private val activity: ComponentActivity,
     private val settings: AppSettings,
-    private val previewOnly: Boolean = false,
 ) : DefaultLifecycleObserver {
     private val context = activity.applicationContext
     private val scope = activity.lifecycleScope
@@ -74,8 +73,7 @@ class GameSounds(
             var candidate: SoundPool? = null
             try {
                 val loaded = withContext(Dispatchers.IO) {
-                    val all = resources(context)
-                    val files = if (previewOnly) all.filterKeys { it == PREVIEW } else all
+                    val files = resources(context)
                     if (files.isEmpty()) return@withContext emptyMap<String, Int>()
                     val attributes = AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)

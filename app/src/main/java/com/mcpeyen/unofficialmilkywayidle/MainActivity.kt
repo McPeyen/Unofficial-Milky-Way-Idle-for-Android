@@ -49,6 +49,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -73,6 +74,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.IOException
 
 /** Hosts the game page: loads it, keeps it alive, and gives its scripts what a phone can do. */
@@ -125,13 +127,17 @@ class MainActivity : AppCompatActivity() {
         reportPermission()
     }
     private val openScripts = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.data?.getBooleanExtra(ScriptManagerActivity.EXTRA_RELOAD, false) == true) load(reload = true)
+        val data = result.data ?: return@registerForActivityResult
+        if (data.getBooleanExtra(ScriptManagerActivity.EXTRA_RELOAD, false)) {
+            withoutScripts = false // the list is where a broken one is switched off
+            load(reload = true)
+        }
+        if (data.getBooleanExtra(ScriptManagerActivity.EXTRA_SETTINGS, false)) js("window.__mwiApp&&window.__mwiApp.openSettings()")
     }
 
     // A field, because the preferences only hold on to it weakly
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            AppSettings.KEY_OFFLINE_ALERT, AppSettings.KEY_OFFLINE_LEAD -> Unit
             AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED, AppSettings.KEY_GAME_STARTS, AppSettings.KEY_SOUND_OFFERED,
             AppSettings.KEY_VIEW_OFFERED -> Unit
             else -> {
@@ -259,7 +265,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun configurePage(blocked: String = sounds.blocked) {
         soundBlocked = blocked
-        val config = settings.toPageConfig().put("soundBlocked", blocked)
+        val config = pageConfig().put("soundBlocked", blocked)
         js("window.__mwiApp&&window.__mwiApp.configure($config)")
     }
 
@@ -294,7 +300,7 @@ class MainActivity : AppCompatActivity() {
 
     private suspend fun registerScripts() {
         val revision = scripts.revision.value
-        val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, settings, alerts.permission()) }
+        val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, pageConfig().put("notifications", alerts.permission())) }
         val own = try {
             if (withoutScripts) emptyList() else engine?.documentStartScripts().orEmpty().map { it.source }
         } catch (e: CancellationException) {
@@ -314,6 +320,14 @@ class MainActivity : AppCompatActivity() {
             lateSources = sources
         }
         loadedRevision = revision
+    }
+
+    /**
+     * A start without scripts is for when something is broken, and that may be our own layout, whose switch is inside the page.
+     * So it is also one in Classic View. The page is told what is stored as well, so that the choice can be changed there.
+     */
+    private fun pageConfig(): JSONObject = settings.toPageConfig().apply {
+        if (withoutScripts) put("savedView", settings.mobileView).put("mobileView", false)
     }
 
     /** Once the game is up, so that looking for updates never delays it. Does nothing if that happened recently. */
@@ -480,7 +494,14 @@ class MainActivity : AppCompatActivity() {
                 updateFloating()
             }
             "scripts" -> showScripts()
-            "settings" -> openScripts.launch(Intent(this, AppSettingsActivity::class.java))
+            "set" -> SettingChange.parse(message)?.applyTo(settings) // the page hears of it through onSetting
+            "soundTest" -> if (!overlay.floating) sounds.preview()
+            "allowAlerts" -> if (hasWindowFocus() && !overlay.floating) {
+                if (canAskNotifications()) {
+                    settings.askedForNotifications = true
+                    requestNotifications()
+                } else openNotificationSettings()
+            }
             "reload" -> { withoutScripts = false; load(reload = true) }
             "haptic" -> haptic(message.optString("kind"))
             "queue" -> {
@@ -532,8 +553,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun reportPermission() {
-        js("window.__mwiApp&&window.__mwiApp.notifyPermission('${alerts.permission()}')")
+        js("window.__mwiApp&&window.__mwiApp.notifyPermission('${alerts.permission()}',${canAskNotifications()})")
     }
+
+    /** After the user has said no for good, Android ignores the request and only its settings can help */
+    private fun canAskNotifications() = alerts.needsPrompt() &&
+        (!settings.askedForNotifications || ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.POST_NOTIFICATIONS))
+
+    private fun openNotificationSettings() =
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
 
     private inner class PageClient : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -706,7 +734,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
-    private fun showScripts() = openScripts.launch(Intent(this, ScriptManagerActivity::class.java))
+    private fun showScripts() =
+        openScripts.launch(Intent(this, ScriptManagerActivity::class.java).putExtra(ScriptManagerActivity.EXTRA_IN_GAME, gameShowing))
 
     // ── window ──
 

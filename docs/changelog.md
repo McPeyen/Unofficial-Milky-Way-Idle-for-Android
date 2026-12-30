@@ -9,6 +9,7 @@
 * Reach item menus and dialogs with your thumb: they come up from the bottom.
 * Swipe sideways between the pages on the bottom bar.
 * Watch your character fight and work with Living Combat, built in and on by default.
+* Find the app's settings on the game's own Settings page, on the **App** tab.
 * Pick a theme and choose effects for levelling up and finding rare items.
 * Turn on sounds for fights, skills and rewards. Fight vibration has its own switch.
 * Choose phone alerts for whispers, sales, party battles and more.
