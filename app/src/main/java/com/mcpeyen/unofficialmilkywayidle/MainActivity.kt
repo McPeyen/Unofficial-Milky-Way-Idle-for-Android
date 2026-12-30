@@ -319,7 +319,6 @@ class MainActivity : AppCompatActivity() {
             it.attach(view)
             it.onOpenTab = { url -> openSite(Uri.parse(url)) }
         }
-        applyRendererPriority()
     }
 
     private fun destroyWebView() {
@@ -536,14 +535,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyBars() = root.setBackgroundColor(settings.theme.bar)
 
-    private fun applyBackgroundMode() {
-        ConnectionService.sync(this, settings.backgroundMode)
-        applyRendererPriority()
-    }
-
-    private fun applyRendererPriority() {
-        webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, !settings.backgroundMode)
-    }
+    private fun applyBackgroundMode() = ConnectionService.sync(this, settings.backgroundMode)
 
     /** On the launcher icon, so a script that breaks the game can always be switched off */
     private fun publishShortcuts() {

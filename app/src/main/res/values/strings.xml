@@ -118,6 +118,8 @@
     <string name="editor_note_link">The code comes from the link and is replaced with every update, so it can\'t be edited here.</string>
     <string name="editor_note_bundled">This script is built into the app and can\'t be changed.</string>
     <string name="editor_note_cut">It is long, so only the first part is shown.</string>
+    <string name="editor_note_large">This script is too large to edit here, so only the first part is shown. To change it, close this and choose \"Replace from a .js file\".</string>
+    <string name="editor_paste_large">That is too long to paste here. Add it as a .js file instead.</string>
     <string name="editor_note_missing">This script is no longer installed.</string>
     <string name="save">Save</string>
     <string name="discard_title">Discard changes?</string>
@@ -156,7 +158,7 @@
     <string name="alerts_allow">Allow notifications</string>
     <string name="alerts_open_settings">Open notification settings</string>
     <string name="background_mode">Stay connected in the background</string>
-    <string name="background_mode_summary">Keeps the game running after you leave the app. It shows a permanent notification and uses more battery.</string>
+    <string name="background_mode_summary">Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running, with a permanent notification and more battery use.</string>
     <string name="manage_scripts">Manage scripts</string>
     <string name="section_about">About</string>
     <string name="about_version">Version %1$s</string>

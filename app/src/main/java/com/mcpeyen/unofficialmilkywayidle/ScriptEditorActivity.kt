@@ -4,6 +4,7 @@ import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputFilter
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
@@ -20,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 import com.mcpeyen.unofficialmilkywayidle.ScriptEditorViewModel.Field
 import com.mcpeyen.unofficialmilkywayidle.ScriptEditorViewModel.Mode
@@ -127,19 +129,20 @@ class ScriptEditorActivity : AppCompatActivity() {
                 Mode.BUNDLED, Mode.MISSING -> R.string.editor_view
             }
         )
+        // Laying out a script of several hundred kilobytes would freeze the screen for seconds
+        val isTooLarge = mode == Mode.CODE && viewModel.form.code.length > MAX_EDITED_LENGTH
         val note = when (mode) {
             Mode.NEW -> R.string.editor_note_new
-            Mode.CODE -> null
+            Mode.CODE -> if (isTooLarge) R.string.editor_note_large else null
             Mode.LINK -> R.string.editor_note_link
             Mode.BUNDLED -> R.string.editor_note_bundled
             Mode.MISSING -> R.string.editor_note_missing
         }
-        // Laying out a script of several hundred kilobytes would freeze the screen for seconds
-        val isReadOnly = mode != Mode.NEW && mode != Mode.CODE
+        val isReadOnly = isTooLarge || mode != Mode.NEW && mode != Mode.CODE
         val isCut = isReadOnly && viewModel.form.code.length > MAX_SHOWN_LENGTH
         findViewById<TextView>(R.id.editor_note).apply {
             isVisible = note != null
-            text = listOfNotNull(note, if (isCut) R.string.editor_note_cut else null).joinToString(" ") { getString(it) }
+            text = listOfNotNull(note, if (isCut && !isTooLarge) R.string.editor_note_cut else null).joinToString(" ") { getString(it) }
         }
 
         if (mode == Mode.NEW) nameLayout.setHint(R.string.script_name_optional)
@@ -158,6 +161,14 @@ class ScriptEditorActivity : AppCompatActivity() {
             if (isCut) viewModel.form.code.take(MAX_SHOWN_LENGTH).substringBeforeLast('\n') else viewModel.form.code
         )
         codeField.setSelection(viewModel.cursor.coerceIn(0, codeField.length()))
+        if (!isReadOnly) {
+            codeField.filters += InputFilter { source, start, end, dest, dstart, dend ->
+                val isTooMuch = end - start > 1 && dest.length - (dend - dstart) + (end - start) > MAX_EDITED_LENGTH
+                if (!isTooMuch) return@InputFilter null
+                Snackbar.make(scroll, R.string.editor_paste_large, Snackbar.LENGTH_LONG).show()
+                dest.subSequence(dstart, dend)
+            }
+        }
 
         nameField.doAfterTextChanged { onEdited() }
         linkField.doAfterTextChanged { onEdited() }
@@ -225,6 +236,7 @@ class ScriptEditorActivity : AppCompatActivity() {
         private const val KEY_LINK = "link"
         private const val MAX_SAVED_LENGTH = 4000
         private const val MAX_SHOWN_LENGTH = 40_000
+        private const val MAX_EDITED_LENGTH = 100_000
 
         fun intent(context: Context, filename: String): Intent =
             Intent(context, ScriptEditorActivity::class.java).putExtra(EXTRA_FILENAME, filename)
