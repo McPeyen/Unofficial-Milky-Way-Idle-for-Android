@@ -35,8 +35,8 @@ class CharactersTest {
         val b = """{"id":43,"name":"John"}"""
         assertEquals(listOf(jane, john), parse("[$a,$b]"))
         assertEquals(emptyList<GameCharacter>(), parse("[]"))
-        val four = (1..4).joinToString { """{"id":$it,"name":"Jane"}""" }
-        for (list in listOf("[$a,$a]", "[$a,null]", "[$a,{}]", "[$a,[]]", "[$four]", "{}", "null", "\"\"")) assertNull(list, parse(list))
+        val five = (1..5).joinToString { """{"id":$it,"name":"Jane"}""" }
+        for (list in listOf("[$a,$a]", "[$a,null]", "[$a,{}]", "[$a,[]]", "[$five]", "{}", "null", "\"\"")) assertNull(list, parse(list))
     }
 
     private fun png(width: Int, height: Int, more: Int = 50): ByteArray {
@@ -105,7 +105,8 @@ class CharactersTest {
         assertEquals("a new name keeps the portrait", listOf(GameCharacter(42, "Janet", "a")), one.with(site, GameCharacter(42, "Janet")).list)
         val all = one.with(site, john).with(site, pip)
         assertEquals(listOf(42L, 43L, 44L), all.list.map { it.id })
-        assertEquals("the last one makes room", listOf(42L, 43L, 45L), all.with(site, GameCharacter(45, "Sam")).list.map { it.id })
+        val full = all.with(site, GameCharacter(45, "Sam"))
+        assertEquals("the last one makes room", listOf(42L, 43L, 44L, 46L), full.with(site, GameCharacter(46, "Kim")).list.map { it.id })
         assertEquals(listOf(john, jane.copy(look = "a")), all.replacedBy(site, listOf(john, jane)).list)
         assertEquals(emptyList<GameCharacter>(), all.replacedBy(site, emptyList()).list)
         val test = "https://test.milkywayidle.com"
@@ -123,7 +124,7 @@ class CharactersTest {
 
     @Test fun nothingInTheWidgetIsCutOffAndNamesGiveWayBeforePortraits() {
         val widths = mapOf("Pip" to 1.6f, "Marigold" to 4.4f, "WWWWWWWWWWWWWWWW" to 14.2f)
-        for (width in 110..420 step 10) for (height in 40..240 step 5) for (count in 1..3) for (scale in listOf(1f, 1.3f, 2f)) for ((name, widest) in widths) {
+        for (width in 110..420 step 10) for (height in 40..240 step 5) for (count in 1..4) for (scale in listOf(1f, 1.3f, 2f)) for ((name, widest) in widths) {
             val what = "$width x $height, $count times $name at $scale"
             val fit = TileFit.of(width, height, count, widest, scale)
             val tile = (width - 2 * fit.side) / count - 2 * TileFit.BESIDE
@@ -131,12 +132,13 @@ class CharactersTest {
             assertTrue(what, fit.portrait <= tile + 0.01f && fit.above >= fit.side - 0.01f && fit.portrait + line + 2 * fit.above <= height + 0.01f)
             val bare = TileFit.of(width, height, count, 1000f, scale)
             assertNull(what, bare.text)
-            assertTrue("$what: large enough to touch and tell apart", bare.portrait >= 25)
+            assertTrue("$what: large enough to touch and tell apart", bare.portrait >= if (count == 4) 19 else 25)
             if (fit.text == null) continue
             assertTrue(what, fit.text in 9f..12 * scale && fit.text * widest <= tile)
             assertTrue("$what: the name presses the portrait", fit.portrait >= minOf(40f, bare.portrait) - 0.01f)
         }
-        // Three cells by one on an ordinary phone, and as low as a launcher can make them
+        // Four cells by one on an ordinary phone, then three characters in less room, and as low as a launcher can make them
+        assertNotNull(TileFit.of(320, 90, 4, 4.4f, 1f).text)
         assertNotNull(TileFit.of(240, 90, 3, 4.4f, 1f).text)
         assertNull(TileFit.of(180, 40, 3, 4.4f, 1f).text)
     }
@@ -146,6 +148,8 @@ class CharactersTest {
         assertEquals(listOf("without", "scripts"), list(5, 0))
         assertEquals(listOf("c0", "c1", "c2", "without", "scripts"), list(5, 3))
         assertEquals(listOf("c0", "c1", "c2", "without"), list(4, 3))
+        assertEquals("most launchers show four", listOf("c0", "c1", "c2", "without", "c3", "scripts"), list(15, 4))
+        assertEquals(listOf("c0", "c1", "c2", "without", "c3"), list(5, 4))
         assertEquals(listOf("c0", "without"), list(2, 3))
         for (most in 0..1) assertEquals(listOf("without"), list(most, 3))
     }

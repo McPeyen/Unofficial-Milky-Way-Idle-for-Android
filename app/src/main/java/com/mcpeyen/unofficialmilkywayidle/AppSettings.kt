@@ -11,8 +11,9 @@ import org.json.JSONObject
 /** The app's own switches. Scripts keep their settings in the page; these belong to the shell around it. */
 class AppSettings(context: Context) {
     val supportsFloating = context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-    /** Not every launcher lets an app offer its widget */
-    private val canAddWidget by lazy { context.getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true }
+    private val widgets = context.getSystemService(AppWidgetManager::class.java)
+    /** Not every launcher lets an app offer its widget, and the player can change to another one */
+    private val canAddWidget get() = widgets?.isRequestPinAppWidgetSupported == true
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 

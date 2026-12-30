@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.createBitmap
@@ -18,7 +19,8 @@ import androidx.core.graphics.drawable.IconCompat
 
 /** What a long press on the launcher icon offers: the characters, and a way out when a script breaks the game */
 internal object CharacterShortcuts {
-    @Synchronized
+    private const val SEEN = 4 // most launchers show no more, whatever they take
+
     fun publish(context: Context) {
         val store = CharacterStore(context)
         val characters = store.read()
@@ -26,7 +28,8 @@ internal object CharacterShortcuts {
             ShortcutInfoCompat.Builder(context, id).setShortLabel(label).setIcon(icon).setIntent(intent).build()
         val players = characters.list.map {
             val icon = CharacterPicture.icon(context, it, store.portrait(it))
-            shortcut("character_${it.id}", it.name, IconCompat.createWithAdaptiveBitmap(icon), CharacterTiles.open(context, characters.origin, it))
+            // An icon the player has put on the home screen keeps its id, and another site has other characters under the same numbers
+            shortcut("character_${Uri.parse(characters.origin).host}_${it.id}", it.name, IconCompat.createWithAdaptiveBitmap(icon), CharacterTiles.open(context, characters.origin, it))
         }
         val own = IconCompat.createWithResource(context, R.mipmap.ic_launcher)
         val withoutScripts = shortcut("without_scripts", context.getString(R.string.shell_without_scripts), own,
@@ -37,9 +40,11 @@ internal object CharacterShortcuts {
         ShortcutManagerCompat.setDynamicShortcuts(context, thatFit(most, players, withoutScripts, scripts))
     }
 
-    /** The list of scripts can also be opened in the game. The start without them cannot, so that one always stays. */
-    fun <T> thatFit(most: Int, characters: List<T>, withoutScripts: T, scripts: T): List<T> =
-        (characters.take((most - 1).coerceAtLeast(0)) + withoutScripts + scripts).take(most.coerceAtLeast(1))
+    /** The list of scripts can also be opened in the game. The start without them cannot, so that one is always among those seen. */
+    fun <T> thatFit(most: Int, characters: List<T>, withoutScripts: T, scripts: T): List<T> {
+        val first = characters.take((minOf(most, SEEN) - 1).coerceAtLeast(0))
+        return (first + withoutScripts + characters.drop(first.size) + scripts).take(most.coerceAtLeast(1))
+    }
 }
 
 /** Portraits as they show on the home screen. Without one there is the first letter of the name on a disc. */

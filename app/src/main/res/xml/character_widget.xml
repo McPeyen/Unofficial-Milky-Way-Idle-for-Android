@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Three cells by one, from two by one up to about four by two -->
+<!-- Four cells by one, from two by one up to about four by two -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/character_widget"
     android:previewImage="@drawable/character_widget_preview"
-    android:minWidth="180dp"
+    android:minWidth="250dp"
     android:minHeight="40dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="40dp"
-    android:targetCellWidth="3"
+    android:targetCellWidth="4"
     android:targetCellHeight="1"
-    android:maxResizeWidth="290dp"
+    android:maxResizeWidth="420dp"
     android:maxResizeHeight="160dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"

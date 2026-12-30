@@ -10,20 +10,30 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
+import androidx.core.os.BundleCompat
 
 /** The player's characters side by side on the home screen. Drawn only when something about it has changed, never on a clock. */
 class CharacterWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val turn = goAsync()
+        (context.applicationContext as McMilkyWayIdle).home.queue {
+            try { draw(context, manager, ids) } finally { turn.finish() }
+        }
+    }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
-        draw(context, manager, intArrayOf(id))
+        onUpdate(context, manager, intArrayOf(id))
 
     companion object {
+        private const val MOST_SIZES = 16 // more would throw
+
         fun component(context: Context) = ComponentName(context, CharacterWidget::class.java)
 
         fun update(context: Context) {
@@ -36,6 +46,12 @@ class CharacterWidget : AppWidgetProvider() {
             val tiles = CharacterTiles(context, CharacterStore(context))
             for (id in ids) {
                 val options = manager.getAppWidgetOptions(id)
+                val exact = if (Build.VERSION.SDK_INT < 31) null
+                    else BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.distinct()
+                if (Build.VERSION.SDK_INT >= 31 && !exact.isNullOrEmpty()) {
+                    manager.updateAppWidget(id, RemoteViews(exact.take(MOST_SIZES).associateWith { tiles.views(it.width.toInt(), it.height.toInt()) }))
+                    continue
+                }
                 fun size(key: String, other: Int) = options.getInt(key).takeIf { it > 0 } ?: other
                 val upright = tiles.views(size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180), size(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 40))
                 val sideways = tiles.views(size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 180), size(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 40))
@@ -55,7 +71,7 @@ internal data class TileFit(val portrait: Float, val text: Float?, val side: Flo
 
         /** [widest] is the width of the longest name in text of size 1 */
         fun of(width: Int, height: Int, count: Int, widest: Float, fontScale: Float): TileFit {
-            val side = minOf(8f, height / 10f)
+            val side = minOf(8f, height / 10f, width / 25f)
             val across = (width - 2 * side) / count - 2 * BESIDE
             val down = height - 2 * side
             val text = minOf(12 * fontScale, (across - 2) / widest, (down - SMALL) / LINE).takeIf { it >= READABLE }

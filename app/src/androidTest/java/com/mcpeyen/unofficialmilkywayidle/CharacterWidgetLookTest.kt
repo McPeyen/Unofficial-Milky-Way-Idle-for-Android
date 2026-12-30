@@ -47,7 +47,7 @@ class CharacterWidgetLookTest {
         listOf(GameCharacter(1, "Marigold")),
         listOf(GameCharacter(1, "Marigold"), GameCharacter(2, "奶牛奶牛")),
         listOf(GameCharacter(1, "Pip"), GameCharacter(2, "John Appleseed"), GameCharacter(3, "WWWWWWWWWWWWWWWW")),
-        listOf(GameCharacter(1, "Pip"), GameCharacter(2, "Marigold"), GameCharacter(3, "Benchy")),
+        listOf(GameCharacter(1, "Pip"), GameCharacter(2, "Marigold"), GameCharacter(3, "Benchy"), GameCharacter(4, "Buttercup")),
     )
 
     @Before fun start() { folder.deleteRecursively() }
@@ -129,7 +129,7 @@ class CharacterWidgetLookTest {
                     faults += "cut off: ${view.text}"
                 if (view.id == R.id.tile_name && view.textSize < 8.9f * density) faults += "too small to read: ${view.text}"
             }
-            if (view is ImageView && view.id == R.id.tile_portrait && minOf(view.width, view.height) < 25 * density) faults += "portrait of ${view.width / density} x ${view.height / density}"
+            if (view is ImageView && view.id == R.id.tile_portrait && minOf(view.width, view.height) < (if (cast.size == 4) 19 else 25) * density) faults += "portrait of ${view.width / density} x ${view.height / density}"
             if (view is ViewGroup) for (i in 0 until view.childCount) view.getChildAt(i).let { walk(it, left + it.left, top + it.top) }
         }
         walk(root, 0, 0)

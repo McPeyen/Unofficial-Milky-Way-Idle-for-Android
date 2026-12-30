@@ -78,7 +78,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
     private lateinit var scripts: ScriptRepository
     private lateinit var sounds: GameSounds
-    private val characters by lazy { CharacterStore(this) }
+    private val home get() = (application as McMilkyWayIdle).home
     private var gameShowing = false
     private var watchable = false
     /** The colour of the page's own header line and bar, when it shows them */
@@ -166,7 +166,7 @@ class MainActivity : AppCompatActivity() {
         applyBars()
         settings.prefs.registerOnSharedPreferenceChangeListener(onSetting)
         onBackPressedDispatcher.addCallback(this, onBack)
-        publishShortcuts()
+        home.queue { CharacterShortcuts.publish(applicationContext) }
 
         withoutScripts = savedInstanceState?.getBoolean(WITHOUT_SCRIPTS) ?: (intent.action == ACTION_WITHOUT_SCRIPTS)
         // Android keeps the intent, and by the time it is brought up again the player may be on another character
@@ -232,7 +232,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
-        reportVolume()
+        configurePage() // the volume and the launcher can have changed meanwhile
         opening = false
         updateFloating()
         showUpdate()
@@ -303,7 +303,7 @@ class MainActivity : AppCompatActivity() {
 
     private suspend fun registerScripts() {
         val revision = scripts.revision.value
-        val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, pageConfig().put("characters", characters.read().toJson())) }
+        val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, pageConfig().put("characters", CharacterStore(this@MainActivity).read().toJson())) }
         val own = try {
             if (withoutScripts) emptyList() else engine?.documentStartScripts().orEmpty().map { it.source }
         } catch (e: CancellationException) {
@@ -515,9 +515,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 soundOfferUntil = 0L
             }
-            "characters" -> CharacterMessage.list(message)?.let { if (characters.replace(origin, it)) showCharacters() }
-            "character" -> CharacterMessage.character(message)?.let {
-                if (characters.update(origin, it, CharacterMessage.look(message), CharacterMessage.picture(message))) showCharacters()
+            "characters" -> CharacterMessage.list(message)?.let { all -> home.change { it.replace(origin, all) } }
+            "character" -> CharacterMessage.character(message)?.let { one ->
+                home.change { it.update(origin, one, CharacterMessage.look(message), CharacterMessage.picture(message)) }
             }
             "addWidget" -> if (hasWindowFocus() && !overlay.floating) {
                 getSystemService<AppWidgetManager>()?.requestPinAppWidget(CharacterWidget.component(this), null, null)
@@ -540,11 +540,6 @@ class MainActivity : AppCompatActivity() {
             if (settings.gameStarts < OFFER_AFTER) settings.gameStarts++
         }
         if (settings.gameStarts >= OFFER_AFTER) js("window.__mwiApp&&window.__mwiApp.offerSound()")
-    }
-
-    private fun showCharacters() {
-        CharacterWidget.update(this)
-        publishShortcuts()
     }
 
     private inner class PageClient : WebViewClient() {
@@ -815,10 +810,6 @@ class MainActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyBars()
-    }
-
-    private fun publishShortcuts() {
-        lifecycleScope.launch(Dispatchers.IO) { CharacterShortcuts.publish(applicationContext) } // it packs pictures
     }
 
     companion object {

@@ -32,7 +32,7 @@ internal data class Characters(val origin: String, val list: List<GameCharacter>
         .put("list", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("look", it.look) }))
 
     companion object {
-        const val MOST = 3
+        const val MOST = 4 // the slots on the game's own page
         val NONE = Characters("", emptyList())
 
         fun fromJson(json: JSONObject?): Characters {

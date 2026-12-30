@@ -37,9 +37,11 @@ class McMilkyWayIdle : Application() {
         pages.firstOrNull()?.let { if (on) it.resumeTimers() else it.pauseTimers() } // for every page of the app
     }
 
+    internal val home by lazy { HomeScreen(this) }
+
     // A field, because the preferences only hold on to it weakly
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == AppSettings.KEY_THEME) CharacterWidget.update(this)
+        if (key == AppSettings.KEY_THEME) home.refresh()
     }
 
     override fun onCreate() {
