@@ -31,7 +31,8 @@ class GameSounds(
     private var loading: Job? = null
     private var pool: SoundPool? = null
     private var queue: SoundQueue? = null
-    private var wanted = "" // the stream the page has asked for
+    internal var wanted = "" // the stream the page has asked for
+        private set
     private var flowing = "" // the one that is heard, on this voice of the pool and this loud
     private var voice = 0
     private var level = 0f

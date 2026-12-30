@@ -45,17 +45,17 @@ function load(t) {
         console: { warn: noop, error: (...args) => errors.push(args) }, navEntries: () => links, QUIET: ['milking', 'inventory', 'combat'],
     };
     ctx.window = ctx;
-    const { app, layers } = runInNewContext(`(function(){'use strict'; const config = {};
+    const { app, layers, streams } = runInNewContext(`(function(){'use strict'; const config = {}, streams = [], stream = (id) => streams.push(id);
         ${read('core')}
         ${read('float')}
-        return { app, layers };
+        return { app, layers, streams };
     })()`, ctx);
     const info = { action: 'Cheese', progress: { value: 0.4 }, endsAt: 107000, idle: false };
     app.status = () => info;
     const round = () => { changed(); t.mock.timers.tick(root.classList.has('mwa-float') ? 500 : 200); };
     round();
     t.after(() => assert.deepEqual(errors, []));
-    return { app, layers, info, root, body, events, ctx, nodes, clicks, links, round,
+    return { app, layers, streams, info, root, body, events, ctx, nodes, clicks, links, round,
         reports: () => messages.filter((m) => m.type === 'watch').map((m) => m.ok) };
 }
 
@@ -87,6 +87,13 @@ test('a replacement page can be told to float before the game appears', (t) => {
     assert.ok(root.classList.has('mwa-float'));
     nodes.delete(panel); round();
     assert.ok(!root.classList.has('mwa-float'));
+});
+
+test('the endless sound ends with the large page, so that it is asked for anew afterwards', (t) => {
+    const { app, streams, round } = load(t);
+    assert.equal(streams.join('|'), '');
+    app.floating(true); round(); app.floating(false); app.floating(true);
+    assert.deepEqual([...streams], ['', '']);
 });
 
 test('a fight borrows Combat once and goes back by key even when the game replaces a link', (t) => {

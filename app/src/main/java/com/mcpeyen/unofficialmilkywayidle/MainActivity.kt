@@ -77,7 +77,8 @@ import java.io.IOException
 class MainActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
     private lateinit var scripts: ScriptRepository
-    private lateinit var sounds: GameSounds
+    internal lateinit var sounds: GameSounds
+        private set
     private val home get() = (application as McMilkyWayIdle).home
     private var gameShowing = false
     private var watchable = false
@@ -475,7 +476,7 @@ class MainActivity : AppCompatActivity() {
         applyBars()
     }
 
-    private fun onPageMessage(raw: String, origin: String, reply: (String) -> Unit) {
+    internal fun onPageMessage(raw: String, origin: String, reply: (String) -> Unit) {
         val message = parsePageMessage(raw) ?: return
         when (message.optString("type")) {
             "start" -> {
@@ -512,7 +513,7 @@ class MainActivity : AppCompatActivity() {
             "haptic" -> haptic(message.optString("kind"))
             "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
                 message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
-            "stream" -> if (!overlay.floating) sounds.stream(message.optString("id"))
+            "stream" -> sounds.stream(if (overlay.floating) "" else message.optString("id")) // its end counts everywhere
             "viewAnswer" -> (message.opt("mobile") as? Boolean)?.let { if (viewAsked && !settings.viewOffered) settings.mobileView = it }
             "soundOffered" -> if (gameShowing && !overlay.floating && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
                 settings.soundOffered = true
@@ -788,6 +789,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             updateFloating()
             if (hasWindowFocus()) { offerView(); offerSound(); showUpdate() }
+            sounds.stream("")
         }
         applyBars()
         ViewCompat.requestApplyInsets(root)

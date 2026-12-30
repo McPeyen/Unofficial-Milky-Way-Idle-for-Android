@@ -112,6 +112,7 @@
         on() {
             scale();
             document.documentElement.classList.add('mwa-float');
+            stream(''); // so that it is asked for anew afterwards
             addEventListener('resize', scale);
             timer = setInterval(refresh, 500);
             watchEvery = 1000; // nothing can be pressed in there, and it gets the two slowest cores
