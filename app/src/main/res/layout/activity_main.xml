@@ -11,6 +11,17 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <TextView
+        android:id="@+id/floating_status"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/shell_navy"
+        android:gravity="center"
+        android:padding="8dp"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <FrameLayout
         android:id="@+id/shell_overlay"
         android:layout_width="match_parent"

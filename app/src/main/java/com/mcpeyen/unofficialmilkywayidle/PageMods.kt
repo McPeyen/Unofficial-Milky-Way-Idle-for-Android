@@ -7,7 +7,7 @@ import android.net.Uri
 object PageMods {
     private val FILES = listOf(
         "core.js", "frame.js", "theme.js", "notify.js", "layout.js", "header.js", "chat.js", "dialogs.js", "theatre.js",
-        "celebrate.js", "feel.js", "queue.js", "menu.js", "save.js",
+        "celebrate.js", "feel.js", "queue.js", "float.js", "menu.js", "save.js",
     )
 
     fun source(context: Context, settings: AppSettings, notifications: String): String {

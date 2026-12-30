@@ -170,6 +170,9 @@
     <string name="alerts_not_allowed">Notifications are off, so alerts can\'t reach you</string>
     <string name="alerts_allow">Allow notifications</string>
     <string name="alerts_open_settings">Open notification settings</string>
+    <string name="floating">Floating window</string>
+    <string name="floating_summary">Keep watching in a small window when you leave the app.</string>
+    <string name="floating_problem">Open the app to check the game.</string>
     <string name="background_mode">Stay connected in the background</string>
     <string name="background_mode_summary">Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running, with a permanent notification and more battery use. The two reminders below take a break meanwhile.</string>
     <string name="queue_channel">Queue and offline limit</string>

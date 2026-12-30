@@ -2,12 +2,14 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** The app's own switches. Scripts keep their settings in the page; these belong to the shell around it. */
 class AppSettings(context: Context) {
+    val supportsFloating = context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
@@ -20,6 +22,10 @@ class AppSettings(context: Context) {
     var frame: Boolean
         get() = prefs.getBoolean(KEY_FRAME, true)
         set(value) = prefs.edit { putBoolean(KEY_FRAME, value) }
+
+    var floating: Boolean
+        get() = supportsFloating && prefs.getBoolean(KEY_FLOATING, false)
+        set(value) = prefs.edit { putBoolean(KEY_FLOATING, value) }
 
     /** Full-screen effects for level-ups and rare drops */
     var celebrations: Boolean
@@ -108,6 +114,7 @@ class AppSettings(context: Context) {
     fun toPageConfig(): JSONObject = JSONObject()
         .put("bottomNav", bottomNav)
         .put("frame", frame)
+        .put("floating", floating)
         .put("celebrations", celebrations)
         .put("haptics", haptics)
         .put("fightHaptics", fightHaptics)
@@ -142,6 +149,7 @@ class AppSettings(context: Context) {
     companion object {
         const val KEY_BOTTOM_NAV = "bottom_nav"
         const val KEY_FRAME = "frame"
+        const val KEY_FLOATING = "floating"
         const val KEY_CELEBRATIONS = "celebrations"
         const val KEY_HAPTICS = "haptics"
         const val KEY_SOUND = "sound"
