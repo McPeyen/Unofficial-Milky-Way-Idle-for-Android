@@ -1,5 +1,12 @@
 package com.mcpeyen.unofficialmilkywayidle
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -74,9 +81,29 @@ internal fun File.installAs(target: File) {
 internal fun digest(bytes: ByteArray): String =
     Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
 
+private val integrity = Regex("""^(sha-?(?:256|384|512|1)|md5)[-=](.*)$""", RegexOption.IGNORE_CASE)
+
+private fun hashes(value: String) = value.substringAfter('#', "").split(',', ';')
+    .mapNotNull { integrity.matchEntire(it.trim()) }
+
+private fun verifies(bytes: ByteArray, checks: List<MatchResult>): Boolean = checks.all { check ->
+    val (_, name, expected) = check.groupValues
+    val algorithm = name.uppercase().replace("-", "").replace("SHA", "SHA-")
+    val actual = MessageDigest.getInstance(algorithm).digest(bytes)
+    if (expected.length == actual.size * 2) {
+        expected.all { it.digitToIntOrNull(16) != null } && actual.indices.all { i ->
+            expected.substring(i * 2, i * 2 + 2).toIntOrNull(16) == (actual[i].toInt() and 255)
+        }
+    } else {
+        val base64 = expected.replace('-', '+').replace('_', '/')
+        runCatching { Base64.getDecoder().decode(base64).contentEquals(actual) }.getOrDefault(false)
+    }
+}
+
 internal class ScriptFiles(root: File, private val downloader: ScriptDownloader) {
     private val scripts = File(root, "scripts")
     private val cache = File(root, "script_dependencies")
+    private val downloads = Semaphore(4)
 
     fun initialize() {
         for (dir in listOf(scripts, cache)) {
@@ -128,7 +155,7 @@ internal class ScriptFiles(root: File, private val downloader: ScriptDownloader)
         if (!cache.isDirectory && !cache.mkdirs() && !cache.isDirectory) throw IOException("Cache unavailable")
         val hash = digest(bytes)
         val target = cached(url, hash)
-        if (target.length() != bytes.size.toLong() || !target.isFile) {
+        if (!target.isFile || target.length() != bytes.size.toLong() || digest(target.readBytes()) != hash) {
             val temp = File.createTempFile("dependency-", ".tmp", cache)
             try {
                 temp.writeBytes(bytes)
@@ -147,22 +174,59 @@ internal class ScriptFiles(root: File, private val downloader: ScriptDownloader)
         cache.listFiles()?.forEach { if (it !in keep) it.delete() }
     }
 
-    fun fetchDependencies(meta: ScriptMetadata, base: String, previous: Map<String, String>): Map<String, String> {
+    // Older configurations used the complete URL as both the pin key and cache key.
+    fun migratePins(pins: Map<String, String>): Map<String, String> = pins.entries.associate { (url, hash) ->
+        val clean = url.substringBefore('#')
+        if (clean != url) {
+            val old = cached(url, hash)
+            if (old.isFile && !cached(clean, hash).isFile) cache(clean, old.readBytes())
+        }
+        clean to hash
+    }
+
+    suspend fun fetchDependencies(
+        meta: ScriptMetadata, base: String, previous: Map<String, String>
+    ): Map<String, String> = coroutineScope {
         val urls = meta.dependencies(base)
         val libraries = meta.requires.map { urls.getValue(it) }.toSet()
-        return urls.values.distinct().associateWith { url ->
-            val temp = temporary()
-            try {
-                val mime = downloader.download(url, temp)
-                if (url in libraries) ScriptMetadata.validate(temp.readText(), mime)
-                if (temp.length() == 0L) throw IOException("Empty response")
-                cache(url, temp.readBytes())
-            } catch (e: Exception) {
-                previous[url]?.takeIf { cached(url, it).length() > 0 }
-                    ?: throw ScriptFailure(ScriptResult.Reason.DEPENDENCY, "Dependency $url failed: " + e.message)
-            } finally {
-                temp.delete()
+        urls.keys.groupBy { urls.getValue(it) }.map { (url, declarations) ->
+            async(Dispatchers.IO) {
+                downloads.withPermit {
+                    url to fetchDependency(url, declarations.flatMap(::hashes), url in libraries, previous[url])
+                }
             }
+        }.awaitAll().toMap()
+    }
+
+    private fun fetchDependency(url: String, checks: List<MatchResult>, library: Boolean, previous: String?): String {
+        fun usable(hash: String): Boolean {
+            val file = cached(url, hash)
+            if (file.length() == 0L) return false
+            val bytes = file.readBytes()
+            if (digest(bytes) != hash || !verifies(bytes, checks)) return false
+            return !library || runCatching { ScriptMetadata.validate(bytes.toString(Charsets.UTF_8)) }.isSuccess
+        }
+        if (checks.isNotEmpty()) {
+            if (previous != null && usable(previous)) return previous
+            val prefix = digest(url.toByteArray()) + "-"
+            val candidates = cache.list().orEmpty().filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
+            candidates.firstOrNull { it != previous && usable(it) }?.let { return it }
+        }
+        val temp = temporary()
+        try {
+            val mime = downloader.download(url, temp)
+            if (temp.length() == 0L) throw IOException("Empty response")
+            val bytes = temp.readBytes()
+            if (!verifies(bytes, checks)) throw IOException("Integrity mismatch")
+            if (library) ScriptMetadata.validate(bytes.toString(Charsets.UTF_8), mime)
+            return cache(url, bytes)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (checks.isEmpty() && previous != null && usable(previous)) return previous
+            throw ScriptFailure(ScriptResult.Reason.DEPENDENCY, "Dependency $url failed: " + e.message)
+        } finally {
+            temp.delete()
         }
     }
 
@@ -170,13 +234,17 @@ internal class ScriptFiles(root: File, private val downloader: ScriptDownloader)
         ScriptMetadata.validate(source)
         val meta = ScriptMetadata.parse(source)
         val urls = meta.dependencies(info.url)
-        fun read(value: String): File {
+        fun read(value: String): ByteArray {
             val url = urls.getValue(value)
-            return pins[url]?.let { cached(url, it) }?.takeIf { it.length() > 0 }
-                ?: throw ScriptFailure(ScriptResult.Reason.DEPENDENCY, "Missing dependency $url")
+            val hash = pins[url]
+            val bytes = hash?.let { cached(url, it) }?.takeIf { it.length() > 0 }?.readBytes()
+            if (bytes == null || digest(bytes) != hash || !verifies(bytes, hashes(value))) {
+                throw ScriptFailure(ScriptResult.Reason.DEPENDENCY, "Missing or damaged dependency $url")
+            }
+            return bytes
         }
-        val libraries = meta.requires.map { read(it).readText().also { js -> ScriptMetadata.validate(js) } }
-        val resources = meta.resources.mapValues { read(it.value).readBytes() }
+        val libraries = meta.requires.map { read(it).toString(Charsets.UTF_8).also { js -> ScriptMetadata.validate(js) } }
+        val resources = meta.resources.mapValues { read(it.value) }
         return ScriptSource(info, meta, source, libraries, resources)
     }
 }

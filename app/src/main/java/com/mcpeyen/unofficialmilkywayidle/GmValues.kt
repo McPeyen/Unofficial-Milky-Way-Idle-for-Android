@@ -1,6 +1,7 @@
 package com.mcpeyen.unofficialmilkywayidle
 
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDoneException
 import android.util.Log
 import org.json.JSONObject
 import java.io.Closeable
@@ -8,8 +9,24 @@ import java.io.File
 import java.net.URI
 
 internal class GmValues(private val file: File) : Closeable {
-    private val db by lazy { SQLiteDatabase.openOrCreateDatabase(file, null) }
+    private var connection: SQLiteDatabase? = null
+    private val db get() = connection ?: SQLiteDatabase.openOrCreateDatabase(file, null).also { connection = it }
+    private val observers = mutableMapOf<GmBridge, (String, List<Change>) -> Unit>()
 
+    data class Change(val key: String, val old: String?, val new: String?)
+
+    @Synchronized
+    fun attach(owner: GmBridge, notify: (String, List<Change>) -> Unit) {
+        observers[owner] = notify
+    }
+
+    @Synchronized
+    fun detach(owner: GmBridge) {
+        observers.remove(owner)
+        if (observers.isEmpty()) close()
+    }
+
+    @Synchronized
     fun initialize(
         scripts: List<ScriptInfo>,
         legacy: File,
@@ -45,6 +62,7 @@ internal class GmValues(private val file: File) : Closeable {
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            if (observers.isEmpty()) close()
         }
     }
 
@@ -84,24 +102,61 @@ internal class GmValues(private val file: File) : Closeable {
         }
     }
 
+    // A single large string (e.g. game data) may not fit in a CursorWindow.
+    @Synchronized
     fun get(filename: String, key: String): String? =
-        db.rawQuery("SELECT json FROM gm_values WHERE filename=? AND key=?", arrayOf(filename, key)).use {
-            if (it.moveToFirst()) it.getString(0) else null
+        db.compileStatement("SELECT json FROM gm_values WHERE filename=? AND key=?").use {
+            it.bindString(1, filename)
+            it.bindString(2, key)
+            try { it.simpleQueryForString() } catch (_: SQLiteDoneException) { null }
         }
 
+    @Synchronized
+    fun read(filename: String, names: List<String>?): Map<String, String> = buildMap {
+        for (name in names ?: keys(filename)) get(filename, name)?.let { put(name, it) }
+    }
+
+    @Synchronized
+    fun change(owner: GmBridge, filename: String, updates: Map<String, String?>): List<Change> {
+        val changes = mutableListOf<Change>()
+        db.beginTransaction()
+        try {
+            for ((key, value) in updates) {
+                val old = get(filename, key)
+                if (value == old) continue
+                if (value == null) delete(filename, key) else put(filename, key, value)
+                changes.add(Change(key, old, value))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        if (changes.isNotEmpty()) {
+            for ((other, notify) in observers) if (other !== owner) notify(filename, changes)
+        }
+        return changes
+    }
+
+    @Synchronized
     fun put(filename: String, key: String, json: String) {
         db.execSQL("INSERT OR REPLACE INTO gm_values VALUES (?, ?, ?)", arrayOf(filename, key, json))
     }
 
+    @Synchronized
     fun delete(filename: String, key: String) {
         db.delete("gm_values", "filename=? AND key=?", arrayOf(filename, key))
     }
 
+    @Synchronized
     fun keys(filename: String): List<String> = buildList {
         db.rawQuery("SELECT key FROM gm_values WHERE filename=?", arrayOf(filename)).use { rows ->
             while (rows.moveToNext()) add(rows.getString(0))
         }
     }
 
-    override fun close() = db.close()
+    @Synchronized
+    override fun close() {
+        connection?.close()
+        connection = null
+    }
 }

@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -44,6 +45,14 @@ class UserScriptManager internal constructor(
     internal val values = GmValues(File(root, "gm-values.db"))
     private val changes = MutableStateFlow(0)
     override val revision = changes.asStateFlow()
+    private val errors = MutableStateFlow<Map<String, String>>(emptyMap())
+    override val runErrors = errors.asStateFlow()
+    private var enabledMetadata: List<ScriptMetadata>? = null
+
+    internal fun report(filename: String, message: String?) {
+        errors.update { if (message == null) it - filename else it + (filename to message.take(300)) }
+    }
+
     private lateinit var entries: List<ScriptEntry>
     private val removedEntries = mutableMapOf<String, ScriptEntry>()
     private var asset: String? = null
@@ -97,9 +106,11 @@ class UserScriptManager internal constructor(
         val seeded = if (old == null) initial + bundle else initial.map { if (it === old) bundle else it }
         val imported = mutableMapOf<String, String>()
         values.initialize(seeded.map { it.info }, legacy, ::read) { url, bytes ->
-            if (bytes.isNotEmpty()) imported[url] = files.cache(url, bytes)
+            val clean = url.substringBefore('#')
+            if (bytes.isNotEmpty()) imported[clean] = files.cache(clean, bytes)
         }
-        val ready = if (imported.isEmpty()) seeded else seeded.map { entry ->
+        val migrated = seeded.map { it.copy(pins = files.migratePins(it.pins)) }
+        val ready = if (imported.isEmpty()) migrated else migrated.map { entry ->
             val urls = runCatching {
                 read(entry.info)?.let { ScriptMetadata.parse(it).dependencies(entry.info.url).values }
             }.getOrNull().orEmpty()
@@ -130,20 +141,37 @@ class UserScriptManager internal constructor(
             next.filter { it.info.isEnabled }.map { it.id }
         config.write(next)
         entries = next
-        if (orderChanged || contentChanged) changes.value++
+        if (orderChanged || contentChanged) {
+            enabledMetadata = null
+            changes.value++
+        }
     }
 
     override suspend fun all() = locked { entries.map { it.info } }
 
     override suspend fun content(filename: String) = locked { find(filename)?.let { read(it.info) } }
 
-    internal suspend fun sources(): List<ScriptSource> = locked {
-        val result = mutableListOf<ScriptSource>()
+    internal suspend fun sources(): List<ScriptSource> = mapSources { it }
+
+    internal suspend fun metadata(): List<ScriptMetadata> = locked {
+        enabledMetadata ?: loadSources { it.metadata }
+    }
+
+    internal suspend fun <T> mapSources(transform: (ScriptSource) -> T): List<T> = locked {
+        loadSources(transform)
+    }
+
+    // Release each library and resource as soon as its wrapper has been built.
+    private fun <T> loadSources(transform: (ScriptSource) -> T): List<T> {
+        val result = mutableListOf<T>()
+        val metadata = mutableListOf<ScriptMetadata>()
         val next = entries.map { entry ->
             if (!entry.info.isEnabled) return@map entry
             try {
                 val body = read(entry.info) ?: throw IOException("Script unavailable")
-                result.add(files.prepare(entry.info, body, entry.pins))
+                val source = files.prepare(entry.info, body, entry.pins)
+                result.add(transform(source))
+                metadata.add(source.metadata)
                 entry
             } catch (e: Exception) {
                 Log.w("Scripts", "Cannot load ${entry.info.name}", e)
@@ -152,7 +180,8 @@ class UserScriptManager internal constructor(
             }
         }
         if (next != entries) runCatching { save(next) }.onFailure { Log.e("Scripts", "Saving load errors", it) }
-        result
+        enabledMetadata = metadata
+        return result
     }
 
     override suspend fun addFromUrl(url: String, name: String?, enabled: Boolean) =
@@ -264,6 +293,7 @@ class UserScriptManager internal constructor(
                 val effective = info.isEnabled && (changed || old == null || old.name != info.name || old.url != base)
                 if (before.content != body) replace(temp, files.script(id)) { save(list, effective) }
                 else save(list, effective)
+                if (changed) report(id, null)
             }
             ScriptResult.Ok(info, changed)
         } catch (e: CancellationException) {
@@ -322,6 +352,7 @@ class UserScriptManager internal constructor(
         val entry = find(filename)?.takeUnless { it.info.isBundled } ?: return@locked null
         val removed = RemovedScript(entry.info, read(entry.info).orEmpty(), entries.indexOf(entry))
         save(entries - entry)
+        report(filename, null)
         removedEntries[filename] = entry
         files.script(filename).delete()
         removed

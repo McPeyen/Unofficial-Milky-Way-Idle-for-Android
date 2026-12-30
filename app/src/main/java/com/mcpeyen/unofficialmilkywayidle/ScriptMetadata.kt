@@ -63,7 +63,9 @@ internal class ScriptMetadata private constructor(
     fun dependencies(base: String): Map<String, String> =
         (requires + resources.values).associateWith { value ->
             val url = runCatching {
-                if (base.isBlank()) value else URI(base).resolve(value).toString()
+                val path = value.substringBefore('#')
+                require(path.isNotBlank())
+                if (base.isBlank()) path else URI(base).resolve(path).toString()
             }.getOrNull()
             if (value.isBlank() || url == null || ScriptUrls.http(url) == null) {
                 throw ScriptFailure(ScriptResult.Reason.DEPENDENCY, "Invalid dependency URL $value")
@@ -71,8 +73,36 @@ internal class ScriptMetadata private constructor(
             url
         }
 
-    val positives get() = all("match").map(ScriptPatterns::match) + all("include").map(ScriptPatterns::glob)
-    val negatives get() = all("exclude-match").map(ScriptPatterns::match) + all("exclude").map(ScriptPatterns::glob)
+    val positives by lazy { all("match").map(ScriptPatterns::match) + all("include").map(ScriptPatterns::glob) }
+    val negatives by lazy { all("exclude-match").map(ScriptPatterns::match) + all("exclude").map(ScriptPatterns::glob) }
+
+    fun origins() = (all("match") + all("include")).flatMapTo(linkedSetOf(), ScriptPatterns::origins)
+
+    private val named by lazy {
+        fun specific(key: String) = all(key).filter { ScriptPatterns.origins(it).isNotEmpty() }
+        specific("match").map(ScriptPatterns::match) + specific("include").map(ScriptPatterns::glob)
+    }
+
+    /** True for a page the script asks for by name, false for one it only reaches because it runs everywhere */
+    fun names(url: String): Boolean = matches(url) && normalized(url).let { href -> named.any { test(it, href) } }
+
+    fun matches(url: String): Boolean {
+        val href = normalized(url)
+        return (positives.isEmpty() || positives.any { test(it, href) }) && negatives.none { test(it, href) }
+    }
+
+    private fun normalized(url: String): String =
+        runCatching {
+            val uri = URI(url)
+            val host = uri.host ?: return@runCatching url
+            val port = if (uri.port == -1 || uri.port == uri.toURL().defaultPort) "" else ":" + uri.port
+            uri.scheme.lowercase() + "://" + host.lowercase() + port + uri.rawPath.ifEmpty { "/" } +
+                (uri.rawQuery?.let { "?$it" } ?: "") + (uri.rawFragment?.let { "#$it" } ?: "")
+        }.getOrDefault(url)
+
+    private fun test(pattern: String, href: String) = runCatching {
+        Regex(pattern).containsMatchIn(if ('#' in pattern) href else href.substringBefore('#'))
+    }.getOrDefault(false)
 
     companion object {
         private val start = Regex("""(?m)^[\t ]*//[ \t]*==UserScript==""")
@@ -115,22 +145,60 @@ internal object ScriptPatterns {
         }
     }
 
-    fun glob(value: String): String =
-        if (value.length >= 2 && value.startsWith('/') && value.endsWith('/')) value.drop(1).dropLast(1)
-        else "^" + escape(value) + "$"
+    private val site = Regex("""^(?:(\*|http\*?|https|file|ftp):)?//([^/?#]*)(.*)$""", RegexOption.IGNORE_CASE)
 
-    fun match(value: String): String {
+    private fun split(value: String): MatchResult? {
+        if (value.startsWith("//") || "://" in value) return site.matchEntire(value)
+        if (value.startsWith('/') || '.' !in value.substringBefore('/')) return null
+        return site.matchEntire("//$value")
+    }
+
+    fun glob(value: String) = pattern(value.trim(), true)
+    fun match(value: String) = pattern(value.trim(), false)
+
+    private fun pattern(value: String, include: Boolean): String {
         if (value == "<all_urls>" || value == "*") return """^(?:https?|file|ftp)://"""
-        val parts = Regex("""^(\*|https?|file|ftp)://([^/]*)(/.*)?$""").matchEntire(value)
-            ?: return "(?!)"
-        val (_, scheme, host, path) = parts.groupValues
-        val protocol = if (scheme == "*") "https?" else scheme
-        val domain = when {
-            host == "*" -> "[^/?#]+"
-            host.startsWith("*.") -> """(?:[^./:?#]+\.)*""" + escape(host.drop(2).lowercase())
-            '*' in host -> return "(?!)"
-            else -> escape(host.lowercase())
+        if (value.length >= 2 && value.startsWith('/') && !value.startsWith("//") && value.endsWith('/')) {
+            return value.drop(1).dropLast(1)
         }
-        return "^$protocol://$domain" + """(?::\d+)?""" + escape(path.ifEmpty { "/*" }) + "(?:#.*)?$"
+        val parts = split(value) ?: return "^" + escape(value) + "$"
+        val (_, scheme, authority, path) = parts.groupValues
+        val protocol = when (scheme.lowercase()) {
+            "", "*", "http*" -> "https?"
+            else -> scheme.lowercase()
+        }
+        val host = authority.lowercase()
+        if (include && host == "*") return "^$protocol://.*" + escape(path) + "$"
+        val wildcard = host.startsWith("*.")
+        val suffix = host.removePrefix("*.")
+        // Keep '#' literal only for patterns which explicitly target the fragment.
+        var domain = escape(suffix).replace(".*", """[^/:?\x23]*""")
+        if (include && suffix.endsWith(".tld")) {
+            domain = domain.removeSuffix("""\.tld""") + """(?:\.[a-z]{2,}){1,2}"""
+        }
+        if (wildcard) domain = """(?:[^./:?\x23]+\.)*""" + domain
+        val port = if (':' in host) "" else """(?::\d+)?"""
+        val tail = if (path.startsWith('/')) escape(path) else "/.*" + escape(path)
+        return "^$protocol://$domain$port$tail$"
+    }
+
+    fun origins(value: String): Set<String> {
+        val parts = split(value.trim()) ?: return emptySet()
+        val (_, scheme, authority) = parts.groupValues
+        if (scheme.lowercase() !in setOf("", "*", "http*", "https")) return emptySet()
+        val host = authority.substringBefore(':').lowercase()
+        val port = authority.substringAfter(':', "")
+        if (port.isNotEmpty() && port != "*" && port.toIntOrNull() !in 1..65535) return emptySet()
+        val fixed = if ('*' in host) host.substringAfterLast('*').substringAfter('.', "") else host
+        val labels = fixed.split('.')
+        if (labels.size < 2 || labels.last() == "tld" || labels.last().all { it.isDigit() } ||
+            labels.any { !it.matches(Regex("[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")) }) return emptySet()
+        if (labels.size == 2 && labels.last().length == 2 &&
+            labels.first() in setOf("co", "com", "org", "net", "gov", "ac", "edu")) return emptySet()
+        val target = fixed + if (port in setOf("", "*", "443")) "" else ":$port"
+        return buildSet {
+            if ('*' !in host || host == "*.$fixed") add("https://$target")
+            if ('*' in host) add("https://*.$target")
+        }
     }
 }

@@ -16,7 +16,10 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 // The initiating frame pulls events. evaluateJavascript would always target the top document.
-internal class GmRequests : Closeable {
+internal class GmRequests(
+    private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+) : Closeable {
+    @Volatile var userAgent: String? = null
     private val workers = ThreadPoolExecutor(4, 4, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(32))
         .apply { allowCoreThreadTimeOut(true) }
     private val timer = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
@@ -118,12 +121,18 @@ internal class GmRequests : Closeable {
         private fun runRequest() {
             var url = URL(details.getString("url"))
             var method = details.optString("method").ifBlank { "GET" }.uppercase()
+            val cookies = if (details.optBoolean("anonymous")) null else CookieManager.getInstance()
+            val redirect = details.optString("redirect")
+            val data = if (details.isNull("data")) null else {
+                val raw = details.getString("data")
+                if (details.optBoolean("base64")) Base64.getDecoder().decode(raw) else raw.toByteArray()
+            }
             var sendAuth = true
             repeat(11) {
                 if (done) return
                 // Browsers allow characters such as | and {} that java.net.URI refuses, so check the parts instead.
                 require(url.protocol in setOf("http", "https") && url.host.isNotEmpty() && url.userInfo == null)
-                val http = url.openConnection() as HttpURLConnection
+                val http = open(url)
                 connection = http
                 try {
                     if (done) return
@@ -132,38 +141,32 @@ internal class GmRequests : Closeable {
                     http.readTimeout = timeout
                     http.useCaches = false
                     http.requestMethod = method
-                    val headers = details.optJSONObject("headers") ?: JSONObject()
-                    for (name in headers.keys()) {
-                        when (name.trim().lowercase()) {
-                            "host", "cookie", "cookie2", "content-length", "transfer-encoding" -> continue
-                            "authorization", "proxy-authorization" -> if (!sendAuth) continue
-                        }
-                        http.setRequestProperty(name, headers.getString(name))
-                    }
-                    if (!details.optBoolean("anonymous")) {
-                        CookieManager.getInstance().getCookie(url.toString())?.let {
-                            http.setRequestProperty("Cookie", it)
-                        }
-                    }
-                    if (method != "GET" && method != "HEAD" && !details.isNull("data")) {
+                    applyHeaders(http, details, sendAuth, cookies?.getCookie(url.toString()), userAgent)
+                    if (method != "GET" && method != "HEAD" && data != null) {
                         http.doOutput = true
-                        val bytes = details.getString("data").toByteArray()
-                        http.setFixedLengthStreamingMode(bytes.size)
-                        http.outputStream.use { it.write(bytes) }
+                        http.setFixedLengthStreamingMode(data.size)
+                        http.outputStream.use { it.write(data) }
                     }
                     val status = http.responseCode
                     if (status < 100) throw IOException("No HTTP response")
+                    if (cookies != null) {
+                        for ((name, values) in http.headerFields) {
+                            if (name.equals("Set-Cookie", true)) {
+                                for (value in values) cookies.setCookie(url.toString(), value)
+                            }
+                        }
+                    }
                     val location = http.getHeaderField("Location")
-                    if (status in listOf(301, 302, 303, 307, 308) && location != null) {
+                    if (status in listOf(301, 302, 303, 307, 308) && location != null && redirect != "manual") {
+                        if (redirect == "error") throw IOException("Redirect not allowed")
                         val next = URL(url, location)
-                        if (url.host != next.host || url.protocol != next.protocol || url.port != next.port) {
+                        if (!url.host.equals(next.host, true) || url.protocol != next.protocol || url.port != next.port) {
                             sendAuth = false
                         }
                         if ((status == 303 && method != "HEAD") || (status in 301..302 && method == "POST")) {
                             method = "GET"
                         }
                         url = next
-                        http.inputStream?.close()
                     } else {
                         receive(http, status)
                         return
@@ -210,10 +213,41 @@ internal class GmRequests : Closeable {
                 .put("status", status)
                 .put("statusText", http.responseMessage.orEmpty())
                 .put("responseHeaders", headers)
-                .put("finalUrl", http.url.toString())
+                .put("finalUrl", http.url.toExternalForm())
                 .put("mime", http.contentType.orEmpty())
                 .put("loaded", loaded).put("total", total.coerceAtLeast(0L))
                 .put("lengthComputable", total >= 0))
         }
+    }
+}
+
+internal fun applyHeaders(
+    http: HttpURLConnection, details: JSONObject, sendAuth: Boolean, stored: String?, agent: String?
+) {
+    val cookies = mutableListOf<String>()
+    if (!stored.isNullOrBlank()) cookies.add(stored)
+    agent?.let { http.setRequestProperty("User-Agent", it) }
+    if (sendAuth && !details.isNull("user")) {
+        val credentials = details.getString("user") + ":" + details.optString("password", "")
+        http.setRequestProperty("Authorization", "Basic " + Base64.getEncoder().encodeToString(credentials.toByteArray()))
+    }
+    val headers = details.optJSONObject("headers") ?: JSONObject()
+    for (name in headers.keys()) {
+        val value = headers.getString(name)
+        when (name.trim().lowercase()) {
+            "host", "cookie2", "content-length", "transfer-encoding" -> continue
+            "cookie" -> {
+                if (sendAuth && value.isNotBlank()) cookies.add(value)
+                continue
+            }
+            "authorization", "proxy-authorization" -> if (!sendAuth) continue
+        }
+        http.setRequestProperty(name.trim(), value)
+    }
+    if (sendAuth) details.optString("cookie", "").takeIf { it.isNotBlank() }?.let { cookies.add(it) }
+    if (cookies.isNotEmpty()) http.setRequestProperty("Cookie", cookies.joinToString("; "))
+    if (details.optBoolean("nocache")) {
+        http.setRequestProperty("Cache-Control", "no-cache")
+        http.setRequestProperty("Pragma", "no-cache")
     }
 }
