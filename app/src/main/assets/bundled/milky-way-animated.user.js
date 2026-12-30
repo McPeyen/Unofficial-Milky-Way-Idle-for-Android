@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Milky Way Animated
 // @namespace    milky-way-animated
-// @version      0.7.0
+// @version      0.8.0
 // @description  Your character, in its costume and with its own weapon and tools in hand, acts out every attack, ability and skill. New combat cards, turn order and effects, each with its own switch in Settings. Display only: it never sends anything to the game server.
 // @author       McPeyen
 // @license      MIT
@@ -38,7 +38,7 @@
     'use strict';
     if (window.MilkyWayAnimated) return;
 
-    const VERSION = '0.7.0';
+    const VERSION = '0.8.0';
     const BUILD = 'app'; // build.mjs writes 'app' here for the Android app
     const PHONE = BUILD === 'app';
     const TAG = '[Milky Way Animated]';
@@ -1438,7 +1438,8 @@
      * Strikes. t: family, hit: ms from the start to contact, k: [time 0..1, pose change]. free lets go of a two-handed weapon.
      * wind: how the ability is readied, loop: what the body does while it channels, base: the plain move it stands in for,
      * twirl: a full turn of the weapon over [from, to, turns], spin: the same for the whole body about its own axis, flip: a somersault,
-     * hop: how high it leaps on the way to its target, heavy: lands with weight, b: how an enemy performs it.
+     * hop: how high it leaps on the way to its target, heavy: lands with weight, plant: how high the foot of a staff is over the ground,
+     * b: how an enemy performs it.
      */
     const mv = (t, ms, hit, k, o) => Object.assign({ t, ms, hit, k }, o);
     /** A pose given by where the leading hand is, in body units, and where the weapon points */
@@ -1829,25 +1830,28 @@
             [0.3, { ra: -62, rr: 0.86, wd: -84, la: 246, lr: 1.05, dy: -3, sq: 1.04, glow: 1 }],
             [0.6, { ra: -50, rr: 0.84, wd: -78, la: 234, lr: 1, dy: -2, sq: 1.02, glow: 0.6 }]
         ], { b: 'summon' }),
-        scoop: mv('cast', 580, 165, [
-            [0.12, { ra: 86, rr: 0.95, wd: 24, la: 112, lr: 0.95, lean: -4, dx: -6, sq: 0.93, dy: 2, glow: 1 }],
-            [0.29, { ra: -10, rr: 1.16, wd: -22, la: 10, lr: 1.05, lean: 11, dx: 9, dy: -2, glow: 1 }],
-            [0.55, { ra: -26, rr: 1.05, wd: -44, la: -6, lr: 0.95, lean: 5, dx: 5, dy: -1, glow: 0.3 }]
+        // held up in front with a weight of water on it: a short draw back over the shoulder, then one throw, at full stretch when it lets go
+        fling: mv('cast', 640, 205, [
+            [0.17, { ra: -46, rr: 0.8, wd: -104, la: 172, lr: 0.9, lean: -11, dx: -8, sq: 0.98, glow: 1 }],
+            [0.32, { ra: -10, rr: 1.18, wd: -30, la: 158, lr: 1, lean: 13, dx: 10, dy: -1, glow: 1 }],
+            [0.48, { ra: 12, rr: 1.14, wd: -4, la: 160, lr: 1, lean: 11, dx: 9, glow: 0.4 }],
+            [0.72, { ra: 22, rr: 1, wd: -36, la: 146, lr: 0.95, lean: 4, dx: 4, glow: 0.1 }]
         ],
-            { base: 'cast', wind: { ra: 78, rr: 0.9, wd: 14, la: 118, lr: 0.95, lean: -4, dx: -4, sq: 0.96, glow: 1 }, loop: 'stir' }),
+            { base: 'cast', wind: { ra: -16, rr: 1.02, wd: -63, la: 150, lr: 0.92, lean: -3, dx: -3, glow: 1 }, loop: 'rock' }),
         hurl: mv('cast', 600, 165, [[0.11, { ra: -112, rr: 0.95, wd: -14, la: 8, lr: 1.08, lean: -14, dx: -11, glow: 1 }], [0.28, { ra: -4, rr: 1.2, wd: -4, la: 150, lr: 0.9, lean: 15, dx: 11, glow: 1 }], [0.55, { ra: 28, rr: 1.05, wd: 22, la: 150, lr: 0.95, lean: 11, dx: 8, glow: 0.2 }]],
             { base: 'cast', wind: { ra: -104, rr: 0.9, wd: -12, la: 8, lr: 1.05, lean: -10, dx: -8, glow: 1 }, loop: 'aim' }),
         sweepCast: mv('cast', 720, 190, [[0.1, { ra: 122, rr: 0.95, wd: 158, la: 206, lr: 1.05, lean: -11, dx: -9, glow: 1 }], [0.34, { ra: 0, rr: 1.15, wd: -24, la: 40, lr: 1.05, lean: 9, dx: 7, glow: 1 }], [0.62, { ra: -34, rr: 1.05, wd: -60, la: 8, lr: 1, lean: 3, dx: 4, glow: 0.4 }]],
             { base: 'castUp', b: 'swipe', wind: { ra: 116, rr: 0.92, wd: 146, la: 200, lr: 1.02, lean: -8, dx: -7, glow: 1 }, loop: 'sway' }),
         raise: mv('cast', 820, 200, [[0.12, { ra: 66, rr: 0.88, wd: -56, la: 92, lr: 0.85, sq: 0.9, dy: 3, glow: 1 }], [0.36, { ra: -40, rr: 1.02, wd: -86, la: 220, lr: 1.02, sq: 1.05, dy: -5, glow: 1 }], [0.66, { ra: -58, rr: 1.05, wd: -88, la: 238, lr: 1.05, sq: 1.06, dy: -6, glow: 0.7 }]],
             { base: 'castUp', b: 'summon', wind: { ra: 56, rr: 0.84, wd: -62, la: 100, lr: 0.8, sq: 0.95, dy: 2, glow: 1 }, loop: 'pump' }),
+        // the staff stands beside them; it is lifted a little and its foot comes down on the ground with their whole weight
         uproot: mv('cast', 860, 215, [
-            [0.12, { ra: 62, rr: 1, wd: 35, la: 84, lr: 1, lean: 12, dx: 2, dy: 3, sq: 0.88, glow: 1 }],
-            [0.3, { ra: 4, rr: 0.95, wd: -34, la: 164, lr: 0.95, lean: -6, dx: -4, dy: -3, sq: 1.05, glow: 1 }],
-            [0.48, { ra: -38, rr: 0.72, wd: -78, la: 214, lr: 0.75, lean: -9, dx: -6, dy: -2, glow: 0.8 }],
-            [0.74, { ra: -30, rr: 0.66, wd: -76, la: 206, lr: 0.68, lean: -6, dx: -4, sq: 0.98, glow: 0.5 }]
+            [0.12, { ra: 4, rr: 1.06, wd: -84, la: 6, lr: 0.86, lean: -3, dx: -2, dy: -6, sq: 1.07, glow: 1, plant: 11 }],
+            [0.25, { ra: 30, rr: 1.08, wd: -90, la: 92, lr: 0.9, lean: 9, dx: 4, dy: 4, sq: 0.84, glow: 1, plant: 0 }],
+            [0.42, { ra: 30, rr: 1.07, wd: -90, la: 102, lr: 0.9, lean: 8, dx: 4, dy: 3, sq: 0.88, glow: 0.6, plant: 0 }],
+            [0.68, { ra: 26, rr: 1.03, wd: -86, la: 128, lr: 0.92, lean: 2, dx: 1, sq: 0.98, glow: 0.2, plant: 0 }]
         ],
-            { base: 'cast', b: 'slam', wind: { ra: 54, rr: 0.7, wd: 32, la: 92, lr: 0.95, lean: 8, dx: 1, dy: 2, sq: 0.93, glow: 1 }, loop: 'stir' }),
+            { base: 'cast', b: 'slam', wind: { ra: 20, rr: 1.08, wd: -84, la: 10, lr: 0.82, lean: 1, glow: 1, plant: 0 }, loop: 'breathe' }),
         scatter: mv('cast', 760, 170, [
             [0.1, { ra: -62, rr: 0.62, wd: -108, la: 40, lr: 0.62, lean: -6, dx: -4, glow: 1 }],
             [0.24, { ra: -16, rr: 1.12, wd: -44, la: -8, lr: 1.1, lean: 10, dx: 5, glow: 1 }],
@@ -2136,7 +2140,8 @@
 
     /** What the body does while a spell is being channelled, on top of the readied pose */
     const LOOPS = {
-        stir: (p, t, k) => { const a = t * 0.0058; p.ra += Math.sin(a) * 9 * k; p.rr += Math.cos(a) * 0.09 * k; p.wd += Math.cos(a) * 17 * k; p.la += Math.cos(a) * 9 * k; },
+        breathe: (p, t, k) => { const s = Math.sin(t * 0.0036); p.sq += s * 0.012 * k; p.la += s * 5 * k; p.lr += s * 0.03 * k; },
+        rock: (p, t, k) => { const s = Math.sin(t * 0.0029); p.lean += s * 3.4 * k; p.dx += s * 2.6 * k; p.wd -= s * 3.4 * k; p.la -= s * 5 * k; }, // the body sways, what it holds up does not
         aim: (p, t, k) => { p.dx -= (1.4 + 1.4 * Math.sin(t * 0.0042)) * k; p.ra += Math.sin(t * 0.0042) * 5 * k; p.la += Math.sin(t * 0.009) * 2 * k; },
         sway: (p, t, k) => { const s = Math.sin(t * 0.004); p.lean += s * 4.5 * k; p.dx += s * 3 * k; p.la += s * 10 * k; p.wd += s * 9 * k; },
         pump: (p, t, k) => { const s = Math.sin(t * 0.0068); p.dy += s * 1.7 * k; p.sq += s * 0.022 * k; p.ra -= s * 9 * k; p.la += s * 9 * k; },
@@ -2393,7 +2398,7 @@
         smack: A('uppercut', 'slam', 'blood'), sweep: A('backhand', 'slam', 'blood', { arc: true }),
         stunning_blow: A('flipSmash', 'slam', 'gold', { big: 1.2, daze: true }), fracturing_impact: A('quake', 'slam', 'blood', { cracks: true, big: 1.4 }),
         shield_bash: A('bash', 'bash', 'blood'),
-        water_strike: A('scoop', 'orb', 'water'), ice_spear: A('hurl', 'ice', 'ice'), frost_surge: A('sweepCast', 'surge', 'ice'),
+        water_strike: A('fling', 'orb', 'water', { ball: true }), ice_spear: A('hurl', 'ice', 'ice'), frost_surge: A('sweepCast', 'surge', 'ice'),
         mana_spring: A('raise', 'spring', 'water'), entangle: A('uproot', 'vines', 'nature'), toxic_pollen: A('scatter', 'cloud', 'poison', { pollen: true }),
         natures_veil: A('weave', 'cloud', 'veil', { eyes: true }), life_drain: A('drain', 'drain', 'life'),
         fireball: A('lob', 'orb', 'fire', { big: 1.25 }), flame_blast: A('clap', 'blast', 'fire'), firestorm: A('callDown', 'meteor', 'fire'),
@@ -3002,10 +3007,12 @@
 
     // ───────────────────────── effects: abilities ─────────────────────────
     (() => {
-        const { S, PIECE, stamp, band, curve, cut, bow, ring, spikes, around8, halo, crystal, cloud, tuft, spray, foot, spot, girth, hoop, outQuint, outBack, add, many, hair, ride } = FX.kit, strike = FX.strike, size = () => power().size;
+        const { S, PIECE, stamp, band, curve, cut, bow, ring, spikes, around8, halo, crystal, cloud, tuft, spray, foot, spot, girth, hoop, outQuint, outBack, add, many, hair, ride } = FX.kit, outSine = (t) => Math.sin((t * Math.PI) / 2), strike = FX.strike, size = () => power().size;
         const KIND = { fire: 'fire', water: 'water', ice: 'ice', nature: 'nature', poison: 'poison', life: 'life', holy: 'holy', smoke: 'smoke' }, far = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
         /** Of a wave along the ground, which gathers speed: when it sets out and how long it takes at most. gets: when it is so far, front: how far it is by then */
         const WAVE = { blast: [50, 330], surge: [80, 310], taunt: [70, 440] }, gets = (kind, d) => WAVE[kind][0] + WAVE[kind][1] * (1 - Math.exp(-Math.max(0, d) / 480)), front = (kind, age) => -480 * Math.log(1 - clamp((age - WAVE[kind][0]) / WAVE[kind][1], 0, 0.99));
+        /** A flare climbs into the sky before its meteor falls out of it. What is drained flows home */
+        const climb = (d) => clamp(d / 1.5, 200, 300), FALL = 350, SIP = 440;
         /** ms from letting go to landing */
         function eta(kind, from, to) {
             if (WAVE[kind]) return gets(kind, from && to ? Math.abs(to.x - from.x) / (to.u || 1) : 0); const d = from && to ? far(from, to) / (to.u || 1) : 0;
@@ -3019,15 +3026,15 @@
                 case 'rain':
                 return 240;
                 case 'meteor':
-                return 420;
+                return climb(d) + FALL;
                 case 'spring':
-                return 130;
                 case 'vines':
-                return 150;
                 case 'cloud':
-                return 150;
+                return clamp(d / 1.25, 160, 360);
                 case 'drain':
-                return 60;
+                return clamp(d / 1.9, 110, 230);
+                case 'sip': // and what it takes is back with whoever drains
+                return SIP;
                 default:
                 return 0;
             }
@@ -3068,7 +3075,7 @@
             }
             out.lift = Math.min(out.lift, 260 * t.p.u); return out;
         }
-        /** Send something from a to b on a bow, after the target if that one moves. draw(c, tail, x, y, angle, q, age). miss: it sails past */
+        /** Send something from a to b on a bow, after the target if that one moves. draw(c, tail, x, y, angle, q, age, gone, side, at), at(q): any place on its way. miss: it sails past */
         function flight(from, t, lift, ms, dir, draw, o = {}) {
             const way = between(from, t), u = t.p.u, a = [from.x, from.y],
                 b = t.miss ? [t.p.x + dir * 80 * u, t.p.y - 34 * u] : [t.p.x + (o.dx || 0) * u, t.p.y + (o.dy || 0) * u],
@@ -3084,9 +3091,25 @@
                 }
                 const q = clamp(age / all), gone = clamp((age - all) / after), len = (o.len || 0.34) * (1 - gone), W = now(),
                     [x, y, ang] = onto(W, q);
-                draw(c, len > 0.01 ? tailOf(W, q, Math.min(len, q)) : null, x, y, ang, q, age, gone, side);
+                draw(c, len > 0.01 ? tailOf(W, q, Math.min(len, q)) : null, x, y, ang, q, age, gone, side, (v) => onto(W, v));
             });
             P.hide = way.hide; return P;
+        }
+        /** A round, heavy ball of water that never quite holds still. sag: how far its weight draws it out below */
+        function water(c, x, y, r, t, cols, sag = 0) {
+            const w = t * 0.0062;
+            for (const [col, s] of [[cols[3], 1.1], [cols[2], 0.96]]) {
+                c.fillStyle = col;
+                c.beginPath();
+                for (let i = 0; i < 28; i++) {
+                    const an = (i / 28) * TAU, R = r * s * (1 + 0.045 * Math.sin(an * 3 + w) + 0.03 * Math.sin(an * 2 - w * 1.6));
+                    c.lineTo(x + Math.cos(an) * R * (1 - sag * 0.6), y + Math.sin(an) * R * (1 + sag));
+                }
+                c.closePath();
+                c.fill();
+            }
+            band(c, rand(9, (i) => { const an = 0.5 + (i / 8) * 2.1 + Math.sin(w) * 0.2; return [x + Math.cos(an) * r * 0.68, y + Math.sin(an) * r * 0.7]; }), (v) => r * 0.13 * Math.sin(Math.PI * v), cols[1]);
+            stamp(c, S.dot, x - r * 0.32, y - r * 0.36, r * 0.3, 0, cols[1]); stamp(c, S.dot, x - r * 0.36, y - r * 0.42, r * 0.17, 0, cols[0]);
         }
         /** A burning, dripping or glowing ball with its tail */
         function comet(c, tail, x, y, r, cols, now, gone, wave = 0.2, flat = 1) {
@@ -3232,6 +3255,58 @@
                 for (const [col, k, d] of [[cols[2], 1, 0], [cols[1], 0.62, 1.5], [cols[0], 0.28, 2.6]])
                     bow(c, 0, d * u, r, lean, a0, a1, W * k, col, 0.72);
             }); });
+        }
+
+        /** What flies is as large as whoever is larger, them or us: a creature's picture is smaller than a hero's */
+        const large = (o, t) => Math.max(t.p.u, o.caster.a.u);
+        /** What flies high passes in front of the bars on both sides */
+        const above = (o, t, ms) => { FX.sink(o.caster.u, ms); FX.sink(t.u, ms + 60); };
+        /** Where somebody stands on the ground, whatever they do in the air */
+        const ground = (a) => { const f = foot(a); return { x: f.x, y: f.y + (a.joints ? a.air : a.lift || 0), u: f.u }; };
+        const seeded = (n) => { const x = Math.sin(n * 91.7) * 43758.5453; return x - Math.floor(x); };
+        /**
+         * A root that races through the ground from s to somebody's feet: it breaks the soil open, arches out of it again and again, and
+         * throws up earth and leaves. Once it is there it sinks back, from its far end on. Behind whoever stands nearer to us than its way
+         */
+        function root(s, t, ms, dir, u) {
+            const cols = COLORS.nature, N = 18, seed = rnd(0, 99), g0 = ground(t.a), end = () => { const f = t.a.seat ? ground(t.a) : g0; return t.miss ? [f.x + dir * 70 * u, f.y] : [f.x - dir * 6 * u, f.y]; };
+            const [ex, ey] = end(), long = Math.hypot(ex - s.x, ey - s.y) / u, at = (v, [x, y]) => [lerp(s.x, x, v), lerp(s.y, y, smooth(v)) + 2 * u], arches = Math.max(2, Math.round(long / 52));
+            const hide = battle.players.concat(battle.monsters).filter((v) => v !== t.u && v.actor.seat && v.actor.live && v.actor.fall < 1).map((v) => {
+                const f = ground(v.actor), v0 = clamp((f.x - s.x) / (ex - s.x || 1)), y = at(v0, [ex, ey])[1], w = (girth(v.actor) + 8) * u; return v0 > 0 && v0 < 1 && f.y > y + 4 * u && spot(v.actor, 0, 0).y - 8 * u < y ? [f.x - w, f.x + w] : null;
+            }).filter(Boolean);
+            /** How far it stands out of the ground there */
+            const out = (v) => Math.pow(Math.abs(Math.sin(v * arches * Math.PI + seed)), 0.7) * (11 + 9 * seeded(seed + Math.floor(v * arches + seed / Math.PI)));
+            add(2, 0, ms + 460, (c, q, age, side) => {
+                if (hide.length) { c.beginPath(); if (side) c.rect(-1e4, -1e4, 2e4, 2e4); for (const [x0, x1] of hide) c.rect(x0, -1e4, x1 - x0, 2e4); c.clip('evenodd'); } else if (!side) return;
+                const e = end(), head = clamp(age / ms), from = ramp(age, ms * 0.75, ms + 400), sink = 1 - ramp(age, ms + 120, ms + 450); if (head - from < 0.01 || sink <= 0) return;
+                const V = rand(N, (i) => lerp(from, head, i / (N - 1))), soil = V.map((v) => at(v, e)), near = (v) => 1 - ramp((head - v) * long, 0, 70), taper = (k) => Math.min(1, k * 5, (1 - k) * 9 + 0.35);
+                for (const [col, w, d] of [['#2a1a18', 5.2, 0.6], ['#6b4a30', 3.5, -0.2]]) band(c, soil.map(([x, y], i) => [x, y + (d + (i % 2 ? 0.9 : -0.9)) * u]), (k) => w * u * taper(k) * (0.55 + 0.45 * sink), col);
+                const P = soil.map(([x, y], i) => [x, y - (out(V[i]) * sink * (0.75 + 0.45 * near(V[i])) + 9 * Math.pow(near(V[i]), 6) * (1 - ramp(age, ms, ms + 80))) * u]);
+                for (const [col, w, d] of [[cols[3], 7, 0.9], [cols[2], 5.5, 0], [cols[1], 1.9, -2]]) band(c, P.map(([x, y]) => [x, y + d * u]), (k) => w * u * taper(k) * lerp(0.62, 1, ramp(k, 0.3, 0.9)) * (0.4 + 0.6 * sink) * size(), col);
+                for (let i = 1, n = Math.round(arches * 1.5); i < n; i++) { // leaves where it has come up
+                    const v = i / n, grown = clamp((head - v) * long / 26) * (1 - ramp(from, v - 0.05, v + 0.02)) * sink; if (grown <= 0.05) continue;
+                    const [x, y] = at(v, e), Y = y - out(v) * sink * u, w = i % 2 ? 1 : -1; PIECE.leaf(c, x + w * 3 * u, Y - 5 * u, 7.4 * u * grown, -Math.PI / 2 + w * 0.8 + Math.sin(age * 0.012 + i) * 0.14, cols);
+                }
+                const lit = 1 - ramp(age, ms, ms + 110); if (lit <= 0) return; const [hx, hy] = P[N - 1], a = Math.atan2(hy - P[N - 4][1], hx - P[N - 4][0]);
+                halo(c, hx, hy, 19 * u * lit * size(), cols[1], 1.1); stamp(c, S.leaf, hx + Math.cos(a) * 5 * u, hy + Math.sin(a) * 5 * u, 12 * u * lit * size(), a, cols[2]); stamp(c, S.leaf, hx + Math.cos(a) * 5 * u, hy + Math.sin(a) * 5 * u, 7.5 * u * lit * size(), a, cols[0]);
+            });
+            for (let i = 1, n = Math.max(4, Math.round(long / 34)); i <= n; i++) {
+                const [x, y] = at(i / n, [ex, ey]), wait = (ms * i) / n; if (hide.some(([x0, x1]) => x > x0 && x < x1)) continue;
+                spray(2, { x, y, u, wait, v: [80, 170], dir: -Math.PI / 2 - dir * 0.35, arc: 0.6, g: 560, drag: 0.9, ms: [300, 460], s: [3.4, 5.6], r: [0, 6], shape: 'chip', cols: SOIL, floor: y + 2 * u, exact: true });
+                spray(1, { x, y: y - 6 * u, u, wait, v: [60, 130], dir: -Math.PI / 2 - dir * 0.2, arc: 0.8, g: 150, drag: 1.8, ms: [380, 620], s: [4.4, 6.6], shape: 'leaf', cols, sway: 4 });
+            }
+        }
+        const SOIL = ['#ffffff', '#a9794f', '#7a5233', '#4d3320'];
+        /** A moth from above, two pairs of wings that beat. ang: where it flies to, s: half as wide as it is */
+        function moth(c, x, y, s, beat, cols, ang) {
+            c.save(); c.translate(x, y); c.rotate(ang + Math.PI / 2); const open = 0.3 + 0.7 * Math.abs(Math.sin(beat));
+            for (const w of [-1, 1]) {
+                c.save(); c.scale(w * open, 1);
+                stamp(c, S.dot, s * 0.36, s * 0.34, s * 0.35, 0.6, '#2f1d63', 1.15); stamp(c, S.dot, s * 0.54, -s * 0.24, s * 0.58, -0.45, '#2f1d63', 0.74);
+                stamp(c, S.dot, s * 0.36, s * 0.33, s * 0.27, 0.6, cols[2], 1.15); stamp(c, S.dot, s * 0.53, -s * 0.24, s * 0.48, -0.45, cols[1], 0.72); stamp(c, S.dot, s * 0.68, -s * 0.32, s * 0.12, 0, '#2f1d63');
+                c.restore();
+            }
+            stamp(c, S.leaf, 0, 0, s * 0.5, Math.PI / 2, '#2f1d63', 0.5); stamp(c, S.leaf, 0, -s * 0.04, s * 0.38, Math.PI / 2, cols[0], 0.36); c.restore();
         }
 
         const CASTS = {
@@ -3420,6 +3495,9 @@
                                 stamp(c, S.star, x, y, r * 1.1, age * 0.011, cols[1]);
                                 stamp(c, S.dot, x, y, r * 0.42, 0, cols[0]);
                             }
+                        } else if (o.ball) { // as heavy as it hung from the staff
+                            const R = 11.6 * large(o, t) * size(); if (tail) for (const [col, w] of [[cols[3], 0.94], [cols[2], 0.76], [cols[1], 0.3]]) band(c, tail, (v) => R * w * Math.pow(1 - v, 0.8) * (1 + 0.28 * Math.sin(v * 14 - age * 0.05) * v), col);
+                            if (!gone) { halo(c, x, y, R * 1.8, cols[2], 0.9); FX.kit.water(c, x, y, R, age * 2.4, cols); }
                         } else {
                             if (!gone) halo(c, x, y, r * 1.8, cols[2], 0.8); comet(c, tail, x, y, r, cols, age, gone, e === 'fire' ? 0.42 : 0.22);
                         }
@@ -3462,12 +3540,12 @@
             },
             ice(from, T, o, dir) {
                 const cols = COLORS.ice, k = size(); T.forEach((t) => {
-                    const u = t.p.u, ms = when('ice', from, t);
+                    const u = large(o, t) * 1.45, ms = when('ice', from, t);
                     flight(from, t, far(from, t.p) * 0.03, ms, dir, (c, tail, x, y, ang, q, age, gone) => {
                         if (tail)
-                            for (const [col, w] of [[cols[3], 5.6], [cols[2], 4], [cols[1], 1.9]])
+                            for (const [col, w] of [[cols[3], 7.2], [cols[2], 5.4], [cols[1], 2.4]])
                                 band(c, tail, (v) => w * u * k * Math.pow(1 - v, 0.9), col);
-                        if (gone) return;
+                        if (gone) return; halo(c, x, y, 17 * u * k, cols[2], 1.2);
                         const s = Math.min(1, 0.4 + q * 4) * u * k;
                         c.translate(x, y);
                         c.rotate(ang);
@@ -3484,29 +3562,57 @@
                     if (!t.miss) FX.later(ms, () => { const p = t.a.centre(); strike(t.a, p, { kind: 'ice', cols, k: 1.15, crit: t.crit }); freeze(t.a, 5, 0.9, 700); });
                 });
             },
-            surge(from, T, o, dir) {
-                const cols = COLORS.ice, { u, R } = lanes(o, T, dir, from.x);
-                for (const r of R)
-                    for (let d = 6, i = 0; d < r.L - 12; d += rnd(20, 27), i++) {
-                        const [x, y0] = r.at(d), y = y0 + (i % 2 ? 4 : -3) * u, h = (i % 2 ? rnd(14, 22) : rnd(24, 36)) * (0.75 + 0.4 * (d / r.L)),
-                            w = h * rnd(0.42, 0.54), l = dir * rnd(4, 11);
-                        add(
-                            !r.back && i % 2 ? 1 : 0, Math.max(0, gets('surge', d) - 60), 520,
-                            (c, q) => crystal(c, x, y, w * u, h * u, l * u, outBack(q * 6) * (1 - ramp(q, 0.62, 1)), cols)
+            surge(from, T, o, dir) { // the cold strikes the ground at the foot of the caster, and from there ice breaks out of it, higher and higher
+                const cols = COLORS.ice, me = ground(o.caster.a), { u, R } = lanes(o, T, dir, from.x), k = size() * (T.length ? large(o, T[0]) / u : 1);
+                add(1, 0, 190, (c, q) => {
+                    const w = Math.sin(Math.PI * Math.min(1, q * 1.15 + 0.12)), y = lerp(from.y, me.y, outCubic(clamp(q * 2.6)));
+                    for (const [col, b] of [[cols[2], 8], [cols[1], 5], [cols[0], 2.2]])
+                        band(
+                            c, [[from.x, from.y], [from.x + dir * 3 * u, lerp(from.y, y, 0.5)], [from.x + dir * 7 * u, y]],
+                            (v) => b * u * w * k * (0.5 + 0.5 * v), col
                         );
+                    halo(c, from.x, from.y, 20 * u * w, cols[2], 1.2);
+                });
+                for (const r of R) {
+                    for (let d = 8, i = 0; d < r.L - 10; d += rnd(12, 16), i++) {
+                        const [x, y0] = r.at(d), front = i % 2, y = y0 + (front ? 5 : -4) * u, far2 = d / r.L, h = (front ? rnd(0.4, 0.54) : rnd(0.86, 1.12)) * lerp(34, 82, Math.pow(far2, 1.2)) * k, w = h * rnd(0.36, 0.44), l = dir * h * rnd(0.2, 0.34);
+                        add(!r.back && front ? 1 : 0, Math.max(0, gets('surge', d) - 45), 500 + 60 * far2, (c, q) => crystal(c, x, y, w * u, h * u, l * u, outBack(q * 6.5) * (1 - Math.pow(ramp(q, 0.55, 1), 1.5)), cols));
                     }
+                    // its crest, and the snow it throws ahead
+                    const all = gets('surge', r.L); add(r.back ? 0 : 1, 0, all + 60, (c, q, age) => {
+                        if (age < 60) return; const d = Math.min(r.L, front('surge', age)), [x, y] = r.at(d), H = lerp(30, 58, d / r.L) * k * (1 - ramp(age, all, all + 60)), s = Math.min(1, (age - 60) / 50);
+                        halo(c, x, y - H * 0.4 * u, H * 0.62 * u * s, cols[2], 1.2); for (const [b, f, w] of [[-15, 0.62, 0.42], [0, 1, 0.4], [9, 0.5, 0.42]]) crystal(c, x + dir * b * u, y + 4 * u, H * w * u, H * f * u, dir * H * 0.42 * f * u, s, cols);
+                    });
+                    for (let i = 1; i < 8; i++) {
+                        const [x, y] = r.at((r.L * i) / 8);
+                        spray(2, {
+                            x, y: y - 8 * u, u, wait: gets('surge', (r.L * i) / 8), v: [70, 170], dir: dir > 0 ? -0.9 : Math.PI + 0.9, arc: 0.6,
+                            ms: [260, 420], s: [3.4, 5.4], shape: 'shard', cols, g: 330, layer: r.back ? 0 : 1
+                        });
+                    }
+                }
                 T.forEach((t) => { FX.later(when('surge', from, t) + t.after, () => { freeze(t.a, 7, 1.3, 760); if (t.miss) return; strike(t.a, t.a.centre(), { kind: 'ice', cols, k: 1.1, crit: t.crit }); pool(t.a, 48, 6, cols[1], 360); }); });
             },
-            spring(from, T, o) {
+            spring(from, T, o, dir) { // a great drop is thrown high, strikes the ground, and there the spring breaks out
                 const cols = COLORS.water; T.forEach((t) => {
+                    if (!t.a.seat) return; const ms = when('spring', from, t), g = ground(t.a), k = size(); above(o, t, ms);
+                    for (const w of [ms - 170, ms - 60]) pool(t.a, 30, 4, cols[1], 240, Math.max(0, w));
+                    flight(from, { a: t.a, u: t.u, p: { x: g.x, y: g.y - 3 * g.u, u: g.u } }, far(from, t.p) * 0.3, ms, dir, (c, tail, x, y, ang, q, age, gone, side, at) => {
+                        const u = large(o, t), r = 18 * u * k * Math.min(1, 0.45 + q * 4) * (1 - gone), wob = 1 + 0.1 * Math.sin(age * 0.035);
+                        if (tail) for (const [col, w] of [[cols[3], 0.66], [cols[2], 0.52], [cols[1], 0.2]]) band(c, tail, (v) => r * w * Math.pow(1 - v, 0.8) * (1 + 0.3 * Math.sin(v * 13 - age * 0.05) * v), col);
+                        for (const [i, d] of [0.13, 0.21, 0.29].entries()) if (q > d && !gone) { const [X, Y] = at(q - d); PIECE.drop(c, X, Y + (i % 2 ? 5 : -4) * u, (8.4 - i * 1.7) * u * k, ang, cols); }
+                        if (gone) return; halo(c, x, y, r * 1.7, cols[2], 0.8);
+                        for (const [col, s, dx, dy] of [[cols[3], 1.12, 0, 0], [cols[2], 0.98, 0, 0], [cols[1], 0.66, 0.1, -0.12], [cols[0], 0.26, 0.3, -0.36]]) stamp(c, S.drop, x + (Math.cos(ang) * -0.2 + dx) * r, y + (Math.sin(ang) * -0.2 + dy) * r, r * s * 1.36, ang, col, wob);
+                    }, { len: 0.34, after: 40 });
+                    FX.later(ms, () => well(t));
+                });
+                /** What breaks out where it has struck */
+                const well = (t) => {
                     if (!t.a.seat) return;
                     const f = foot(t.a), u = f.u, wide = girth(t.a) * 1.02 + 3,
                         high = Math.min(Math.max(86, (f.y - spot(t.a, 0, 0).y) / u + 16), (f.y - t.a.seat.y) / u - 2 - wide * 0.64),
                         lobes = [[-0.86, 0.26, 0], [-0.4, 0.4, 0.55], [0.12, 0.46, 0.8], [0.6, 0.36, 0.42], [0.92, 0.22, -0.1]], seed = rnd(0, 9);
-                    add(0, 0, 170, (c, q) => ring(
-                        c, f.x, f.y, wide * 1.5 * u * (1 - q * 0.4), wide * 0.45 * u * (1 - q * 0.4), 4 * u * q, cols[1]
-                    ), t.a);
-                    for (const w of [150, 260, 370]) pool(t.a, wide * 1.7, 5, cols[1], 420, w);
+                    for (const w of [0, 110, 220]) pool(t.a, wide * 1.7, 5, cols[1], 420, w);
                     /** One sheet of water, as wide as it is told, with a round crest that rolls over. It sinks back the way it came */
                     const sheet = (c, W, H, age, col, sway) => {
                         const y = f.y + 3 * u, top = y - H, B = new Path2D();
@@ -3525,7 +3631,7 @@
                         c.fill(B);
                         return B;
                     };
-                    add(2, 110, 760, (c, q, age, side) => {
+                    add(2, 0, 760, (c, q, age, side) => {
                         const up = outQuint(q * 2.7) * (1 - Math.pow(ramp(q, 0.46, 0.96), 1.6)), H = high * u * up, W = wide * u * (0.84 + 0.14 * outCubic(clamp(q * 4)) + 0.2 * ramp(q, 0.55, 1)), sway = Math.sin(age * 0.011 + seed) * 1.6 * u; if (H < 5 * u) return;
                         if (!side) { sheet(c, W * 1.1, H * 1.04, age, cols[3], sway); return; }
                         c.globalAlpha = 0.6;
@@ -3554,7 +3660,7 @@
                         for (const [i, [x, r, l]] of lobes.entries()) tuft(c, f.x + sway + x * W * 0.94 - W * r * 0.12, f.y + 3 * u - H - l * W * 0.2 - W * r * 0.24 + Math.sin(age * 0.021 + i * 1.7 + seed) * 1.6 * u, W * r * (i % 2 ? 0.62 : 0.5), [cols[0], cols[0], cols[0], cols[1]], u);
                         const b = 1 - ramp(q, 0.8, 1); for (let i = 0; i < 7; i++) { const v = i / 6 - 0.5; stamp(c, S.dot, f.x + v * W * 2.5, f.y + (2.6 - Math.abs(v) * 5) * u, (4.2 + 1.8 * Math.sin(age * 0.02 + i * 2.4)) * u * b, 0, i % 2 ? cols[0] : cols[1], 0.72); }
                     }, t.a);
-                    add(0, 560, 640, (c, q) => {
+                    add(0, 450, 640, (c, q) => {
                         const w = wide * 1.25 * u * outCubic(clamp(q * 2.4)) * (1 - ramp(q, 0.6, 1));
                         c.fillStyle = cols[3];
                         c.beginPath();
@@ -3566,73 +3672,161 @@
                         c.fill();
                     }, t.a);
                     spray(16, {
-                        on: t.a, x: f.x, y: f.y - high * 0.9 * u, u, wait: 190, over: 280, v: [60, 170], dir: -Math.PI / 2, arc: 1.35, g: 520,
+                        on: t.a, x: f.x, y: f.y - high * 0.9 * u, u, wait: 80, over: 280, v: [60, 170], dir: -Math.PI / 2, arc: 1.35, g: 520,
                         drag: 0.7, ms: [420, 640], s: [3.2, 5.2], shape: 'drop', cols, r: [4, 14]
                     });
-                    if (!t.miss) FX.later(130, () => strike(t.a, t.a.centre(), { kind: 'water', cols, k: 1, crit: t.crit }));
-                });
+                    spray(9, { x: f.x, y: f.y - 4 * u, u, v: [130, 260], dir: -Math.PI / 2, arc: 1.2, g: 620, drag: 0.7, ms: [320, 520], s: [3.4, 5.6], r: [4, 16], shape: 'drop', cols, floor: f.y + 2 * u });
+                    if (!t.miss) strike(t.a, t.a.centre(), { kind: 'water', cols, k: 1, crit: t.crit });
+                };
             },
-            vines(from, T) {
+            vines(from, T, o, dir) { // out of the ground at the foot of the staff, through it, and up round whoever stands at the other end
+                const me = o.caster.a, u0 = me.u, s = me.rootAt ? me.rootAt() : { x: ground(me).x + dir * girth(me) * 0.8 * u0, y: ground(me).y }, tip = me.rig && me.rig.wc === 'staff' ? from : null;
+                if (T[0] && !T[0].after) { // once, however many it goes for
+                    // the light runs down the staff
+                    if (tip)
+                        add(1, 0, 170, (c, q) => {
+                            const a = outQuint(q * 1.6), b = ramp(q, 0.25, 1), Y = (v) => [lerp(tip.x, s.x, v), lerp(tip.y, s.y, v)];
+                            if (a - b < 0.02) return;
+                            for (const [col, w] of [[COLORS.nature[2], 5], [COLORS.nature[0], 2]])
+                                band(c, [Y(b), Y((a + b) / 2), Y(a)], (v) => w * u0 * Math.sin(Math.PI * clamp(v * 0.8 + 0.2)), col);
+                        }, me);
+                    hoop(s.x, s.y, 38, 6, COLORS.nature[1], 340, 0, 0, u0, 0.3); hoop(s.x, s.y, 27, 7, '#c9cbe6', 300, 0, 40, u0, 0.3);
+                    for (const w of [-1, 1]) {
+                        spray(3, {
+                            x: s.x + w * 6 * u0, y: s.y, u: u0, v: [70, 130], dir: w > 0 ? -0.4 : Math.PI + 0.4, arc: 0.35, ms: [300, 460],
+                            s: [4, 6.6], shape: 'puff', cols: DUST, drag: 4.4, g: -24
+                        });
+                        spray(3, {
+                            x: s.x + w * 5 * u0, y: s.y - 2 * u0, u: u0, v: [80, 170], dir: w > 0 ? -0.95 : Math.PI + 0.95, arc: 0.5, ms: [420, 640],
+                            s: [4.4, 6.4], shape: 'leaf', cols: COLORS.nature, g: 260, drag: 2
+                        });
+                    }
+                }
                 T.forEach((t) => {
-                    if (!t.miss)
-                        FX.later(eta('vines'), () => strike(t.a, t.a.centre(), { kind: 'nature', cols: COLORS.nature, k: 0.8, crit: t.crit }));
-                    const f = foot(t.a);
-                    spray(8, {
-                        on: t.a, x: f.x, y: f.y, u: f.u, v: [70, 150], dir: -Math.PI / 2, arc: 1, g: 520, drag: 1, ms: [320, 520], s: [2.6, 4.6],
-                        r: [6, 26], shape: 'chip', cols: ['#fff', '#a9794f', '#7a5233', '#4d3320'], floor: f.y + 2 * f.u, layer: 0
+                    const ms = when('vines', from, t); root(s, t, ms, dir, large(o, t));
+                    if (!t.miss) FX.later(ms, () => {
+                        if (!t.a.seat) return; const f = foot(t.a); strike(t.a, t.a.centre(), { kind: 'nature', cols: COLORS.nature, k: 0.8, crit: t.crit });
+                        spray(8, {
+                            on: t.a, x: f.x, y: f.y, u: f.u, v: [70, 150], dir: -Math.PI / 2, arc: 1, g: 520, drag: 1, ms: [320, 520], s: [2.6, 4.6],
+                            r: [6, 26], shape: 'chip', cols: SOIL, floor: f.y + 2 * f.u, layer: 0
+                        });
+                        add(
+                            2, 0, 1150, (c, q, age, side) => tangle(c, t.a, outCubic(clamp(q * 4.2)) * (1 - ramp(q, 0.78, 1)) * still(t.a), age, side),
+                            null, t.a
+                        );
                     });
-                    add(
-                        2, 0, 1150, (c, q, age, side) => tangle(c, t.a, outCubic(clamp(q * 4.2)) * (1 - ramp(q, 0.78, 1)) * still(t.a), age, side),
-                        null, t.a
-                    );
                 });
             },
             cloud(from, T, o, dir) {
-                const cols = COLORS[o.e] || COLORS.smoke;
-                if (o.burst || o.pollen)
-                    T.forEach((t) => flight(
-                        from, { a: t.a, u: t.u, p: t.a.centre() }, far(from, t.p) * 0.2, eta('cloud'), dir,
-                        (c, tail, x, y, ang, q, age, gone) => {
-                            if (gone) return;
-                            const u = t.p.u, k = 0.85 + 0.65 * q,
-                                B = rand(5, (i) => {
-                                    const an = age * 0.018 + i * 1.57, r = i ? 6.6 * k * u : 0;
-                                    return [x + Math.cos(an) * r, y + Math.sin(an) * r, (i ? 6.4 - i * 0.5 : 8.4) * k * u];
+                const cols = COLORS[o.e] || COLORS.smoke, k = size(); T.forEach((t) => {
+                    const u = large(o, t), ms = when('cloud', from, t), d = far(from, t.p), aim = { a: t.a, u: t.u, p: t.a.centre(), miss: t.miss }; above(o, t, ms);
+                    if (o.eyes) { // a wisp with a flock of moths about it, which close in at the end
+                        const L = rand(6, (i) => ({ lag: 0.03 + 0.062 * i, a: i * 2.4 + rnd(0, 0.6), r: rnd(12, 21), s: rnd(12, 16), w: rnd(0.9, 1.15) }));
+                        flight(from, aim, d * 0.1, ms, dir, (c, tail, x, y, ang, q, age, gone, side, at) => {
+                            if (tail) {
+                                const P = tail.map(([X, Y], j) => {
+                                    const v = j / (tail.length - 1), s = Math.sin(v * 9 - age * 0.028) * 8 * u * Math.min(1, v * 4);
+                                    return [X - Math.sin(ang) * s, Y + Math.cos(ang) * s];
                                 });
-                            for (const [i, d] of [15, 24, 31].entries())
-                                B.push([
-                                    x - Math.cos(ang) * d * k * u * Math.min(1, q * 4),
-                                    y - Math.sin(ang) * d * k * u * Math.min(1, q * 4) + (i - 1) * 2 * u, (6.4 - i * 1.6) * k * u
-                                ]);
-                            cloud(c, B, cols, u);
-                        },
-                        { len: 0.1, after: 20 }
-                    ));
-                FX.later(eta('cloud'), () => T.forEach((t) => {
-                    if (t.miss) { puffs(t.a, cols, 420, 0.7); return; } if (o.eyes) shroud(t.a, cols); else if (o.burst) { puffs(t.a, cols, 760, 1.12, HEAP); pool(t.a, 46, 6, cols[1], 320); } else puffs(t.a, cols, 900, 1);
-                    if (o.pollen) { swirl(t.a, 'dot', cols, 4, 900, 0.52); swirl(t.a, 'dot', ['#fffbd0', '#f3e27a', '#d9b53a', '#9c7a1e'], 4, 760, 0.52); } strike(t.a, t.a.centre(), { kind: o.eyes ? 'veil' : KIND[o.e] || 'veil', cols, k: 0.75, crit: t.crit });
-                }));
-            },
-            drain(from, T, o, dir) {
-                const cols = COLORS.life, me = o.caster; T.forEach((t) => {
-                    const u = t.p.u, p = t.p; add(1, 0, 260, (c, q) => ring(c, p.x, p.y, 34 * u * (1 - outCubic(q)), 34 * u * (1 - outCubic(q)), 5 * u * Math.sin(q * Math.PI), cols[1]), t.a); if (!t.miss) FX.later(60, () => strike(t.a, t.a.centre(), { kind: 'life', cols, k: 0.8, crit: t.crit }));
-                    for (let i = 0; i < 6; i++) {
-                        const back = { a: me.a, p: { x: me.p.x, y: me.p.y, u } }, bend = (i % 2 ? -1 : 1) * rnd(0.1, 0.26) * far(p, me.p),
-                            s = rnd(4.2, 6.6);
-                        flight(
-                            { x: p.x + rnd(-10, 10) * u, y: p.y + rnd(-16, 14) * u }, back, bend, 430, -dir,
-                            (c, tail, x, y, ang, q, age, gone) => {
-                                if (tail)
-                                    for (const [col, w] of [[cols[3], 1], [cols[2], 0.72], [cols[1], 0.34]])
-                                        band(c, tail, (v) => s * 0.72 * w * u * Math.pow(1 - v, 0.8) * Math.min(1, q * 5), col);
-                                if (!gone) {
-                                    stamp(c, S.dot, x, y, s * u * 0.8, 0, cols[2]); stamp(c, S.dot, x - u, y - u, s * u * 0.34, 0, cols[0]);
+                                for (const [col, b] of [[cols[3], 6], [cols[2], 4], [cols[1], 1.7]])
+                                    band(c, P, (v) => b * u * k * Math.pow(1 - v, 0.7), col);
+                            }
+                            const s = 1 - gone; if (s > 0.02) { halo(c, x, y, 26 * u * k * s, cols[2], 1.4); stamp(c, S.dot, x, y, 10 * u * k * s, 0, cols[2]); stamp(c, S.dot, x, y, 7 * u * k * s, 0, cols[1]); stamp(c, S.dot, x, y, 4 * u * k * s, 0, cols[0]); }
+                            for (const m of L) {
+                                const v = q - m.lag * (1 - ramp(q, 0.75, 1));
+                                if (v <= 0) continue;
+                                const [X, Y] = at(v), r = m.r * u * Math.min(1, v * 5) * (1 - 0.35 * ramp(q, 0.8, 1)), an = m.a + age * 0.0075 * m.w;
+                                moth(
+                                    c, X + Math.cos(an) * r, Y + Math.sin(an) * r * 0.8, m.s * u * k * Math.min(1, 0.4 + v * 5) * s,
+                                    age * 0.03 * m.w + m.a, cols, ang + Math.cos(an) * 0.35
+                                );
+                            }
+                        }, { len: 0.4, after: 170 });
+                    } else if (o.burst) { // a bomb with a burning fuse, end over end, that leaves its smoke behind
+                        const seed = rnd(0, 9); flight(from, aim, d * 0.3, ms, dir, (c, tail, x, y, ang, q, age, gone, side, at) => {
+                            for (let i = 9; i > 0; i--) {
+                                const v = q - i * 0.048;
+                                if (v <= 0 || v > 1) continue;
+                                const [X, Y] = at(v), g = i / 9,
+                                    r = (7.6 + 7 * g) * u * k * (1 - Math.pow(g, 3) * 0.7) * (1 - gone) * Math.min(1, v * 9);
+                                if (r > 1)
+                                    tuft(
+                                        c, X + Math.sin(i * 2.3 + seed) * 3 * u, Y - g * 7 * u, r,
+                                        i > 4 ? [cols[1], cols[1], cols[2], cols[3]] : [cols[0], cols[0], cols[1], cols[2]], u
+                                    );
+                            }
+                            if (gone) return; const r = 13 * u * k * Math.min(1, 0.55 + q * 4), spin = dir * age * 0.013 + seed, fx = x + Math.cos(spin) * r * 1.35, fy = y + Math.sin(spin) * r * 1.35;
+                            band(c, [[x, y], [lerp(x, fx, 0.7), lerp(y, fy, 0.7)], [fx, fy]], () => 1.7 * u, '#c9a36b');
+                            stamp(c, S.dot, x, y, r * 1.14, 0, cols[1]);
+                            stamp(c, S.dot, x, y, r, 0, '#372f52');
+                            stamp(c, S.dot, x - r * 0.12, y - r * 0.16, r * 0.76, 0, '#5d5482');
+                            stamp(c, S.dot, x - r * 0.36, y - r * 0.4, r * 0.24, 0, '#ffffff');
+                            halo(c, fx, fy, 17 * u * k, '#ff9a3d', 1.6); PIECE.star(c, fx, fy, (9.6 + 2.2 * Math.sin(age * 0.09)) * u * k, age * 0.02, COLORS.gold);
+                        }, { len: 0.1, after: 200 });
+                    } else { // pollen rolls along as one bank with a round front, and thins out behind
+                        const L = rand(11, (i) => (i < 6 ? { f: 1, a: (i / 6) * TAU, r: 11.5 + 3 * seeded(i), d: 14 } : { f: 0, d: 24 + (i - 6) * 18, r: 15 - (i - 6) * 2.3, y: (i % 2 ? 1 : -1) * 6 })), G = ['#fffbd0', '#f3e27a', '#d9b53a', '#9c7a1e'];
+                        flight(from, aim, d * 0.13, ms, dir, (c, tail, x, y, ang, q, age, gone, side, at) => {
+                            const g = Math.min(1, 0.4 + q * 3.4) * (0.9 + 0.2 * q) * k * (1 - gone); if (g < 0.05) return; const cs = Math.cos(ang), sn = Math.sin(ang);
+                            halo(c, x, y, 38 * u * g, cols[2], 0.9);
+                            cloud(c, L.map((l) => {
+                                if (l.f) {
+                                    const an = l.a + dir * age * 0.011;
+                                    return [x + Math.cos(an) * l.d * u * g, y + Math.sin(an) * l.d * u * g, l.r * u * g];
                                 }
-                            },
-                            { wait: 60 + i * 55, len: 0.32 }
-                        );
+                                const b = l.d * u * g * Math.min(1, q * 3.4);
+                                return [x - cs * b - sn * l.y * u * g, y - sn * b + cs * l.y * u * g, l.r * u * g];
+                            }).concat([[x, y, 16 * u * g]]), cols, u);
+                            for (let i = 0; i < 12; i++) {
+                                const v = seeded(i + 3), b = (v * 130 - 24) * Math.min(1, q * 3), s = Math.sin(age * 0.013 + i * 2.1) * (20 + 8 * v),
+                                    z = (3.2 + 2.6 * seeded(i + 40)) * u * g * (0.7 + 0.3 * Math.sin(age * 0.03 + i));
+                                PIECE.dot(c, x - cs * b * u - sn * s * u, y - sn * b * u + cs * s * u, z, 0, i % 3 ? G : cols);
+                            }
+                        }, { len: 0.1, after: 150 });
                     }
-                    FX.later(560, () => { const c0 = me.a.centre(); hoop(c0.x, c0.y, 30, 5, cols[1], 320, 1, 0, c0.u, 1, me.a); crosses(me.a, 6); });
+                    if (t.miss) return;
+                    FX.later(ms, () => {
+                        if (o.eyes) shroud(t.a, cols); else if (o.burst) { puffs(t.a, cols, 760, 1.12, HEAP); pool(t.a, 46, 6, cols[1], 320); const p = t.a.centre(); add(1, 0, 200, (c, q) => spikes(c, p.x, p.y, 40 * p.u * k, BURST, q, COLORS.gold, 0.13), t.a); } else puffs(t.a, cols, 900, 1);
+                        if (o.pollen) { swirl(t.a, 'dot', cols, 4, 900, 0.52); swirl(t.a, 'dot', ['#fffbd0', '#f3e27a', '#d9b53a', '#9c7a1e'], 4, 760, 0.52); } strike(t.a, t.a.centre(), { kind: o.eyes ? 'veil' : KIND[o.e] || 'veil', cols, k: 0.75, crit: t.crit });
+                    });
+                });
+            },
+            drain(from, T, o, dir) { // a barbed feeler shoots out and takes hold; what it draws out of them runs back along it, and its end comes home last
+                const cols = COLORS.life, me = o.caster.a, k = size(); T.forEach((t) => {
+                    const u = large(o, t), ms = when('drain', from, t), N = 26, bend = (n) => (n % 2 ? -1 : 1), way = bend(Math.round(t.p.x)) * 0.1, all = ms + SIP, a0 = { x: from.x, y: from.y }, z0 = { x: t.p.x, y: t.p.y }, past = t.miss ? 60 * u * dir : 0;
+                    add(1, 0, t.miss ? ms + 220 : all + 60, (c, q, age) => {
+                        const a = me.seat ? me.origin() : a0, z = t.a.seat ? t.a.centre() : z0, dx = z.x + past - a.x, dy = z.y - a.y, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+                        const head = t.miss ? clamp(age / ms) : age < ms ? age / ms : 1 - Math.pow(ramp(age, ms + SIP * 0.52, all), 1.5), low = t.miss ? ramp(age, ms * 0.6, ms + 200) : 0; if (head - low < 0.015) return;
+                        const at = (v) => { const s = Math.sin(Math.PI * v) * L * way + Math.sin(v * 11 - age * 0.02) * 3.4 * u * Math.sin(Math.PI * v); return [a.x + dx * v + nx * s, a.y + dy * v + ny * s]; }, P = rand(N, (i) => at(lerp(low, head, i / (N - 1))));
+                        for (const [col, w] of [[cols[3], 7.6], [cols[2], 5.4], [cols[1], 1.9]]) band(c, P, (v) => w * u * k * (0.62 + 0.38 * v) * Math.min(1, (1 - v) * 14 + 0.4) * (t.miss ? 1 - ramp(age, ms, ms + 200) : 1), col);
+                        if (age > ms && !t.miss) for (let i = 0; i < 6; i++) { // mouthfuls, one after another, from them to us
+                            const v = 1 - (age - ms - 20 - i * 42) / 215;
+                            if (v > head || v < 0 || v > 1) continue;
+                            const [x, y] = at(v), r = (10 + 2.6 * seeded(i)) * u * k * Math.min(1, (1 - v) * 9 + 0.35);
+                            halo(c, x, y, r * 1.8, cols[2]);
+                            stamp(c, S.dot, x, y, r * 1.1, 0, cols[3]);
+                            stamp(c, S.dot, x, y, r * 0.92, 0, cols[2]);
+                            stamp(c, S.dot, x - r * 0.24, y - r * 0.26, r * 0.36, 0, cols[0]);
+                        }
+                        const [hx, hy] = P[N - 1], an = Math.atan2(hy - P[N - 3][1], hx - P[N - 3][0]),
+                            grip = t.miss ? 0 : ramp(age, ms - 20, ms + 70) * (1 - ramp(age, ms + SIP * 0.5, ms + SIP * 0.6)),
+                            s = 23 * u * k * Math.min(1, age / 50) * (1 - ramp(age, t.miss ? ms : all - 60, t.miss ? ms + 200 : all + 20));
+                        if (s < 1) return;
+                        halo(c, hx, hy, s * 1.3, cols[2], 1.1);
+                        for (const w of [-1, 0, 1]) {
+                            const b = an + w * lerp(0.62, 0.95, grip), e = an + w * lerp(0.1, -0.75, grip),
+                                R = [
+                                    [hx, hy], [hx + Math.cos(b) * s * 0.75, hy + Math.sin(b) * s * 0.75],
+                                    [hx + Math.cos(b) * s * 0.75 + Math.cos(e) * s * 0.8, hy + Math.sin(b) * s * 0.75 + Math.sin(e) * s * 0.8]
+                                ];
+                            for (const [col, h] of [[cols[3], 0.2], [cols[1], 0.11]])
+                                band(c, curve(R[0], R[1], R[2], 7), (v) => s * h * (1 - v * 0.92), col);
+                        }
+                        stamp(c, S.dot, hx, hy, s * 0.34, 0, cols[2]); stamp(c, S.dot, hx, hy, s * 0.18, 0, cols[0]);
+                    });
+                    if (t.miss) return;
+                    FX.later(ms, () => { const p = t.a.centre(); strike(t.a, p, { kind: 'life', cols, k: 0.8, crit: t.crit }); add(1, 0, 300, (c, q) => ring(c, p.x, p.y, 36 * u * (1 - outCubic(q)), 36 * u * (1 - outCubic(q)), 5 * u * Math.sin(q * Math.PI), cols[1]), t.a); });
+                    FX.later(ms + 240, () => { const c0 = me.origin(); hoop(c0.x, c0.y, 17, 4.5, cols[1], 240, 1, 0, c0.u, 1, me); });
+                    FX.later(all, () => { const c0 = me.centre(); hoop(c0.x, c0.y, 30, 5, cols[1], 320, 1, 0, c0.u, 1, me); crosses(me, 6); });
                 });
             },
             blast(from, T, o, dir) {
@@ -3669,13 +3863,29 @@
                     });
                 });
             },
-            meteor(from, T, o, dir) { // all of them set out from the same height above the upper row; a lower one just has further to fall, and starts no further back
+            meteor(from, T, o, dir) { // all of them set out from the same height above the upper row, though never out of sight; a lower one just has further to fall, and starts no further back
                 const cols = COLORS.fire; T.forEach((t, n) => {
                     const sky = Math.min(foot(t.a).y, ...(t.u.isPlayer ? battle.players : battle.monsters).filter((v) => Stage.placed(v) && v.actor.live).map((v) => foot(v.actor).y));
-                    const f = foot(t.a), u = f.u, ms = eta('meteor'), sy = sky - 262 * u, sx = f.x - dir * 94 * u, r = 15 * u * size(), a = Math.atan2(f.y - 16 * u - sy, f.x - sx), all = Math.hypot(f.y - 16 * u - sy, f.x - sx); FX.sink(t.u, ms + 420);
-                    add(0, 0, ms, (c, q) => { const R = 30 * u * outCubic(q * 1.6 > 1 ? 1 : q * 1.6); c.globalAlpha = 0.9; ring(c, f.x, f.y, R, R * 0.3, 3 * u, cols[2]); ring(c, f.x, f.y, R * (1 - q), R * 0.3 * (1 - q), 2 * u, cols[1]); }, t.a);
-                    add(1, 40, 190, (c, q) => { spikes(c, sx, sy, 34 * u, SHARDS, q, cols); halo(c, sx, sy, 26 * u * Math.sin(Math.PI * q), cols[2], 1.3); }); // the sky lights up where it breaks through
-                    add(1, 70, ms - 70, (c, q, age) => {
+                    const f = foot(t.a), u = f.u, ms = when('meteor', from, t), up = ms - FALL, sy = Math.max(sky - 262 * u, Stage.pad - 6 * u),
+                        sx = f.x - dir * 94 * u, r = 15 * u * size(), a = Math.atan2(f.y - 16 * u - sy, f.x - sx),
+                        all = Math.hypot(f.y - 16 * u - sy, f.x - sx);
+                    FX.sink(t.u, ms + 420);
+                    FX.sink(o.caster.u, up + 120);
+                    { // first a flare climbs from the staff to the place in the sky it will come from
+                        const mid = [lerp(from.x, sx, 0.34), Math.min(from.y, sy) - 34 * u], P = curve([from.x, from.y], mid, [sx, sy], 40);
+                        if (!n && !t.after) add(1, 0, 130, (c, q) => { const p = o.caster.a.origin(); spikes(c, p.x, p.y, 26 * u, SHARDS, q, cols); });
+                        add(1, 0, up + 160, (c, q0, age) => {
+                            const q = outSine(clamp(age / up)), gone = clamp((age - up) / 160), [x, y] = onto(P, q), len = 0.5 * (1 - gone);
+                            comet(c, len > 0.02 ? tailOf(P, q, Math.min(len, q)) : null, x, y, 9.6 * u * size(), cols, age, gone, 0.4);
+                            if (!gone) {
+                                halo(c, x, y, 21 * u * size(), cols[2], 1.1); stamp(c, S.star, x, y, 17 * u * size(), age * 0.012, cols[0]);
+                            }
+                        });
+                        for (let i = 1; i < 7; i++) { const [x, y] = onto(P, outSine(i / 7)); spray(2, { x, y, u, wait: (up * i) / 7, v: [14, 60], ms: [200, 340], s: [3, 4.8], shape: 'ember', cols, g: 120 }); }
+                    }
+                    add(0, up - 60, ms - up + 60, (c, q) => { const R = 30 * u * outCubic(q * 1.6 > 1 ? 1 : q * 1.6); c.globalAlpha = 0.9; ring(c, f.x, f.y, R, R * 0.3, 3 * u, cols[2]); ring(c, f.x, f.y, R * (1 - q), R * 0.3 * (1 - q), 2 * u, cols[1]); }, t.a);
+                    add(1, up - 20, 230, (c, q) => { spikes(c, sx, sy, 44 * u, SHARDS, q, cols); halo(c, sx, sy, 26 * u * Math.sin(Math.PI * q), cols[2], 1.3); }); // the sky lights up where it breaks through
+                    add(1, up, FALL, (c, q, age) => {
                         const e = q * q * 0.6 + q * 0.4, X = lerp(sx, f.x, e), Y = lerp(sy, f.y - 16 * u, e),
                             k = 0.3 + 0.7 * outCubic(clamp(age / 90)), D = Math.min(96 * u, all * e),
                             tail = rand(12, (i) => [X - Math.cos(a) * D * (i / 11), Y - Math.sin(a) * D * (i / 11)]);
@@ -4190,7 +4400,7 @@
 
         FX.eta = (kind, from, to) => (cfg.fx ? eta(kind, from, to) : 0);
         FX.play = (kind, from, targets, o, dir) => { if (!cfg.fx || !from) return; const run = CASTS[kind]; if (run) run(from, targets, o, dir); if (!SUPPORT.has(kind)) for (const t of targets) if (t.miss && /^(claw|arc|thrust|slam|bash)$/.test(kind)) FX.whiff(t.p, dir); };
-        Object.assign(FX.kit, { boom, tangle, puffs, swirl, seal, ribbon, rise, fires, comet, arrow, flight, crystal, pool, CASTS });
+        Object.assign(FX.kit, { water, boom, tangle, puffs, swirl, seal, ribbon, rise, fires, comet, arrow, flight, crystal, pool, CASTS });
     })();
 
     // ───────────────────────── where enemies have their eyes ─────────────────────────
@@ -4447,6 +4657,20 @@
                 }
             stamp(c, S.dot, q.x, q.y, r * beat, 0, cols[2]); stamp(c, S.dot, q.x - r * 0.08, q.y - r * 0.1, r * 0.72 * beat, 0, cols[1]); stamp(c, S.dot, q.x - r * 0.14, q.y - r * 0.18, r * 0.4 * beat, 0, cols[0]);
         }
+        /** Water collects into a ball that hangs from where it will be thrown. It ends as large as what flies */
+        function ball(c, a, now, k, e, p, side) {
+            const cols = COLORS[e]; if (!side) return; const q = a.origin(), { u } = q, full = smooth(clamp((p - 0.12) / 0.75)), r = lerp(3.4, 11.6, full) * u * k * power().size, sag = 0.05 + 0.03 * Math.sin(now * 0.008), y = q.y + r * 0.12;
+            halo(c, q.x, y, r * 1.8, cols[2], 0.9);
+            if (cfg.bits !== false)
+                for (let i = 0; i < 5; i++) {
+                    const [v, id] = loop(now, 820, i, 5, 1), an = hash(id) * TAU, d = r + (1 - v * v) * 20 * u;
+                    PIECE.drop(
+                        c, q.x + Math.cos(an) * d, y + Math.sin(an) * d, 3.1 * u * k * Math.sin(Math.PI * Math.pow(v, 0.7)) * (1 - 0.5 * full),
+                        an + Math.PI, cols
+                    );
+                }
+            FX.kit.water(c, q.x, y, r, now, cols, sag);
+        }
         /** The ground lights up under somebody casting */
         function circle(c, a, now, k, e) {
             const cols = COLORS[e];
@@ -4510,19 +4734,20 @@
             sparkle(c, a, now, side);
             readied(c, now, u, side, a);
         }
-        /** The light of what somebody is getting ready. Once they do not go on with it, it fades where it is; when it is let go, the move takes over */
+        /** The light of what somebody is getting ready. Once they do not go on with it, it fades where it is. Otherwise it stays with the hand until that lets it go */
         function readied(c, now, u, side, a) {
-            if (a.body.track) { a.lit = null; return; }
-            const ab = cfg.casts && readies(u) && !u.auto && ABILITIES[u.next], mv = ab && MOVES[ab.m];
+            if (a.body.track) { if (!a.lit || a.lit.glint || !(a.t < a.letGo)) { a.lit = null; a.dark = now; return; } a.lit.at = now; }
+            const ab = !a.body.track && cfg.casts && readies(u) && !u.auto && ABILITIES[u.next], mv = ab && MOVES[ab.m];
             if (mv) {
                 const p = clamp((now - u.prepAt) / u.interval), left = u.interval * (1 - p), spell = mv.t === 'cast' || mv.t === 'pray', glint = a.rig && mv.t === 'melee';
-                const k = spell || (mv.t === 'shoot' && COLORS[ab.e] && ab.e !== 'wind') ? smooth(clamp((p - (a.rig ? 0.1 : 0.35)) / 0.3)) : glint && left <= 210 ? 1 : 0;
-                if (k > 0 && (!a.lit || k >= waning(a.lit, now))) a.lit = { k, p, left, spell, glint, e: ab.e, at: now };
+                const come = smooth(clamp((now - (a.dark || 0)) / 320)); // the next one comes up softly, however far it has got behind the last move
+                const k = spell || (mv.t === 'shoot' && COLORS[ab.e] && ab.e !== 'wind') ? come * smooth(clamp((p - (a.rig ? 0.1 : 0.35)) / 0.3)) : glint && left <= 210 ? 1 : 0;
+                if (k > 0 && (!a.lit || k >= waning(a.lit, now))) a.lit = { k, p, left, spell, glint, ball: ab.ball, e: ab.e, at: now };
             }
             const l = a.lit, k = l ? waning(l, now) : 0; if (k <= 0.02) return;
             if (l.glint) { if (side) gleam(c, a, l.left, l.e, k); return; }
             if (!side && l.spell) circle(c, a, now, k, l.e);
-            gather(c, a, now, k * (l.spell ? 1 : 0.62), l.e, l.p, side);
+            if (l.ball) ball(c, a, now, k, l.e, l.p, side); else gather(c, a, now, k * (l.spell ? 1 : 0.62), l.e, l.p, side);
         }
         /** How bright such a light still is */
         const waning = (l, now) => l.k * smooth(clamp(1 - (now - l.at) / 260));
@@ -4561,6 +4786,7 @@
             this.before = [];
             this.hull = null;
             this.prey = [];
+            this.letGo = -1e9;
             this.guests = [];
             this.dodged = -1e9;
             this.ev = 0;
@@ -4767,7 +4993,9 @@
                 else if (held) { p.la = clamp(lerp(idle.la, p.la, 0.3), 80, 156); p.lr = clamp(lerp(idle.lr, p.lr, 0.3), 0.7, 1); }
                 else { p.la = clamp(p.la, -8, 226); p.lr = clamp(p.lr, 0.55, 1.12); }
             } else p.la = clamp(p.la, wc === 'sling' && type !== 'shoot' ? 114 : -20, 226);
-            if (rig && rig.def && (spell ? wc === 'staff' : type === 'melee' && this.long && !this.away)) { // what is tall is lifted by a hand further up the shaft, and slides out through it again in the blow: its end stays below our own bars, and one that points down rests on the ground
+            // what is tall is lifted by a hand further up the shaft, and slides out through it again in the blow: its end stays below our own bars, and
+            // one that points down rests on the ground
+            if (rig && rig.def && (spell ? wc === 'staff' && d.plant === undefined : type === 'melee' && this.long && !this.away)) {
                 p.slip = 0; const most = rig.def.free || 0; for (let i = 0; i < 12; i++) {
                     const S = this.solve(p), y = this.tipOf(S)[1], up = Math.sin(S.wdir), far = up < 0 ? LID + (wc === 'mace' ? 12 : spell ? 6 : 0) - y : spell ? y - SOIL : 0; if (far < 0.5) break;
                     if (p.slip < most - 0.1) p.slip = Math.min(most, p.slip + far / Math.max(0.5, Math.abs(up))); // as far as the head allows
@@ -4775,6 +5003,10 @@
                     else if (up > 0 && (Math.cos(S.wdir) > 0 || Math.cos(S.wdir) < -0.55)) p.wd -= Math.sign(Math.cos(S.wdir)) * clamp(far, 1.5, 8); // or the wrist, when it points at the ground
                     else break;
                 }
+            }
+            if (d.plant !== undefined && wc === 'staff') for (let i = 0; i < 9; i++) { // its foot stands on the ground, or so far above it: the arm sees to that, and the hand slides along it for the rest
+                const far = GROUND - 1 - d.plant - this.heelOf(this.solve(p))[1]; if (Math.abs(far) < 0.4) break;
+                if (p.ra + far * 1.9 < 58 && p.ra + far * 1.9 > -40) p.ra += far * 1.9; else p.slip = clamp(p.slip + far, 0, rig.def.free || 0);
             }
             return p;
         }
@@ -4825,7 +5057,7 @@
             this.away = true; const two = this.pair && TWO[mv.id], keys = (two || mv).k.map(([t, d]) => [at(t), this.fit(idle, mv.twirl || mv.spin ? Object.assign({}, d, mv.twirl ? { free: 1 } : null) : d, mv.t, when(t), !!two, mv.id)]); // a spinning shaft is let go of with the other hand
             this.away = false; const again = idle.two && keys[keys.length - 1][1].two < 0.5 ? 180 : 0, q = all / (all + again); // taking hold of it again afterwards is a move of its own
             this.body.play([...keys.map(([t, d]) => [t * q, d]), ...(again ? [[q, Object.assign({}, idle, { two: 0, la: 112, lr: 0.92 })]] : []), [1, idle]], all + again, this.t, !/melee|shoot/.test(mv.t) ? BOTH : !two && mv.k.some(([, d]) => d.la !== undefined) ? OWN : LEAD);
-            this.span = all; this.pace = ms / mv.ms; this.move = mv; this.hitAt = this.t + (mv.hit * ms) / mv.ms + late; this.turned = 0;
+            this.span = all; this.pace = ms / mv.ms; this.move = mv; this.letGo = this.hitAt = this.t + (mv.hit * ms) / mv.ms + late; this.turned = 0;
             this.swing = (mv.t === 'melee' || !!mv.trail) && !['bow', 'crossbow', 'sling', 'bulwark'].includes(wc) && !POINTED.test(name); // a thrust has no edge to leave a trace
             if (mv.t === 'shoot') this.looseAt = this.hitAt;
             this.more = (mv.more || []).map((t) => t * ms - (mv.hit * ms) / mv.ms); // when it connects again, from the first time on
@@ -5387,6 +5619,13 @@
                 ) + flex * Math.pow(reach / def.s, 2);
             return [S.R.palm[0] + Math.cos(a) * reach, S.R.palm[1] + Math.sin(a) * reach];
         }
+        /** The other end of a staff, away from its head */
+        heelOf(S = this.joints) {
+            const { def } = S, c = Math.cos(def.n * RAD), s = Math.sin(def.n * RAD), l = Math.min(...this.rig.hull.map(([x, y]) => (x - def.g[0]) * c + (y - def.g[1]) * s)) * (def.s / 50);
+            return [S.R.palm[0] + Math.cos(S.wdir) * l, S.R.palm[1] + Math.sin(S.wdir) * l];
+        }
+        /** Where a spell that goes into the ground does so: at the foot of the staff, or below the hand */
+        rootAt() { const S = this.joints; return !S ? this.centre() : this.point(this.rig.wc === 'staff' ? this.heelOf(S)[0] : S.R.palm[0] + 5, GROUND + 2); }
         /** The very end of a blade or a club, which leaves the trace */
         edgeOf(S = this.joints, flex = 0) {
             const r = this.rig, def = S.def; if (!def || def.tip || r.ball || !r.hull) return this.tipOf(S, flex);
@@ -5543,7 +5782,7 @@
         strike(name, far) {
             const mv = MOVES[name] || MOVES.slash, kind = (cfg.casts && mv.b) || { melee: 'lunge', shoot: 'cast', cast: 'cast' }[mv.t] || 'hop', how = BEAST_MOVES[kind] || BEAST_MOVES.lunge, ms = clamp(this.unit.interval ? this.unit.interval * 0.92 : mv.ms, 260, Math.max(600, mv.ms));
             const at = how.k[/^(cast|summon|roar|hop)$/.test(kind) ? 1 : 2][0], hit = clamp(at * ms, 110, 300), late = far ? clamp(50 + far * 0.24, 70, Math.min(190, (this.unit.interval || 2000) * 0.12)) : 0, all = ms + late; // running over takes a moment longer
-            this.body.play(how.k.map(([t, d]) => [(t <= at ? (t / at) * (hit + late) : hit + late + ((t - at) / (1 - at)) * (all - hit - late)) / all, d]), all, this.t); this.hop = how.hop || 0; return hit + late;
+            this.body.play(how.k.map(([t, d]) => [(t <= at ? (t / at) * (hit + late) : hit + late + ((t - at) / (1 - at)) * (all - hit - late)) / all, d]), all, this.t); this.hop = how.hop || 0; this.letGo = this.t + hit + late; return hit + late;
         }
         hurt(kind, e) {
             if (!this.moves()) { if (kind !== 'dodge') this.stung(kind, e); return; }
@@ -5950,7 +6189,11 @@
         const support = SUPPORT.has(plan.f);
         if (e.ability) HUD.call(u, e.ability, plan.e, start);
         // help arrives with its light; what a blow gives back comes with the blow
-        const gains = all.filter((x) => mine(x) && !x.struck && !claimed.has(x) && (x.delta > 0 || x.mana > 0) && (support || x.u === u)); gains.forEach((x) => { claimed.add(x); FX.later(start + (plan.f === 'drain' ? 560 : !support ? 90 : plan.toss && x.u !== u ? 240 : 0), () => land(x)); });
+        const gains = all.filter((x) => mine(x) && !x.struck && !claimed.has(x) && (x.delta > 0 || x.mana > 0) && (support || x.u === u));
+        gains.forEach((x) => {
+            claimed.add(x);
+            FX.later(start + (plan.f === 'drain' ? latest - start + FX.eta('sip') : !support ? 90 : plan.toss && x.u !== u ? 240 : 0), () => land(x));
+        });
         FX.later(start, () => {
             if (!Stage.placed(u)) return;
             let targets = shots.filter((s) => Stage.placed(s.x.u)).map(target);
