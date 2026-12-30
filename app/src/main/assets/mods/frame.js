@@ -149,3 +149,24 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
     };
     return self;
 }
+
+// A sheet has to be able to hold back the page's scrolling, and as long as a finger may still scroll the browser keeps timers
+// waiting, about 100 ms. The game's notes on buffs open by a timer of 0 ms that lifting the finger cancels, so over a sheet a
+// quick tap would explain nothing. The game gets such a tap once more, when timers run again.
+let tapped = null;
+// At the document the game listens for a touch beside its menus. One that the tap has just opened must not take the repeat for that.
+for (const type of ['touchstart', 'touchend']) document.addEventListener(type, (event) => { if (event.isRepeat) event.stopImmediatePropagation(); });
+addEventListener('touchstart', (event) => {
+    if (!event.isTrusted) return;
+    const t = event.touches[0];
+    tapped = event.touches.length === 1 ? { target: event.target, when: event.timeStamp, x: t.clientX, y: t.clientY } : null;
+}, { passive: true, capture: true });
+addEventListener('touchend', guard((event) => {
+    const was = tapped, t = event.changedTouches && event.changedTouches[0];
+    if (!event.isTrusted) return;
+    tapped = null;
+    if (!was || !t || event.timeStamp - was.when > 150 || Math.hypot(t.clientX - was.x, t.clientY - was.y) > SLACK) return;
+    if (!was.target.closest || was.target.closest('input,textarea,select,[aria-roledescription]') || !topLayer()) return;
+    const again = (type) => { if (was.target.isConnected) was.target.dispatchEvent(Object.assign(new TouchEvent(type, { bubbles: true }), { isRepeat: true })); };
+    setTimeout(() => { again('touchstart'); setTimeout(again, 20, 'touchend'); });
+}), { passive: true, capture: true });
