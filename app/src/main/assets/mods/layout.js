@@ -2,6 +2,7 @@
 // The bar only presses the game's own navigation entries, so everything keeps working when entries are added.
 
 const NARROW = matchMedia('(max-width: 48rem)');
+const hasTheatre = () => document.documentElement.classList.contains('mwa-f-theatre'); // the bar stands upright there, see theatre.js
 const PIN_KEY = 'mwi_app_pins';
 const PIN_COUNT = 3;
 const AUTO = 'auto'; // follows the skill you used last
@@ -23,6 +24,8 @@ addStyle('mwa-layout', `
     @media (max-width:48rem){
         ${cls('Chat_chatInputContainer')}{flex-shrink:0;height:2.25rem!important}
         ${cls('Chat_chatInputContainer')} :is(form,${cls('Chat_chatInput')},${cls('Chat_buttonContainer')},button){height:100%!important;box-sizing:border-box}
+    }
+    @media (max-width:48rem),${SIDEWAYS.media}{
         html.mwa-nav{--mwa-bar:3.5rem}
         html.mwa-nav.mwa-typing{--mwa-bar:0rem}
         html.mwa-nav.mwa-nav body>#root{height:calc(100% - var(--mwa-bar))!important}
@@ -227,7 +230,8 @@ function release(e) {
 }
 function placeOthers(hasBar) {
     const isTyping = document.documentElement.classList.contains('mwa-typing'), gap = 8;
-    const width = innerWidth, end = innerHeight - (hasBar && !isTyping ? BAR_HEIGHT : 0), room = end - 2 * gap, screen = [width, innerHeight, end].join();
+    const bar = hasBar && !isTyping ? BAR_HEIGHT : 0, start = hasTheatre() ? bar : 0;
+    const width = innerWidth, end = innerHeight - bar + start, room = end - 2 * gap, screen = [width, innerHeight, end, start].join();
     for (const e of scriptLayers()) {
         const last = placed.get(e);
         if (last && last.screen === screen) continue;
@@ -243,19 +247,19 @@ function placeOthers(hasBar) {
         placed.set(e, { screen, changes });
         if (isCover(box)) continue;
         const hangs = isAuto('top') && !isAuto('bottom'), canMove = getComputedStyle(e).transform === 'none';
-        if (box.width > width || box.height > room) change('box-sizing', 'border-box');
-        if (box.width > width) { change('min-width', '0', 'important'); change('max-width', width - 2 * gap + 'px', 'important'); }
+        if (box.width > width - start || box.height > room) change('box-sizing', 'border-box');
+        if (box.width > width - start) { change('min-width', '0', 'important'); change('max-width', width - start - 2 * gap + 'px', 'important'); }
         if (box.height > room) { change('min-height', '0', 'important'); change('max-height', room + 'px', 'important'); change('overflow-y', 'auto'); }
         if (hangs && box.bottom > end) change('margin-bottom', innerHeight - end + 'px');
         box = e.getBoundingClientRect();
-        if (canMove && (box.left < 0 || box.right > width)) { change('left', Math.max(gap, Math.min(box.left, width - box.width - gap)) + 'px'); change('right', 'auto'); }
+        if (canMove && (box.left < start || box.right > width)) { change('left', Math.max(start + gap, Math.min(box.left, width - box.width - gap)) + 'px'); change('right', 'auto'); }
         if (canMove && !hangs && box.bottom > end) change('top', Math.max(gap, end - box.height - gap) + 'px');
     }
 }
 
 let currentEntries;
 const layout = feature('nav', {
-    when: () => config.bottomNav && NARROW.matches && !!$(cls('GamePage_gamePanel')),
+    when: () => (config.bottomNav && NARROW.matches || hasTheatre()) && !!$(cls('GamePage_gamePanel')),
     needs: {
         rail: cls('GamePage_navPanel'),
         link: () => { currentEntries = navEntries(); return currentEntries[0]?.link; },
@@ -280,7 +284,7 @@ const layout = feature('nav', {
 });
 
 // Script panels still need to fit when the game's rail is in use.
-const placePanels = () => { if (NARROW.matches && document.body) placeOthers(document.documentElement.classList.contains('mwa-nav')); };
+const placePanels = () => { if (document.body && (NARROW.matches || hasTheatre())) placeOthers(document.documentElement.classList.contains('mwa-nav')); };
 watch(placePanels);
 onConfig(placePanels);
 NARROW.addEventListener('change', guard(() => { if (!NARROW.matches) scriptLayers().forEach(release); layout(); placePanels(); }));
