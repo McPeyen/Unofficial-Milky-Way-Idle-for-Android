@@ -37,7 +37,6 @@ Step into Milky Way Idle, a multiplayer idle game that combines classic RPG elem
 - **Level-ups and rare finds:** A short effect and a vibration when something special happens
 
 - **Alerts:** Notifications when you go idle, get a whisper, sell something on the market and more. Pick the ones you want in *App settings*
-  - They arrive while the app is still in memory. Android may close it after a while
   - Android pauses the game soon after you leave the app, and then no alerts arrive. *Stay connected in the background* keeps it running. It is off by default, shows a permanent notification and uses more battery
 
 - **Themes:** Game, Black, Nebula, Ember and Jade

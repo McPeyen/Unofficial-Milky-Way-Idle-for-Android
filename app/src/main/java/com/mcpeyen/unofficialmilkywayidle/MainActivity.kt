@@ -327,6 +327,7 @@ class MainActivity : AppCompatActivity() {
         engine?.detach()
         engine = null
         handlers.clear()
+        onBack.forget()
         webView?.let {
             container.removeView(it)
             it.destroy()
@@ -456,6 +457,12 @@ class MainActivity : AppCompatActivity() {
 
     private val onBack = object : OnBackPressedCallback(true) {
         private var leave: Runnable? = null // set while the page is being asked
+
+        /** The page is about to go, and it won't answer any more */
+        fun forget() {
+            webView?.removeCallbacks(leave)
+            leave = null
+        }
 
         override fun handleOnBackPressed() {
             val view = webView

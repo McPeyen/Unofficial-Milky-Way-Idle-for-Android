@@ -163,7 +163,7 @@ class ScriptEditorActivity : AppCompatActivity() {
         codeField.setSelection(viewModel.cursor.coerceIn(0, codeField.length()))
         if (!isReadOnly) {
             codeField.filters += InputFilter { source, start, end, dest, dstart, dend ->
-                val isTooMuch = end - start > 1 && dest.length - (dend - dstart) + (end - start) > MAX_EDITED_LENGTH
+                val isTooMuch = end - start > 1 && dest.length - (dend - dstart) + (end - start) > MAX_PASTED_LENGTH
                 if (!isTooMuch) return@InputFilter null
                 Snackbar.make(scroll, R.string.editor_paste_large, Snackbar.LENGTH_LONG).show()
                 dest.subSequence(dstart, dend)
@@ -236,7 +236,8 @@ class ScriptEditorActivity : AppCompatActivity() {
         private const val KEY_LINK = "link"
         private const val MAX_SAVED_LENGTH = 4000
         private const val MAX_SHOWN_LENGTH = 40_000
-        private const val MAX_EDITED_LENGTH = 100_000
+        private const val MAX_EDITED_LENGTH = 120_000
+        private const val MAX_PASTED_LENGTH = 100_000 // less, so that a script never outgrows the editor by typing on
 
         fun intent(context: Context, filename: String): Intent =
             Intent(context, ScriptEditorActivity::class.java).putExtra(EXTRA_FILENAME, filename)

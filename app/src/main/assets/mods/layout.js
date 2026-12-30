@@ -218,29 +218,38 @@ onBack(closeSheet);
 addEventListener('mwi-menu-commands', guard(() => { if (sheet && sheet.classList.contains('open')) openSheet(); }));
 
 /** Scripts place their buttons and panels for a desktop window. Here they belong inside the screen and above the bar. */
-const placed = new WeakSet();
+const BAR_HEIGHT = 56; // --mwa-bar
+const placed = new WeakMap(); // what was changed on a panel, and for which screen
+function release(e) {
+    const { changes } = placed.get(e) || { changes: {} };
+    for (const [name, [before, priority, now]] of Object.entries(changes)) if (e.style.getPropertyValue(name) === now) e.style.setProperty(name, before, priority);
+    placed.delete(e);
+}
 function placeOthers(hasBar) {
-    const width = innerWidth, end = hasBar ? bar.getBoundingClientRect().top : innerHeight, gap = 8;
+    const isTyping = document.documentElement.classList.contains('mwa-typing'), gap = 8;
+    const width = innerWidth, end = innerHeight - (hasBar && !isTyping ? BAR_HEIGHT : 0), room = end - 2 * gap, screen = [width, innerHeight, end].join();
     for (const e of scriptLayers()) {
+        const last = placed.get(e);
+        if (last && last.screen === screen) continue;
+        if (last) release(e);
         let box = e.getBoundingClientRect();
-        const isParked = box.right <= 0 || box.left >= width, isCover = box.width >= width && box.height >= innerHeight;
-        if (placed.has(e) || isParked) continue;
-        placed.add(e);
-        if (isCover) continue;
-        const rules = e.computedStyleMap(), isAuto = (name) => String(rules.get(name)) === 'auto';
-        if (hasBar && !isAuto('bottom') && isAuto('top') && box.height < innerHeight * 0.4 && box.bottom > end) e.style.marginBottom = 'var(--mwa-bar, 0px)';
-        if (box.width > width) {
-            e.style.boxSizing = 'border-box';
-            e.style.setProperty('min-width', '0', 'important');
-            e.style.setProperty('max-width', width - 2 * gap + 'px', 'important');
-            box = e.getBoundingClientRect();
-        }
-        const canMove = getComputedStyle(e).transform === 'none';
-        if (canMove && (box.left < 0 || box.right > width)) { e.style.left = Math.max(gap, Math.min(box.left, width - box.width - gap)) + 'px'; e.style.right = 'auto'; }
-        if (canMove && !isAuto('top') && box.bottom > end) {
-            e.style.top = Math.max(gap, end - box.height - gap) + 'px';
-            if (box.height > end - 2 * gap) { e.style.maxHeight = end - 2 * gap + 'px'; e.style.overflowY = 'auto'; }
-        }
+        if (!box.width || box.right <= 0 || box.left >= width) continue; // not open yet
+        const changes = {}, rules = e.computedStyleMap(), isAuto = (name) => String(rules.get(name)) === 'auto';
+        const change = (name, value, priority = '') => {
+            const before = [e.style.getPropertyValue(name), e.style.getPropertyPriority(name)];
+            e.style.setProperty(name, value, priority);
+            changes[name] = [...before, e.style.getPropertyValue(name)];
+        };
+        placed.set(e, { screen, changes });
+        if (isCover(box)) continue;
+        const hangs = isAuto('top') && !isAuto('bottom'), canMove = getComputedStyle(e).transform === 'none';
+        if (box.width > width || box.height > room) change('box-sizing', 'border-box');
+        if (box.width > width) { change('min-width', '0', 'important'); change('max-width', width - 2 * gap + 'px', 'important'); }
+        if (box.height > room) { change('min-height', '0', 'important'); change('max-height', room + 'px', 'important'); change('overflow-y', 'auto'); }
+        if (hangs && box.bottom > end) change('margin-bottom', innerHeight - end + 'px');
+        box = e.getBoundingClientRect();
+        if (canMove && (box.left < 0 || box.right > width)) { change('left', Math.max(gap, Math.min(box.left, width - box.width - gap)) + 'px'); change('right', 'auto'); }
+        if (canMove && !hangs && box.bottom > end) change('top', Math.max(gap, end - box.height - gap) + 'px');
     }
 }
 
@@ -258,4 +267,4 @@ const layout = () => {
 };
 watch(layout);
 onConfig(() => { if (document.body) layout(); });
-NARROW.addEventListener('change', guard(layout));
+NARROW.addEventListener('change', guard(() => { if (!NARROW.matches) scriptLayers().forEach(release); layout(); }));

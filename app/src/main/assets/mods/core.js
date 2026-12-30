@@ -115,27 +115,52 @@ function closeGameLayer() {
 
 /** What scripts float over the game. They hang it on the page body, at times inside a wrapper of its own. */
 function scriptLayers() {
-    const found = [];
+    const found = [], isFixed = (e) => getComputedStyle(e).position === 'fixed';
     for (const child of document.body.children) {
         if (child.id === 'root' || /^mwa-/.test(child.id) || /Mui/.test(child.className) || /^(SCRIPT|STYLE|LINK|IFRAME)$/.test(child.tagName)) continue;
-        const layer = [child, ...child.children].find((e) => getComputedStyle(e).position === 'fixed');
-        if (layer && shown(layer)) found.push(layer);
+        if (isFixed(child)) found.push(child);
+        else if (child.childElementCount < 20) found.push(...[...child.children].filter(isFixed));
     }
     return found;
 }
 
-const CLOSE_TEXT = /^(×|✕|✖|✗|╳|❌|x|close|关闭|關閉)$/i;
-/** Panels of scripts have nothing in common but a button that looks like a close button */
+const isCover = (box) => box.left <= 0 && box.right >= innerWidth && box.top <= innerHeight * 0.05 && box.bottom >= innerHeight * 0.95;
+const fakeCloses = new WeakSet(); // looked like a close button, but nothing closed
+
+/**
+ * Panels of scripts have nothing in common but a button that says close or shows a cross. Lists use the same cross for
+ * removing an entry, so a cross only counts when there is one of its kind and it sits in the panel's top right corner.
+ */
+function closeButtonOf(layer) {
+    const text = (e) => e.textContent.trim(), isCross = (e) => /^[×✕✖✗╳❌x]$/i.test(text(e)) || (/close/i.test(e.className + ' ' + e.id) && text(e).length < 3);
+    const all = $$('button,[role="button"],a,span,div', layer).filter((e) => shown(e) && !fakeCloses.has(e));
+    const named = all.find((e) => [text(e), e.getAttribute('aria-label') || '', e.title].some((t) => /^(close|关闭|關閉)$/i.test(t.trim())));
+    if (named) return named;
+    const crosses = all.filter((e) => isCross(e) && ![...e.children].some(isCross));
+    return crosses.find((e) => {
+        const at = e.getBoundingClientRect();
+        let panel = layer.getBoundingClientRect();
+        for (let n = e.parentElement; n && n !== layer.parentElement; n = n.parentElement) { const box = n.getBoundingClientRect(); if (!isCover(box)) panel = box; }
+        const alike = (o) => o.tagName === e.tagName && o.className === e.className && o.parentElement.className === e.parentElement.className;
+        return at.top - panel.top < 72 && panel.right - at.right < 72 && crosses.filter(alike).length === 1;
+    });
+}
+
 function closeScriptPanel(onlyOnTop) {
     const middle = onlyOnTop && document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-    const panels = scriptLayers()
-        .filter((e) => { const r = e.getBoundingClientRect(); return r.width > innerWidth * 0.4 && r.height > 100 && (!onlyOnTop || e.contains(middle)); })
-        .map((e, i) => ({ e, i, z: layerOf(e) }))
-        .sort((a, b) => b.z - a.z || b.i - a.i);
+    const isOpen = (e) => {
+        const r = e.getBoundingClientRect();
+        if (!shown(e) || r.height < 100 || r.right <= 0 || r.left >= innerWidth || r.bottom <= 0 || r.top >= innerHeight) return false;
+        // Off the middle, only wide ones: small panels at the side are there to stay
+        return onlyOnTop ? r.width > innerWidth * 0.4 && e.contains(middle) : r.width > innerWidth * 0.7;
+    };
+    const panels = scriptLayers().filter(isOpen).map((e, i) => ({ e, i, z: layerOf(e) })).sort((a, b) => b.z - a.z || b.i - a.i);
     for (const { e } of panels) {
-        const close = $$('button,[role="button"],a,span,div', e).find((b) => shown(b)
-            && (CLOSE_TEXT.test(b.textContent.trim()) || /^close$/i.test(b.getAttribute('aria-label') || '')));
-        if (close) { press(close); return true; }
+        const close = closeButtonOf(e);
+        if (!close) continue;
+        press(close);
+        setTimeout(() => { if (shown(close) && isOpen(e)) fakeCloses.add(close); }, 600);
+        return true;
     }
     return false;
 }

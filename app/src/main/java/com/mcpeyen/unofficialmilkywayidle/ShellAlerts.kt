@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 /** Android notifications on behalf of the page. The game decides when; see assets/mods/notify.js. */
 class ShellAlerts(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
+    private val cancelled = mutableSetOf<Pair<String, Int>>() // Android still lists them for a moment
 
     init {
         context.getSystemService(NotificationManager::class.java).createNotificationChannels(
@@ -61,7 +62,9 @@ class ShellAlerts(private val context: Context) {
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .build()
         try {
-            manager.notify(PAGE + tag, if (tag.isEmpty()) id else 0, notification)
+            val number = if (tag.isEmpty()) id else 0
+            cancelled -= PAGE + tag to number
+            manager.notify(PAGE + tag, number, notification)
             manager.notify(SUMMARY_ID, summary)
         } catch (_: SecurityException) {
             // Permission was withdrawn between the check and the call
@@ -71,7 +74,8 @@ class ShellAlerts(private val context: Context) {
     fun cancel(id: Int, tag: String) {
         val number = if (tag.isEmpty()) id else 0
         manager.cancel(PAGE + tag, number)
-        val isLast = manager.activeNotifications.none { it.tag?.startsWith(PAGE) == true && !(it.tag == PAGE + tag && it.id == number) }
+        cancelled += PAGE + tag to number
+        val isLast = manager.activeNotifications.none { it.tag?.startsWith(PAGE) == true && (it.tag to it.id) !in cancelled }
         if (isLast) manager.cancel(SUMMARY_ID)
     }
 
