@@ -37,6 +37,10 @@ change('frame rate setting',
     `            ['fps', T('Frame rate', '帧率'), T('Lower saves battery and heat', '较低更省电、更凉爽'), [[30, '30'], [60, '60'], [0, T('Screen', '屏幕')]]],
             ['power', T('Effect strength', '特效强度'),`);
 
+// Older builds target two classes the game no longer exports. The attack wrapper follows the model.
+code = code.replaceAll('[class*="CombatUnit_attackBar"]', '[class*="CombatUnit_model"]+div')
+    .replace('[class*="BattlePanel_combatAbility_"],[class*="BattlePanel_combatAbility"]:not([class*="Grid"])', '[class*="CombatAbility_combatAbility"]');
+
 new Function(code); // syntax check
 writeFileSync(target, code);
 console.log(`Bundled version ${/@version\s+(\S+)/.exec(code)[1]}, ${Math.round(code.length / 1024)} KB`);

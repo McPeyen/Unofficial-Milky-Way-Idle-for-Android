@@ -165,7 +165,9 @@ function closeScriptPanel(onlyOnTop) {
     return false;
 }
 
+const features = new Map();
 const app = window.__mwiApp = {
+    health() { return Object.fromEntries([...features].map(([name, s]) => [name, { ...s, missing: [...s.missing] }])); },
     /** Called for the Back button. True when something was closed. */
     back() {
         const event = new CustomEvent('mwi-app-back', { cancelable: true }); // any userscript can claim it
@@ -184,6 +186,60 @@ const app = window.__mwiApp = {
 post('start'); // the config above is as old as the last registration, so the app answers with the current one
 const configured = [];
 const onConfig = (fn) => { const safe = guard(fn); configured.push(safe); safe(); };
+
+function feature(name, { needs, when, on, off, update }) {
+    const state = { on: false, missing: [], errors: 0 }, flag = 'mwa-f-' + name;
+    features.set(name, state);
+    const timers = new Map();
+    function cancel(key) {
+        clearTimeout(timers.get(key));
+        timers.delete(key);
+    }
+    const resetTimers = () => { for (const key of timers.keys()) cancel(key); };
+    function stop(reason) {
+        resetTimers();
+        if (state.on) {
+            state.on = false;
+            document.documentElement.classList.remove(flag);
+            guard(off)();
+        }
+        if (reason) console.warn('[MWI app] ' + name + ' is off: ' + reason);
+    }
+    function check(expired) {
+        if (state.errors >= 3 || !document.documentElement) return;
+        try {
+            state.missing = [];
+            if (when && !when()) { stop(); return; }
+            const found = {};
+            for (const [key, need] of Object.entries(needs)) {
+                found[key] = typeof need === 'function' ? need() : $(need);
+                if (!found[key]) state.missing.push(key);
+                else if (timers.has(key)) cancel(key);
+            }
+            if (state.missing.length) {
+                if (!state.on) return;
+                const page = $(cls('GamePage_gamePanel'));
+                if (!page || !shown(page)) { resetTimers(); return; }
+                if (state.missing.includes(expired)) { stop('missing ' + state.missing.join(', ')); return; }
+                // Give each missing element its own grace period, even if the page goes quiet.
+                for (const key of state.missing) if (!timers.has(key)) timers.set(key, setTimeout(() => check(key), 3000));
+                return;
+            }
+            if (!state.on) {
+                state.on = true;
+                document.documentElement.classList.add(flag);
+                on(found);
+            }
+            if (update) update(found);
+        } catch (e) {
+            state.errors++;
+            stop(String(e));
+        }
+    }
+    watch(check);
+    onConfig(check);
+    return guard(() => check());
+}
 
 // Tells the app what is on screen, so the splash ends exactly when there is something to see
 let stage = '';

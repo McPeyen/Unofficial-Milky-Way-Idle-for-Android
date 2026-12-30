@@ -1,0 +1,21 @@
+# Before a release
+
+Run these from the app repo after bundling Living Combat. Use Node 24.
+
+```sh
+node --test tools/check-game.test.mjs tools/mods.test.mjs
+node tools/check-game.mjs
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+The Node tests run offline. If the sandbox blocks subprocesses, add `--test-isolation=none` after `--test`. The live check reads the public page, manifest and JS and CSS chunks in memory. Use `--json` for machine-readable results.
+
+| Exit | What to do |
+| --- | --- |
+| 0 | The names are present. Test the debug APK too. A name can survive a change in meaning or position. |
+| 1 | Follow each file and line under `app/src/main/assets/`. Find the current name in the public build, check how the game uses it and update the selector or handler. Keep class stems without build hashes. Check optional extras too. For Living Combat, carry the fix into its source before the next bundle. Rerun both Node checks. |
+| 2 | The check could not finish. Check the error, connection and manifest paths, then retry. |
+
+On the APK, switch the bottom bar off and on, rotate the phone, open More and press Back. Check that the game’s rail returns when the bar is off. Try the affected page with its optional extras enabled.
+
+For a missing panel, inspect `window.__mwiApp.health()` and the `[MWI app]` warnings. An active feature waits three seconds for a missing element while the game is visible. It can restart when the element returns. Three exceptions disable it until reload.
