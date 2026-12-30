@@ -14,13 +14,13 @@
 * Find the app's settings on the game's own Settings page, on the **App** tab.
 * Pick a theme and choose effects for levelling up and finding rare items.
 * Turn on sounds for fights, skills and rewards. Fight vibration has its own switch.
-* Tap a portrait on the **Characters** widget to open the game on that character. It shows up to three characters. Add it from your phone's widget list or under **Home screen** on the **App** tab.
+* Tap a portrait on the **Characters** widget to open the game on that character. It shows up to four characters. Add it from your phone's widget list or under **Home screen** on the **App** tab.
 * Open a character once to add their shortcut. Visit the game's character page to add them all. Hold the app icon and drag a shortcut to your home screen.
-* Keep watching in a floating window on phones that support picture in picture. Otherwise, the game page stops when you leave the app.
+* Keep watching in a floating window on phones that support picture in picture. Otherwise, the game page stops when you leave the app, and its connection closes after a minute.
 
 ## Better
 
-* Back closes open menus and panels before you leave the game.
+* Back closes open menus and panels before you leave the game. On the **App** tab, you can have it open your characters before it leaves the app.
 * The app tries to reopen your last character and retries if it loses the connection.
 * Install scripts from Greasy Fork inside the app, from a link or file, or by pasting code.
 * Reorder scripts, undo a removal and see errors beside the script that failed.

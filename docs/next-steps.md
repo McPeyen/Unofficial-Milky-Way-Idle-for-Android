@@ -101,10 +101,10 @@ Each one ends with an APK for the user to test, and with commits on the local br
 
 ### 5. Beyond the game's window
 - **Characters.** Remember each character the player opens. Learn them all when the player visits the game's character page.
-- **Widget.** Show up to three portraits on the **Characters** widget. A tap opens the game on that character. Never refresh on a timer.
+- **Widget.** Show up to four portraits on the **Characters** widget. A tap opens the game on that character. Never refresh on a timer.
 - **Add the widget** from the phone's widget list or from the game's **Settings** page. On the **App** tab, put **Add character widget** under **Home screen**.
 - **Shortcuts.** Show the same characters when the player holds the app icon. Let the player drag a shortcut to the home screen.
-- **Battery.** Stop the page when the player leaves the app. Do no work in the background. Send no notifications and ask for no notification permission.
+- **Battery.** Stop the page when the player leaves the app, and close the game's connection after a minute. Do no work in the background. Send no notifications and ask for no notification permission.
 - **Floating window.** Keep the game running while the window is visible. Use theatre mode without the rail and chat. Leave it off by default.
 
 **Done when** both ways to add the widget work, every portrait and shortcut opens the right character and fights run smoothly in the floating window. With the window off, Android's battery page should show almost no use after an hour away.

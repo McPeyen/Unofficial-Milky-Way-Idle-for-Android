@@ -18,7 +18,7 @@ Characters on your home screen
 
 Open a character once so the app remembers them. Visit the game's character page to add all your characters at once.
 
-Choose Characters from your phone's widget list. You can also open Settings in the game, choose App and tap Add character widget under Home screen. The widget shows up to three portraits. Tap a portrait to open the game on that character. The widget never refreshes on a timer.
+Choose Characters from your phone's widget list. You can also open Settings in the game, choose App and tap Add character widget under Home screen. The widget shows up to four portraits. Tap a portrait to open the game on that character. The widget never refreshes on a timer.
 
 Press and hold the app icon to see the same characters. Tap a shortcut to play or drag it to your home screen.
 

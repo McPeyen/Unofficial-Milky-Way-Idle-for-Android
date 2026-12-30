@@ -16,7 +16,7 @@ The features below describe the next release. Check the notes on GitHub to see w
 
 The app opens in **Classic View**, the game's own layout with its sidebar. The first time, a card offers **Mobile View**. Tap the one you want. You can change this in **Settings**, under **App**, and the page follows at once. On a tablet or an unfolded phone, both views use the game's own layout.
 
-Themes, sound, vibration, Milky Way Animated, scripts and the floating window work in both views. Back closes open panels before you leave the game. Choose Game, Black, Nebula, Ember or Jade under **App**.
+Themes, sound, vibration, Milky Way Animated, scripts and the floating window work in both views. Back closes open panels before you leave the game. To see your characters before you leave, turn on **Back goes to character select** under **App**. Choose Game, Black, Nebula, Ember or Jade under **App**.
 
 ### Mobile View controls
 
@@ -52,18 +52,18 @@ In **App settings**, choose whether to show effects when you level up or find a 
 
 Open a character once so the app remembers them. To add all your characters at once, visit the game's character page.
 
-The **Characters** widget shows up to three portraits. Tap a portrait to open the game on that character. The widget never refreshes on a timer.
+The **Characters** widget shows up to four portraits. Tap a portrait to open the game on that character. The widget never refreshes on a timer.
 
 Add the widget from either place.
 
 * On your home screen, open the widget list and choose **Characters**.
 * In the game, open **Settings** and choose the **App** tab. Under **Home screen**, tap **Add character widget**.
 
-Press and hold the app icon to see shortcuts for the same characters. Tap a shortcut to play or drag it to your home screen.
+Press and hold the app icon to see shortcuts for the same characters. Many phones show three of them there. Tap a shortcut to play or drag it to your home screen.
 
 ## Away from the game
 
-The game page stops when you leave the app unless you use the floating window. The app does nothing in the background and sends no notifications.
+The game page stops when you leave the app unless you use the floating window. After a minute, the game's connection closes too. It connects again by itself when you come back. The app does nothing in the background and sends no notifications.
 
 On phones that support picture in picture, **Floating window** is off by default. Turn it on in **App settings**, close any menus and go Home while your character is busy. You can watch the fight, skill scene or action timer. The window keeps the game running and uses battery.
 
