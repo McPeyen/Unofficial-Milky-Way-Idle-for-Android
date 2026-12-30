@@ -117,7 +117,7 @@ function checkSoundOffer() {
     if (config.sound) { offerState = 'closed'; dismissSound(); return; }
     const combat = window.MWILivingCombat;
     if (stage !== 'game' || !combat || !combat.cfg || !combat.cfg.on || document.hidden) { dismissSound(); return; }
-    if (offerCard) return;
+    if (offerCard || app.asksView?.()) return; // one question at a time
     offerCard = el('aside');
     offerCard.id = 'mwa-sound';
     offerCard.setAttribute('aria-live', 'polite');

@@ -1,6 +1,6 @@
 // The game marks what it sends right after a scripted click, without a real tap, as automated. Nothing of ours may cause that:
 // not Back, not a swipe, not the floating window. And nothing may be sent that the player did not ask for.
-//   node --test tools/bench/tap.test.mjs     about 40 seconds
+//   node --test tools/bench/tap.test.mjs     about a minute
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { open, shutdown } from './bench.mjs';
@@ -27,19 +27,19 @@ async function report(g) {
 }
 
 test('nothing is sent without a tap', { concurrency: true }, async (t) => {
-    for (const view of ['phone', 'land']) {
-        t.test(`Back closes everything in silence, ${view}`, async () => {
-            const g = await open({ view });
+    for (const mobileView of [true, false]) for (const view of ['phone', 'land']) {
+        t.test(`Back closes everything in silence, ${mobileView ? 'Mobile' : 'Classic'} View, ${view}`, async () => {
+            const g = await open({ view, config: { mobileView } });
             try {
-                for (const page of ['item', 'dictionary', 'action', 'zone', 'room', 'avatar', 'header', 'profile', 'queue', 'chatmenu', 'opened', 'offline', 'more']) {
+                for (const page of ['item', 'dictionary', 'action', 'zone', 'room', 'avatar', 'header', 'profile', 'queue', 'chatmenu', 'opened', 'offline', ...(mobileView ? ['more'] : [])]) {
                     await g.goto(page);
                     assert.deepEqual(await during(g, async () => { for (let i = 0; i < 4 && await g.back(); i++) await g.settle(400); }), [], page);
                 }
             } finally { await g.close(); }
         });
     }
-    t.test('the floating window leaves pages alone that ask the server', async () => {
-        const g = await open({ view: 'phone', action: 'combat' });
+    for (const mobileView of [true, false]) t.test(`the floating window leaves pages alone that ask the server, ${mobileView ? 'Mobile' : 'Classic'} View`, async () => {
+        const g = await open({ view: 'phone', action: 'combat', config: { mobileView } });
         try {
             await g.goto('combat');
             for (const key of ['leaderboard', 'guild', 'social', 'loot_tracker', 'loot', 'milking']) {
@@ -102,6 +102,17 @@ test('nothing is sent without a tap', { concurrency: true }, async (t) => {
                 await g.ev(press(key)); await g.settle(400);
                 assert.deepEqual(await during(g, async () => { await g.ev('__mwiApp.openSettings()'); await g.settle(400); assert.ok(await g.box('#mwa-settings'), key); assert.equal(await g.back(), true); assert.equal(await g.box('#mwa-settings'), null); }), [], key);
             }
+        } finally { await g.close(); }
+    });
+    t.test('the card with the two views and changing between them ask the server for nothing', async () => {
+        const g = await open({ view: 'phone', page: 'milking', config: { mobileView: false, viewOffered: false }, storage: { isChatCollapsed: 'collapsed' } });
+        try {
+            await g.ev(`__bench.chat('whisper','psst')`);
+            assert.deepEqual(await during(g, async () => {
+                await g.ev('__mwiApp.offerView()'); await g.until(`!!document.getElementById('mwa-view')`, 4000); await g.settle(500);
+                await g.tap('#mwa-view button:last-child'); await g.configure({ mobileView: true }); await g.settle(500);
+                await g.configure({ mobileView: false }); await g.settle(500);
+            }), []);
         } finally { await g.close(); }
     });
     t.test('a swipe up on the chat button does not mark whispers as read', async () => {

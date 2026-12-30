@@ -12,25 +12,31 @@ Play [Milky Way Idle](https://www.milkywayidle.com/) in an Android WebView. The 
 
 The features below describe the next release. Check the notes on GitHub to see what's in your APK.
 
-## What's new on phones
+## Classic View and Mobile View
+
+The app opens in **Classic View**, the game's own layout with its sidebar. The first time, a card offers **Mobile View**. Tap the one you want. You can change this in **Settings**, under **App**, and the page follows at once. On a tablet or an unfolded phone both look the same: the game's own layout.
+
+Themes, reminders, sound, vibration, Living Combat, scripts and the floating window work in both views. Back closes open panels before you leave the game. You choose the theme in the same place: Game, Black, Nebula, Ember or Jade.
+
+Mobile View changes these things:
 
 * **One line at the top** shows your avatar, current action, progress and coins. You can see the time left for timed actions and your health in a fight. Tap the line or pull it down for the full header. Tap **Idle** to return to your last skill.
 * **Chat** slides up over the page. A number marks whispers and mentions. A dot marks other new messages. Tap a whisper preview to open the conversation.
-* **The bottom bar** holds up to three page shortcuts. Open **More** and hold an icon to add or remove it. Back closes open panels before you leave the game.
+* **The bottom bar** holds up to three page shortcuts. It takes the place of the sidebar. Open **More** and hold an icon to add or remove it.
 
-Open **App settings** from **More** or your avatar. They are the **App** tab on the game's own Settings page. Choose Game, Black, Nebula, Ember or Jade. **Mobile View** is the layout described here. **Classic View** is the game's own, with its sidebar.
+**App settings** in **More** and in your avatar's menu opens the same **App** tab on the game's Settings page.
 
 ### Landscape mode
 
-Turn the phone sideways and the fight or skill scene fills the height of the screen. Your pinned pages sit in a strip on the left. Chat opens from the right. A small line in the corner shows the current action. Tap it for the full header.
+In Mobile View, turn the phone sideways and the fight or skill scene fills the height of the screen. Your pinned pages sit in a strip on the left. Chat opens from the right. A small line in the corner shows the current action. Tap it for the full header.
 
 ### Pop-ups from the bottom
 
-Item menus and dialogs come up from the bottom, within reach of your thumb. Pull one down, tap beside it or press Back to close it. Back closes the top one first. For a question that means no.
+In Mobile View, item menus and dialogs come up from the bottom, within reach of your thumb. Pull one down, tap beside it or press Back to close it. Back closes the top one first. For a question that means no.
 
 ### Page motion
 
-Pages slide in from the side of the icon you tapped. Swipe sideways to move between your pinned pages. New items fly into the bag. Android's **Remove animations** setting switches all of this off. A swipe skips pages that ask the game's server for something, such as the guild. Tap those.
+In Mobile View, pages slide in from the side of the icon you tapped. Swipe sideways to move between your pinned pages. New items fly into the bag. Android's **Remove animations** setting switches all of this off. A swipe skips pages that ask the game's server for something, such as the guild. Tap those.
 
 ## Living Combat, sound and vibration
 
@@ -51,9 +57,9 @@ Allow notifications and open **App settings** to choose what reaches you.
 
 ## Scripts
 
-Open **Scripts** from **More** or your avatar. Choose **Add script**. Use **Find scripts** to browse Greasy Fork and tap **Install**, or add an HTTPS link, choose a `.js` file or paste code. Toolasha is listed but off on a fresh install. It downloads when you first switch it on.
+Open **Scripts** from your avatar, or from **More** in Mobile View. Choose **Add script**. Use **Find scripts** to browse Greasy Fork and tap **Install**, or add an HTTPS link, choose a `.js` file or paste code. Toolasha is listed but off on a fresh install. It downloads when you first switch it on.
 
-Switch scripts on or off, change their order or remove them. Reload when prompted to apply changes. **More** also lists commands added by scripts. Links to other sites can open inside the app when an enabled script runs there too.
+Switch scripts on or off, change their order or remove them. Reload when prompted to apply changes. Commands added by scripts are in the avatar menu, or under **More** in Mobile View. Links to other sites can open inside the app when an enabled script runs there too.
 
 The app checks linked scripts for updates after the game loads if a check is due. You can also choose **Check for updates** in **Scripts**. For a local script, choose **Replace from a .js file**. Living Combat updates with the APK.
 

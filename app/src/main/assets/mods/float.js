@@ -28,7 +28,7 @@
     function report() {
         if (!stage) return;
         let ok = false;
-        if (config.floating !== false && game() && !$('#mwa-sheet.open,#mwa-sound,.mlc-modal') && !layers.length) {
+        if (config.floating !== false && game() && !$('#mwa-sheet.open,#mwa-sound,#mwa-view,.mlc-modal') && !layers.length) {
             try { ok = status().idle === false && !topLayer(); } catch (e) { /* wait for a working header */ }
         }
         if (ok !== reported) { reported = ok; post('watch', { ok }); }

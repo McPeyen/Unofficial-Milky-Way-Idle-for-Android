@@ -24,8 +24,8 @@ addStyle('mwa-layout', `
     .mwa-icon{width:1.5rem;height:1.5rem;display:block}
     #mwa-bar,#mwa-sheet{display:none;font-family:Roboto,sans-serif}
     @media (max-width:48rem){
-        ${cls('Chat_chatInputContainer')}{flex-shrink:0;height:2.25rem!important}
-        ${cls('Chat_chatInputContainer')} :is(form,${cls('Chat_chatInput')},${cls('Chat_buttonContainer')},button){height:100%!important;box-sizing:border-box}
+        html.mwa-nav ${cls('Chat_chatInputContainer')}{flex-shrink:0;height:2.25rem!important}
+        html.mwa-nav ${cls('Chat_chatInputContainer')} :is(form,${cls('Chat_chatInput')},${cls('Chat_buttonContainer')},button){height:100%!important;box-sizing:border-box}
     }
     @media (max-width:48rem),${SIDEWAYS.media}{
         html.mwa-nav{--mwa-bar:3.5rem}
@@ -80,7 +80,7 @@ addStyle('mwa-script-layout', `
         ${cls('SkillPanel_title')}>:is(input,button){box-sizing:border-box;height:1.625rem;padding:0 .375rem!important;font-size:.625rem!important}
         ${cls('SkillPanel_title')}>input{flex:1 1 4rem!important;width:auto!important;min-width:0}
         #mwi-action-filter~${cls('guideTooltipContainer')}{position:static!important;margin:0!important}
-        ${cls('TasksPanel_taskBoardInfo')}{height:auto!important}
+        ${cls('TasksPanel_taskBoardInfo')}:has(${cls('TasksPanel_taskSlotCount')}>:nth-child(2)){height:auto!important}
         ${cls('TasksPanel_taskSlotCount')}{flex-wrap:wrap;gap:.25rem .375rem}
         ${cls('TasksPanel_taskSlotCount')}>*{margin-left:0!important;white-space:nowrap}
         ${cls('GuildPanel_dataBlockGroup')},${cls('GuildPanel_dataBlock')}{min-width:0!important}

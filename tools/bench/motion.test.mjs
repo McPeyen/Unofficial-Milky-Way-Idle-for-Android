@@ -151,13 +151,14 @@ test('motion', { concurrency: 3 }, async (t) => {
             assert.equal(start, 0); assert.ok(seen.some((v) => v > 5 && v < 150)); assert.ok(Math.abs(seen.at(-1) - box.x) < 0.5);
             assert.equal(await g.ev(`document.querySelectorAll('.mwa-down').length`), 0);
         }),
-        on('all of it goes with "remove animations", the new frame and the floating window', { page: 'milking' }, async (g) => {
+        on('all of it goes with "remove animations", Classic View and the floating window', { page: 'milking' }, async (g) => {
             const health = () => g.ev('__mwiApp.health().motion.on');
-            const quiet = async (what) => { await moves(g); assert.equal(await health(), false, what); assert.equal(await g.ev(`document.getElementById('mwa-mark')`), null, what); await g.ev(`document.querySelector('${pin(2)}').click()`); if (what !== 'float') { await g.tap(pin(1)); await left(g); } await g.ev('__bench.finish()'); await wait(300); assert.deepEqual(await moves(g), [], what); };
+            const link = (icon) => `[class*="NavigationBar_navigationLink__"] use[href$="#${icon}"]`; // Classic View has the game's sidebar instead of our bar
+            const quiet = async (what, first = pin(1), second = pin(2)) => { await moves(g); assert.equal(await health(), false, what); assert.equal(await g.ev(`document.getElementById('mwa-mark')`), null, what); if (what === 'Classic View') await g.tap(second); else await g.ev(`document.querySelector('${second}').click()`); if (what !== 'float') { await g.tap(first); await left(g); } await g.ev('__bench.finish()'); await wait(300); assert.deepEqual(await moves(g), [], what); };
             await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await g.settle(300); await quiet('calm');
             await g.tap('.mwa-more'); assert.ok(await g.box('#mwa-sheet .panel')); await g.back(); assert.equal(await none(g), true);
             await g.send('Emulation.setEmulatedMedia', { features: [] }); await g.settle(300); assert.equal(await health(), true);
-            await g.configure({ mobileView: false }); assert.equal(await health(), false); assert.equal(await g.ev(`document.querySelectorAll('#mwa-mark,#mwa-bar').length`), 0); await g.configure({ mobileView: true }); assert.equal(await health(), true);
+            await g.configure({ mobileView: false }); await quiet('Classic View', link('milking'), link('combat')); await g.configure({ mobileView: true }); assert.equal(await health(), true);
             await g.ev('__mwiApp.floating(true)'); await g.settle(400); await quiet('float'); await g.ev('__mwiApp.floating(false)'); await g.settle(400); assert.equal(await health(), true);
             await g.goto('milking'); await left(g); assert.equal(await key(g), 'combat');
             for (const view of ['fold', 'tablet']) { await g.turn(view); await g.settle(300); assert.equal(await health(), false, view); }

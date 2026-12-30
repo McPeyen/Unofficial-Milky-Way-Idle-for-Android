@@ -10,7 +10,7 @@ Pictures go into `tools/bench/out/` by default. Git ignores this folder.
 
 - Views: `phone` 393x780, `small` 360x640, `land` 851x360, `landwide` 915x412, `fold` 840x760, `tablet` 1280x752, or `all`
 - Pages: `all`, or names from `PAGES` in `bench.mjs`. Besides the game's pages there are layers: `item`, `dictionary`, `action`, `zone`, `room`, `orderbook`, `avatar`, `header` (the full header, opened), `profile`, `queue`, `chatmenu`, `opened`, `offline`, `more` (our sheet). Any icon name of the game's navigation works too, such as `cooking`
-- `--set='{"theme":"nebula"}'` app settings, `--bare` the game without our modules, `--lang=zh`, `--action=milking|crafting|enhancing`
+- `--set='{"theme":"nebula"}'` app settings (the bench starts in Mobile View, `{"mobileView":false}` is Classic View), `--bare` the game without our modules, `--lang=zh`, `--action=milking|crafting|enhancing`
 - `--script=living-combat,stand-in,<file>` userscripts. `stand-in` places elements like those of Toolasha and MWITools, `tools/bench/header-scripts.user.js` adds what they put into the header
 - `--do='<js>'` runs in the page before each picture, `--wait=<ms>` waits before it (Living Combat: 1500)
 
@@ -30,7 +30,9 @@ Pictures go into `tools/bench/out/` by default. Git ignores this folder.
 
 In the page console, use `__bench.chat('general', 'hi')`, `__bench.fight.start()`, `__bench.fight.hit('p0', 'm1', 300, true)`, `__bench.fight.stop()`, `__bench.finish('holy_milk', 3)`, `__bench.setActions([…])`, `__bench.opened()` or `__bench.welcomeBack()`. Inspect `__bench.sent` to see what the client tried to send.
 
-`node --test tools/bench/smoke.test.mjs` tries the exported `pages` list upright and sideways. It skips `more` when there is no bar. It also tests that requests to the game API and real sockets are blocked.
+`node --test tools/bench/smoke.test.mjs` tries the exported `pages` list upright and sideways, in both views. It skips `more` when there is no bar. It also tests that requests to the game API and real sockets are blocked.
+
+`view.test.mjs` compares Classic View with the game without our modules, element by element, and changes the view while something is open. It takes about three minutes.
 
 ## On a real phone
 
@@ -42,6 +44,7 @@ In the page console, use `__bench.chat('general', 'hi')`, `__bench.fight.start()
     node tools/bench/phone.mjs uninstall
 
 - It only touches the app with the ending `.trial` and clears its data at every start.
+- The app starts in Classic View. `start()` waits for the card with the two views and taps **Mobile View**. With `mobile_view` or `view_offered` in `settings` there is no card.
 - `smoke` opens every page upright and on its side, uses the real keyboard, touch, Back and Home. Pictures and `report.json` go into `tools/bench/out/phone/`, several pages per picture in `sheet-*.png`.
 - `measure`: `--scene=fight|skill|float`, `--view=phone|land`, `--effects=off` without userscripts, `--motion=on` shows the page's animations although the phone has them switched off. It writes a line per minute and `measure-*.json`. It keeps the screen on.
 - "page" counts the gaps between the page's animation frames, "drawn" is what Android drew for the app (`dumpsys gfxinfo`). The processor's share is of one core, so two busy cores are 200 %.

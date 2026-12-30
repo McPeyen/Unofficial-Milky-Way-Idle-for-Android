@@ -52,8 +52,6 @@
     `);
 
     let isOn = false, isOurs = false, isUp = false, draft = '', wantsField = false;
-    // The game starts with the chat as it was left. Unfolding it later takes a press, and in the whisper tab that marks whispers as read.
-    if (framed() && screen.width <= 768 && localStorage.getItem('isChatCollapsed') === 'collapsed') { localStorage.setItem(FOLD_KEY, '1'); localStorage.setItem('isChatCollapsed', 'expanded'); }
     const panel = () => $(PANEL), field = () => $(`${PANEL} ${INPUT}`);
 
     // ── the game's fold ──
@@ -68,6 +66,20 @@
         isOurs = true;
         try { press(button); } finally { isOurs = false; }
     }
+    /** Folded again, if the player had it that way. Before it is drawn the game may or may not have read how, so then it is looked at once more. */
+    function foldBack() {
+        if (!localStorage.getItem(FOLD_KEY)) return;
+        if (!chatToggle()) { localStorage.setItem('isChatCollapsed', 'collapsed'); return; }
+        fold(true); localStorage.removeItem(FOLD_KEY);
+    }
+    watch(() => { if (!isOn && !framed()) foldBack(); });
+    // The game starts with the chat as it was left. Unfolding it later takes a press, and in the whisper tab that marks whispers as
+    // read. The setting a page starts with can be an old one, so this is looked at again when the app has sent the current one.
+    onConfig(() => {
+        if (isOn) return;
+        if (!framed()) foldBack();
+        else if (!chatToggle() && screen.width <= 768 && localStorage.getItem('isChatCollapsed') === 'collapsed') { localStorage.setItem(FOLD_KEY, '1'); localStorage.setItem('isChatCollapsed', 'expanded'); }
+    });
 
     // ── the list: at its end when the sheet opens, and still there when the keyboard makes it shorter ──
     let list = null, atEnd = true, resized = null;
@@ -242,7 +254,7 @@
             isOn = isUp = false;
             sheet.free(); follow(null); hear(null); clearTimeout(peekTimer); peek.remove();
             personal.clear(); hasNew = false; tell(); soon();
-            if (chatToggle() && localStorage.getItem(FOLD_KEY)) { fold(true); localStorage.removeItem(FOLD_KEY); }
+            if (chatToggle() || !framed()) foldBack();
         },
     });
     SIDEWAYS.addEventListener('change', () => setTimeout(check)); // after the theatre has made up its mind

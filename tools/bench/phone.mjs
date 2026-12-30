@@ -93,8 +93,9 @@ async function install() {
  * Starts the app from scratch, waits for its offline screen, puts the made-up server behind its page and presses Retry.
  * What comes back works like open() of bench.mjs, only that fingers, Back and the keyboard are the phone's own.
  * effects: false starts without userscripts. scripts: files to run instead of the app's own, to compare versions without a build. motion: true shows the page's animations even if the phone has them switched off. settings: the app's own, by their keys in AppSettings.kt.
+ * The app starts in Classic View. Mobile View is chosen as a player does it, with a tap on the card, unless settings names mobile_view or view_offered. onCard(g) runs while the card is up.
  */
-export async function start({ page = '', effects = true, scripts = [], settings = {}, action, storage, lang, patch, motion = false, onOffline } = {}) {
+export async function start({ page = '', effects = true, scripts = [], settings = {}, action, storage, lang, patch, motion = false, onOffline, onCard } = {}) {
     if (!await offline()) throw new Error('The phone is online. This is for a phone without network, so that nothing can reach the game.');
     await install();
     await shell(`am force-stop ${APP}; pm clear ${APP}`);
@@ -215,6 +216,14 @@ export async function start({ page = '', effects = true, scripts = [], settings 
         await wait('the offline screen to go away', async () => !(await views()).find((v) => v.id === 'shell_overlay' && v.shown), 8000);
         await hook('--ez awake true --es turn phone');
         await settle();
+        if (!('mobile_view' in settings || 'view_offered' in settings)) {
+            await g.until(`!!document.getElementById('mwa-view')`, 10000).catch(() => { throw new Error('The card with the two views did not come up'); });
+            await sleep(700); // it ignores a tap in its first moments
+            if (onCard) await onCard(g);
+            await g.tap('#mwa-view button:last-child');
+            await g.until(`!document.getElementById('mwa-view')&&document.documentElement.classList.contains('mwa-nav')`, 4000).catch(() => { throw new Error('A tap on Mobile View did not change the layout'); });
+            await settle();
+        }
         if (page) await g.goto(page);
     } catch (e) { await g.shot(path.join(OUT, 'failed.png')).catch(() => 0); await g.close(); throw e; }
     return g;
@@ -232,10 +241,11 @@ async function smoke() {
     const check = (name, ok, more = '') => { checks.push({ name, ok: !!ok, more }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? '  ' + more : ''}`); };
     const keep = async (view, name, picture) => { save(path.join(OUT, view, name + '.png'), png(picture)); shots[view].push(picture); };
     const step = async (name, fn) => { try { await fn(); } catch (e) { check(name, false, e.message.split('\n')[0]); } };
-    const g = await start({ onOffline: async () => keep('phone', '0-offline', await grab()) });
+    const g = await start({ onOffline: async () => keep('phone', '0-offline', await grab()), onCard: async (page) => keep('phone', '0-views', await page.shot()) });
     const value = `document.querySelector('[class*="Chat_chatInput__"]').value`;
     try {
         check('offline screen, Retry, game', true, `${g.loaded} ms from Retry to the game`);
+        check('the card, and a tap on Mobile View', await g.box('#mwa-bar') && !await g.box('#mwa-view'));
         for (const view of ['phone', 'land']) {
             if (view === 'land') await step('turning', async () => { await g.goto('combat'); await g.turn('land'); await keep(view, '0-turned', await g.shot()); check('turning', true, await g.ev('innerWidth+" x "+innerHeight')); await g.reload(); });
             for (const page of pages) {

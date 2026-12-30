@@ -117,24 +117,24 @@
             ['jade', T('Jade', '翡翠'), '', swatch(THEMES.jade.base, '#2fc4a7')],
         ]);
         // After a start without scripts the page is in Classic View whatever was chosen. savedView is the choice then.
-        const views = choice('mobileView', T('View', '界面'), 'views', () => config.savedView ?? config.mobileView, [
-            [false, T('Classic View', '经典界面'), T('The game\'s own layout, with its sidebar.', '游戏原本的布局，带侧边栏。')],
-            [true, T('Mobile View', '手机界面'), T('Bottom bar, chat that slides up, and a wide view when you turn your phone.', '底部导航栏、上滑聊天，横屏时使用宽屏界面。')],
+        const views = choice('mobileView', T('View', '视图'), 'views', () => config.savedView ?? config.mobileView, [
+            [false, T('Classic View', '经典视图'), T('The game\'s own layout, with its sidebar.', '游戏原本的布局，带侧边栏。')],
+            [true, T('Mobile View', '手机视图'), T('Bottom bar, chat that slides up, and a wide view when you turn your phone.', '底部导航栏、上滑聊天，横屏时使用宽屏界面。')],
         ]);
         const note = text('p', '');
         note.setAttribute('role', 'status');
         updates.push(() => {
             const isNow = NARROW.matches || SIDEWAYS.matches, isEver = isNow || Math.min(screen.width, screen.height) <= 768; // see NARROW
             views.hidden = !isEver;
-            const words = !isEver ? T('This screen is too large for Mobile View, so the game keeps its own layout.', '屏幕较大，不适用手机界面，因此使用游戏原本的布局。')
-                : config.savedView !== undefined ? T('Started without scripts, so this time the game is in Classic View. Reload the game to go back to your choice.', '本次以无脚本方式启动，因此使用经典界面。重新加载游戏即可恢复你的选择。')
-                    : !isNow ? T('On this screen, Mobile View shows when you hold it upright.', '在此屏幕上，竖屏时才会显示手机界面。') : '';
+            const words = !isEver ? T('This screen is too large for Mobile View, so the game keeps its own layout.', '屏幕较大，不适用手机视图，因此使用游戏原本的布局。')
+                : config.savedView !== undefined ? T('Started without scripts, so this time the game is in Classic View. Reload the game to go back to your choice.', '本次以无脚本方式启动，因此使用经典视图。重新加载游戏即可恢复你的选择。')
+                    : !isNow ? T('On this screen, Mobile View shows when you hold it upright.', '在此屏幕上，竖屏时才会显示手机视图。') : '';
             if (note.textContent !== words) note.textContent = words;
             note.hidden = !words;
         });
         const floating = toggle('floating', T('Floating window', '悬浮窗'), T('Keep watching in a small window when you leave the app.', '离开应用后，在小窗口中继续观看。'));
         updates.push(() => { floating.hidden = !config.canFloat; });
-        return section(T('Look', '外观'), text('h3', T('Theme', '主题')), themes, text('h3', T('View', '界面')), views, note, floating,
+        return section(T('Look', '外观'), text('h3', T('Theme', '主题')), themes, text('h3', T('View', '视图')), views, note, floating,
             toggle('celebrations', T('Level-up and rare drop effects', '升级与稀有掉落特效'), T('Shows a full-screen effect when something special happens.', '发生特别的事情时显示全屏特效。')));
     }
 
