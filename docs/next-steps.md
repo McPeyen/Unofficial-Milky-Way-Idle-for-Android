@@ -2,7 +2,7 @@
 
 Written on 30 December 2026, after an audit of the app, Living Combat and landscape mode.
 
-## State on 30 December 2026, afternoon
+## State on 30 December 2026, evening
 
 Everything below is on the local branch `mobile-overhaul`; nothing is pushed.
 
@@ -10,8 +10,8 @@ Everything below is on the local branch `mobile-overhaul`; nothing is pushed.
 |---|---|
 | 1. Safe ground | Done. `tools/check-game.mjs`, self-defence, Living Combat in its own local repo (`Projects/Living-Combat`) |
 | 2. Living Combat finished | The ten repairs, the last review round (7.5 to 8.5) and the repair pass are done. Two builds from one command. Open: measurements over an hour, a look in the live game |
-| 3. The new frame | Done, and tried on the Mi 9T Pro with a made-up character. Open: the user's test in the real game, the real Toolasha and MWITools |
-| 4. Feel | Motion, sound (27 effects) and vibration are in. Open: the user's ears, an hour of fighting |
+| 3. The new frame | Done. After the user's first test it is called Mobile View, is off by default, includes the bottom bar, and is offered once on a card. App settings are a tab in the game. Tried on an emulator with Android 14. Open: the user's second test, the real Toolasha and MWITools |
+| 4. Feel | Motion, sound (27 effects) and vibration are in. Sounds were silent for everyone whose ringer is off, and too quiet; both repaired. Open: the user's ears, an hour of fighting |
 | 5. Beyond the window | Reminders and widget are done and tested on the phone. The floating window works, but fights were too slow in it (15 pictures a second) |
 | 6. Beta and release | README, store text, changelog and tester checklist are written. Open: the user's yes, push, pre-release |
 
@@ -27,7 +27,9 @@ that asks the server outside a real tap; `tools/bench/tap.test.mjs` keeps watch.
 | Landscape | Theatre mode |
 | Extras | Sound and haptics, floating fight window, queue and offline alarms, gestures and motion |
 | Quality bar for Living Combat | Repair the ten known faults, one last round with all six reviewers, one repair pass for anything under 8 |
-| Sound | Off, offered once on a card |
+| Layout | Two views: Classic View, the game's own layout, is the default. Mobile View is ours, with the bottom bar in place of the sidebar. A card offers it once |
+| App settings | A tab on the game's own Settings page, no Android screen |
+| Sound | Off, offered once on a card. Follows the media volume, not the ringer |
 | Release | One big release. The user tests an APK after every milestone, then a public beta for about a week |
 
 Always: display only, nothing is ever sent to the game, no automation. Nothing is pushed before the user has tested it.
