@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private var watchable = false
     /** The colour of the page's own header line and bar, when it shows them */
     private var pageBar: Int? = null
+    private var hidesStatusBar = false
     private var opening = false
     private var prompting = false
     private var updateNotice: Snackbar? = null
@@ -732,7 +733,9 @@ class MainActivity : AppCompatActivity() {
             if (overlay.floating) return@setOnApplyWindowInsetsListener WindowInsetsCompat.CONSUMED
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
-            container.updatePadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+            // Android 10 and older go on reserving the room of a status bar that is hidden
+            val top = if (hidesStatusBar) insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top else bars.top
+            container.updatePadding(bars.left, top, bars.right, maxOf(bars.bottom, keyboard.bottom))
             overlay.fit(bars)
             js("window.__mwiApp&&window.__mwiApp.keyboard(${insets.isVisible(WindowInsetsCompat.Type.ime())})")
             WindowInsetsCompat.CONSUMED
@@ -744,11 +747,15 @@ class MainActivity : AppCompatActivity() {
         root.setBackgroundColor(pageBar ?: settings.theme.bar)
         val screen = resources.configuration
         val isLow = screen.orientation == Configuration.ORIENTATION_LANDSCAPE && screen.smallestScreenWidthDp < 480
+        val hide = isLow && settings.frame && gameShowing && !overlay.floating
+        if (hide == hidesStatusBar) return
+        hidesStatusBar = hide
         WindowCompat.getInsetsController(window, root).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             val bar = WindowInsetsCompat.Type.statusBars()
-            if (isLow && settings.frame && gameShowing && !overlay.floating) hide(bar) else show(bar)
+            if (hide) hide(bar) else show(bar)
         }
+        ViewCompat.requestApplyInsets(root)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
