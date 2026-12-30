@@ -11,7 +11,7 @@ The app changes are on the local branch `mobile-overhaul`. Nothing has been rele
 | 1. Safe ground | Done. `tools/check-game.mjs`, self-defence and a separate repo for Milky Way Animated |
 | 2. Milky Way Animated finished | The ten repairs, last review (7.5 to 8.5) and repair pass are done. One command makes both builds. Fighters stop attacking after the last kill. The live game check and one hour of measurements are still due |
 | 3. The new frame | Classic View is the default. A card offers Mobile View once. Tested on an Android 14 emulator. The user's second test and checks with the real Toolasha and MWITools are still due |
-| 4. Feel | Motion, sound (30 effects) and vibration are in. Alchemy and enhancing got more magical sounds. The volume and silent ringer fixes need a listening test. An hour of combat testing is still due |
+| 4. Feel | Motion, sound (27 effects) and vibration are in. Alchemy and enhancing are one constant magical stream. The volume and silent ringer fixes need a listening test. An hour of combat testing is still due |
 | 5. Beyond the window | The Characters widget and shortcuts need phone tests. Check battery use after an hour away. The floating window works, but fights ran at only 15 frames per second in the last test |
 | 6. Beta and release | README, store text, changelog and tester checklist are written. Waiting for the user's approval before the push and pre-release |
 

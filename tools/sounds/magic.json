@@ -1,56 +1,25 @@
 {
   "defaults": {
-    "n": 1
+    "n": 1,
+    "raw": true,
+    "loop": true,
+    "duration": 10
   },
   "cues": [
     {
-      "id": "bubbles",
-      "category": "misc",
-      "duration": 0.9,
-      "text": "thick potion bubbling in a flask, three round bubble pops",
-      "seeds": [798651459]
+      "id": "brew",
+      "text": "enchanted potion simmering continuously in a glass flask, gentle steady bubbling with a magical glow, constant texture, close-mic",
+      "seeds": [1387840410]
     },
     {
-      "id": "potion",
-      "category": "magic",
-      "duration": 1.4,
-      "text": "magical potion bubbling, glassy shimmering sparkles rising out of a flask",
-      "seeds": [1205272317]
+      "id": "flow",
+      "text": "magical fairy dust streaming endlessly through the air, delicate glittering shimmer, constant and smooth, no sudden events",
+      "seeds": [1395846001]
     },
     {
-      "id": "tap",
-      "category": "impact-metal",
-      "duration": 0.5,
-      "text": "small jeweller hammer tapping silver, tiny delicate bright ting",
-      "seeds": [412718688]
-    },
-    {
-      "id": "rune",
-      "category": "magic",
-      "duration": 1.3,
-      "text": "rune lighting up on a metal blade, soft crystal chime with arcane shimmer",
-      "seeds": [771305921]
-    },
-    {
-      "id": "change",
-      "category": "magic",
-      "duration": 1.6,
-      "text": "magical transformation, soft warm burst of sparkles and a gentle glow",
-      "seeds": [149219915]
-    },
-    {
-      "id": "success",
-      "category": "magic",
-      "duration": 1.6,
-      "text": "successful enchantment, rising crystal chimes with bright magical sparkles",
-      "seeds": [166787542]
-    },
-    {
-      "id": "dust",
-      "category": "magic",
-      "duration": 0.8,
-      "text": "magic spell fizzling out, soft puff of glittering dust fading away",
-      "seeds": [537093456]
+      "id": "beam",
+      "text": "singing crystal glass humming continuously, ethereal magical resonance, slow gentle pulsing, constant",
+      "seeds": [2070441842]
     }
   ]
 }

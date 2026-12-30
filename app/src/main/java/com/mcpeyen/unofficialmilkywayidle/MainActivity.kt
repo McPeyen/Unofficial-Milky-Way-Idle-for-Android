@@ -145,7 +145,7 @@ class MainActivity : AppCompatActivity() {
             else -> {
                 if (key == AppSettings.KEY_FLOATING) updateFloating()
                 if (key == AppSettings.KEY_BACKGROUND) applyBackgroundMode()
-                if (key == AppSettings.KEY_SOUND) sounds.sync()
+                if (key == AppSettings.KEY_SOUND) sounds.sync() else sounds.refresh()
                 applyBars()
                 configurePage()
             }
@@ -516,6 +516,7 @@ class MainActivity : AppCompatActivity() {
             }
             "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
                 message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
+            "stream" -> if (!overlay.floating) sounds.stream(message.optString("id"))
             "viewAnswer" -> (message.opt("mobile") as? Boolean)?.let { if (viewAsked && !settings.viewOffered) settings.mobileView = it }
             "soundOffered" -> if (gameShowing && !overlay.floating && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
                 settings.soundOffered = true

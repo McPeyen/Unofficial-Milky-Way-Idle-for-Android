@@ -1,6 +1,8 @@
 // Sound and vibration for what is seen in fights, on skill pages and in celebrations
 
-const workSounds = new Set(['milking', 'foraging', 'woodcutting', 'cheesesmithing', 'crafting', 'tailoring', 'cooking', 'brewing', 'alchemy', 'enhancing']);
+const workSounds = new Set(['milking', 'foraging', 'woodcutting', 'cheesesmithing', 'crafting', 'tailoring', 'cooking', 'brewing']);
+/** These two are one endless stream of magic, without strokes and without an end to each action. See stream() */
+const streams = new Set(['alchemy', 'enhancing']);
 
 function chooseFeel(m, settings, idle = 0) {
     let id, group = 'fight', priority = 0, haptic;
@@ -23,9 +25,9 @@ function chooseFeel(m, settings, idle = 0) {
         case 'work':
             if (!workSounds.has(m.skill)) return;
             id = m.skill; group = 'skills'; break;
-        case 'done': // the two magical skills end in their own way, and can fail. Then nothing has come of it
-            id = m.skill !== 'alchemy' && m.skill !== 'enhancing' ? 'done' : !m.count ? 'fizzle' : m.skill === 'alchemy' ? 'transmute' : 'enchant';
-            group = 'skills'; priority = 2; break;
+        case 'done':
+            if (streams.has(m.skill)) return;
+            id = 'done'; group = 'skills'; priority = 2; break;
         case 'rare': case 'level': id = m.kind; group = 'rewards'; priority = 6; break;
         default: return;
     }
@@ -76,8 +78,17 @@ onMessage('new_battle', (m) => {
     fightStart = m.combatStartTime;
     lastTouch = performance.now();
 });
+let streaming = '', streamEnds = 0;
+const canStream = () => config.sound && config.soundVolume > 0 && config.skills && !document.hidden && !document.documentElement.classList.contains('mwa-float');
+/** The app loops it until it hears of another one, or of none. Whoever draws it says again and again that it still flows. */
+function stream(id) {
+    clearTimeout(streamEnds);
+    if (id) streamEnds = setTimeout(() => stream(''), 1200);
+    if (id !== streaming) { streaming = id; post('stream', { id }); }
+}
 function feel(moment) {
     if (!moment || document.hidden || (!config.sound && !config.fightHaptics)) return;
+    if (moment.kind === 'stream') { if (streams.has(moment.skill) && canStream()) stream(moment.skill); return; }
     pendingFeel.push(moment);
     if (!feelFrame) feelFrame = requestAnimationFrame(flushFeel);
 }
@@ -94,8 +105,9 @@ function flushFeel() {
 }
 addEventListener('milky-way-animated', (e) => feel(e.detail));
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { pendingFeel.length = 0; feelHistory = []; }
+    if (document.hidden) { pendingFeel.length = 0; feelHistory = []; stream(''); }
 });
+onConfig(() => { if (!canStream()) stream(''); });
 
 addStyle('mwa-sound-style', `
     #mwa-sound{position:fixed;z-index:155;left:.75rem;right:.75rem;bottom:calc(var(--mwa-bar,0px) + .75rem);margin:auto;max-width:23rem;box-sizing:border-box;padding:1rem 1rem .75rem;border-radius:1rem;background:var(--color-midnight-700,#20212f);border:1px solid var(--color-midnight-300,#393a5b);box-shadow:0 .5rem 1.75rem #08090e99;font:500 1rem/1.4 Roboto,sans-serif;color:#fff}
