@@ -16,7 +16,7 @@ The Node tests run offline. If the sandbox blocks subprocesses, add `--test-isol
 | 1 | Follow each file and line under `app/src/main/assets/`. Find the current name in the public build, check how the game uses it and update the selector or handler. Keep class stems without build hashes. Check optional extras too. For Milky Way Animated, carry the fix into its source before the next bundle. Rerun both Node checks. |
 | 2 | The check could not finish. Check the error, connection and manifest paths, then retry. |
 
-On the APK, change between Classic View and Mobile View, rotate the phone, open More and press Back. Check that Classic View has the game’s own sidebar, header and chat. Try the affected page with its optional extras enabled.
+On the APK, change between Classic View and Mobile View, rotate the phone, open More and press Back. Check that Classic View has the game’s own sidebar, header and chat. Try the affected page with its optional extras enabled. Put the Characters widget on the home screen and tap a character: with the app closed, and with another character playing.
 
 The Android tests need the phone's animations switched off, or the loading screen never comes to rest. Run one class at a time.
 
