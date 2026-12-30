@@ -5,12 +5,12 @@
 (() => {
     const HEAD = cls('GamePage_headerPanel'), MAIN = cls('GamePage_mainPanel'), CHAT = cls('GamePage_chatPanel'), COMBAT = cls('CombatPanel_combatPanel'), BATTLE = cls('BattlePanel_battlePanel'), INFO = cls('BattlePanel_infoArea');
     const TABS = cls('TabsComponent_tabsContainer'), QUEST = cls('QuestModal_open');
-    const any = (...stems) => `:is(${stems.map(cls).join()})`;
+    const any = (list) => `:is(${list.join()})`; // the names stay next to cls, where tools/check-game.mjs looks for them
     // The three panels skills have. Living Combat puts its scene behind the title of each.
-    const SKILL = any('GatheringProductionSkillPanel_gatheringProductionSkillPanel', 'AlchemyPanel_alchemyPanel', 'EnhancingPanel_enhancingPanel');
-    const TITLE = any('GatheringProductionSkillPanel_title', 'AlchemyPanel_title', 'EnhancingPanel_title');
-    const ACTIONS = any('GatheringProductionSkillPanel_skillActions', 'AlchemyPanel_alchemyAction', 'EnhancingPanel_enhancingAction');
-    const DRINKS = any('GatheringProductionSkillPanel_consumablesContainer', 'AlchemyPanel_consumablesContainer', 'EnhancingPanel_consumablesContainer');
+    const SKILL = any(['GatheringProductionSkillPanel_gatheringProductionSkillPanel', 'AlchemyPanel_alchemyPanel', 'EnhancingPanel_enhancingPanel'].map(cls));
+    const TITLE = any(['GatheringProductionSkillPanel_title', 'AlchemyPanel_title', 'EnhancingPanel_title'].map(cls));
+    const ACTIONS = any(['GatheringProductionSkillPanel_skillActions', 'AlchemyPanel_alchemyAction', 'EnhancingPanel_enhancingAction'].map(cls));
+    const DRINKS = any(['GatheringProductionSkillPanel_consumablesContainer', 'AlchemyPanel_consumablesContainer', 'EnhancingPanel_consumablesContainer'].map(cls));
     const Z = 146; // the header: over the chat, under the bar
     // The id outweighs the game's own long selectors
     const on = 'html.mwa-f-theatre ', game = on + '#root ', noChat = 'html.mwa-f-theatre:not(.mwa-f-chat) #root ', typing = 'html.mwa-f-theatre.mwa-typing ';
@@ -22,7 +22,7 @@
         ${on}body>#root{width:auto;margin-left:var(--mwa-rail)}
         ${game}${cls('GamePage_middlePanel')}{min-width:0!important;width:100%!important}
         ${game}${MAIN}{height:100%!important;min-height:0!important}
-        ${game}${cls('GamePage_middlePanel')}>[class*="gutter"]{display:none}
+        ${game}${cls('GamePage_middlePanel')}>.gutter{display:none}
 
         ${on}#mwa-bar{flex-direction:column;top:0;right:auto;width:var(--mwa-rail);height:auto;border-top:0;border-right:1px solid var(--color-midnight-400,#323450)}
         ${on}#mwa-bar button{flex:1 1 0;width:100%;min-height:2.75rem}
@@ -58,7 +58,7 @@
         #mwa-now.work{max-width:min(11rem,24%)}
         ${typing}#mwa-now{display:none}
 
-        ${game}${any('TasksPanel_totalTaskPoints', 'GuildPanel_totalGuildPoints', 'LabyrinthPanel_totalLabyrinthPoints', 'AchievementsPanel_pointsContainer', 'CowbellStorePanel_supporterPoints', 'CowbellStorePanel_famePoints')}{left:8.5rem;right:auto;text-align:left}
+        ${game}${any(['TasksPanel_totalTaskPoints', 'GuildPanel_totalGuildPoints', 'LabyrinthPanel_totalLabyrinthPoints', 'AchievementsPanel_pointsContainer', 'CowbellStorePanel_supporterPoints', 'CowbellStorePanel_famePoints'].map(cls))}{left:8.5rem;right:auto;text-align:left}
 
         ${game}${COMBAT}>${cls('CombatPanel_title')}{position:absolute;right:.25rem;bottom:.25rem;z-index:2;margin:0;font-size:0}
         ${game}${cls('MainPanel_subPanelContainer')}{position:relative}
@@ -74,9 +74,9 @@
         ${game}${INFO}{box-sizing:border-box;width:var(--mwa-side);height:100%;margin:0;border-top:0;border-left:1px solid var(--color-midnight-400,#323450);border-radius:0;padding:.25rem .125rem 1.5rem}
         ${game}${COMBAT} ${INFO}{padding-top:10rem}
         ${game}${INFO} ${cls('BattlePanel_infoContainer')}{flex-direction:column;align-items:stretch;gap:.25rem}
-        ${game}${INFO} ${any('BattlePanel_combatConsumables', 'BattlePanel_combatAbilities')}{flex:none;width:100%}
-        ${game}${INFO} ${any('BattlePanel_combatConsumables', 'BattlePanel_combatAbilities')}>${cls('BattlePanel_label')}{display:none}
-        ${game}${INFO} ${any('BattlePanel_combatAbilityGrid', 'BattlePanel_combatConsumableGrid')}{padding-top:0;grid-template-columns:repeat(3,auto);gap:2px}
+        ${game}${INFO} ${any(['BattlePanel_combatConsumables', 'BattlePanel_combatAbilities'].map(cls))}{flex:none;width:100%}
+        ${game}${INFO} ${any(['BattlePanel_combatConsumables', 'BattlePanel_combatAbilities'].map(cls))}>${cls('BattlePanel_label')}{display:none}
+        ${game}${INFO} ${any(['BattlePanel_combatAbilityGrid', 'BattlePanel_combatConsumableGrid'].map(cls))}{padding-top:0;grid-template-columns:repeat(3,auto);gap:2px}
         ${game}${INFO} ${cls('BattlePanel_buttonsContainer')}{width:auto;max-width:none;margin:0 .125rem}
         ${game}${INFO} ${cls('BattlePanel_buttonsContainer')} button{min-height:2.25rem}
         @media (max-width:48rem){${game}${cls('BattlePanel_battleArea')} ${cls('BattlePanel_combatUnitGrid')}{grid-template-columns:repeat(auto-fit,min(6.875em,77px))}}
@@ -84,14 +84,14 @@
         ${game}${SKILL}{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch;overflow:hidden}
         ${game}${SKILL}>*{grid-column:2}
         ${game}${SKILL}>${TITLE}{grid-column:2/-1;grid-row:1;max-width:calc(100% - 12.5rem);box-sizing:border-box;margin:.125rem 1.5rem .25rem .5rem;display:flex;align-items:center;gap:.5rem;font-size:1.0625rem;line-height:1.5rem;white-space:nowrap}
-        ${game}${SKILL}>${TITLE}>${any('GatheringProductionSkillPanel_guideTooltipContainer', 'AlchemyPanel_guideTooltipContainer', 'EnhancingPanel_guideTooltipContainer')}{position:static;flex:none;margin:0}
+        ${game}${SKILL}>${TITLE}>${any(['GatheringProductionSkillPanel_guideTooltipContainer', 'AlchemyPanel_guideTooltipContainer', 'EnhancingPanel_guideTooltipContainer'].map(cls))}{position:static;flex:none;margin:0}
         ${game}${SKILL}>${TITLE}>:is(input,button){box-sizing:border-box;flex:0 1 7rem;min-width:0;width:auto!important;height:1.5rem;margin:0!important;padding:0 .375rem!important;font-size:.6875rem!important}
         ${game}${SKILL}>${ACTIONS}{grid-row:2;min-width:0;max-width:none;overflow:auto;overscroll-behavior:contain}
         ${game}${SKILL}>${DRINKS}{grid-column:3;grid-row:2;box-sizing:border-box;width:6.5rem;margin:0;border-top:0;border-left:1px solid var(--color-midnight-400,#323450);border-radius:0;overflow:auto}
         ${game}${SKILL}>.mlc-scene{grid-column:1;grid-row:1/-1;width:var(--mwa-scene);height:auto;margin:0;border-radius:0}
         ${game}${SKILL}>.mlc-scene~${ACTIONS}{grid-column:2/-1}
         ${game}${SKILL}>.mlc-scene~${DRINKS}{grid-column:2/-1;grid-row:3;width:auto;border-left:0;border-top:1px solid var(--color-midnight-400,#323450)}
-        ${game}${SKILL}>.mlc-scene~${DRINKS}>${any('GatheringProductionSkillPanel_label', 'AlchemyPanel_label', 'EnhancingPanel_label')}{display:none}
+        ${game}${SKILL}>.mlc-scene~${DRINKS}>${any(['GatheringProductionSkillPanel_label', 'AlchemyPanel_label', 'EnhancingPanel_label'].map(cls))}{display:none}
         ${typing}#root ${SKILL}>:is(${TITLE},${DRINKS},.mlc-scene){display:none}
 
         ${noChat}${CHAT}{position:fixed;z-index:140;top:0;bottom:0;right:0;width:max(22.5rem,45%);height:auto!important;min-height:0;background:var(--color-midnight-700,#20212f);box-shadow:0 0 0 1px var(--color-midnight-400,#323450)}
