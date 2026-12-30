@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             AppSettings.KEY_BACKGROUND -> applyBackgroundMode()
+            AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED -> Unit
             else -> {
                 applyBars()
                 js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
@@ -171,6 +172,11 @@ class MainActivity : AppCompatActivity() {
     /** The game only alerts while document.hasFocus() is false, and a WebView nobody has touched yet has no focus */
     private fun focusPage() {
         webView?.requestFocus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        reportPermission() // it may have changed in the system's settings
     }
 
     override fun onDestroy() {
@@ -308,7 +314,11 @@ class MainActivity : AppCompatActivity() {
     private fun onPageMessage(raw: String) {
         val message = try { JSONObject(raw) } catch (e: JSONException) { return }
         when (message.optString("type")) {
-            "stage" -> { slowJob?.cancel(); if (!pageFailed) { retries = 0; overlay.hide(); focusPage() } }
+            "stage" -> {
+                slowJob?.cancel()
+                if (!pageFailed) { retries = 0; overlay.hide(); focusPage() }
+                if (message.optString("stage") == "game") offerNotifications()
+            }
             "scripts" -> showScripts()
             "settings" -> openScripts.launch(Intent(this, AppSettingsActivity::class.java))
             "reload" -> { withoutScripts = false; load(reload = true) }
@@ -320,9 +330,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun offerNotifications() {
+        if (!alerts.needsPrompt() || settings.askedForNotifications || settings.alerts.isEmpty()) return
+        settings.askedForNotifications = true
+        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     private fun reportPermission() {
-        val state = if (alerts.permission() == "granted") "granted" else "denied"
-        js("window.__mwiApp&&window.__mwiApp.notifyPermission('$state')")
+        js("window.__mwiApp&&window.__mwiApp.notifyPermission('${alerts.permission()}')")
     }
 
     private inner class PageClient : WebViewClient() {

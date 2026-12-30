@@ -1,5 +1,6 @@
-// The game already knows how to notify (idle, whispers, market, achievements, party, level-ups) and has settings for it,
-// but Android's WebView has no Notification API. This supplies one that hands over to real Android notifications.
+// The game already knows how to notify (idle, whispers, market, achievements, party, level-ups), but Android's WebView
+// has no Notification API, and the game hides its settings for it on phones. This supplies the API with real Android
+// notifications behind it, and stores what the player picked in the app where the game looks for it.
 
 const notes = new Map();
 let noteId = 0, permission = config.notifications || 'default', asked = [];
@@ -28,6 +29,23 @@ class AppNotification extends EventTarget {
 }
 AppNotification.maxActions = 0;
 if (!('Notification' in window)) Object.defineProperty(window, 'Notification', { value: AppNotification, configurable: true, writable: true });
+
+const GAME_ALERTS = ['notifyIdle', 'notifyWhisper', 'notifyMarketFilled', 'notifyAchievement', 'notifyParty', 'notifySkillLevelUp'];
+let alertsFor = 0;
+const storeAlerts = () => {
+    if (!alertsFor) return;
+    const picked = Object.fromEntries(GAME_ALERTS.map((key) => [key, config.alerts.includes(key)]));
+    localStorage.setItem('browserNotificationSettings_' + alertsFor, JSON.stringify({ enabled: true, onlyWhenInactive: true, ...picked }));
+};
+onMessage('init_character_data', (m) => { alertsFor = m.character && m.character.id; storeAlerts(); });
+onConfig(storeAlerts);
+
+/** For what the game itself does not notify about */
+const alertAway = (key, title, body) => { if (config.alerts.includes(key) && document.hidden) new AppNotification(title, { body }); };
+
+/** WebView goes on claiming focus after the app has left the screen, and the game stays quiet while it has focus */
+const hasFocus = document.hasFocus.bind(document);
+document.hasFocus = () => !document.hidden && hasFocus();
 
 app.notifyPermission = (state) => { permission = state; for (const resolve of asked) resolve(state); asked = []; };
 app.notifyClicked = guard((id) => {

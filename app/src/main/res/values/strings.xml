@@ -6,6 +6,7 @@
     <string name="back">Back</string>
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
     <string name="undo">Undo</string>
     <string name="error_no_browser">No app on this phone can open links.</string>
 
@@ -139,8 +140,15 @@
     <string name="vibration">Vibration</string>
     <string name="vibration_summary">Short vibrations when you tap and when something happens.</string>
     <string name="section_alerts">Alerts</string>
-    <string name="alerts">Game alerts</string>
-    <string name="alerts_summary">Choose which alerts you get in the game, under Settings.</string>
+    <string name="alerts">Tell me about</string>
+    <string name="alerts_none">Nothing</string>
+    <string name="alert_idle">Going idle</string>
+    <string name="alert_whisper">Whispers</string>
+    <string name="alert_market">Filled market listings</string>
+    <string name="alert_party">Party battles starting</string>
+    <string name="alert_level">Level-ups</string>
+    <string name="alert_achievement">Achievements</string>
+    <string name="alert_rare">Rare finds</string>
     <string name="alerts_allowed">Notifications are allowed</string>
     <string name="alerts_not_allowed">Notifications are off, so alerts can\'t reach you</string>
     <string name="alerts_allow">Allow notifications</string>

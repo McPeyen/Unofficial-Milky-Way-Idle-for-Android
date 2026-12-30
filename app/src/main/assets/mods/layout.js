@@ -14,6 +14,8 @@ addStyle('mwa-layout', `
     html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
     body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
     input,textarea,[contenteditable],${cls('Chat_chat')},${cls('Chat_chat')} *,${cls('ChatMessage_chatMessage')} *{-webkit-user-select:text;user-select:text}
+    ${cls('_closeButton')}{position:relative}
+    ${cls('_closeButton')}::after{content:"";position:absolute;inset:-.75rem}
     .mwa-icon{width:1.5rem;height:1.5rem;display:block}
     #mwa-bar,#mwa-sheet{display:none;font-family:Roboto,sans-serif}
     @media (max-width:48rem){

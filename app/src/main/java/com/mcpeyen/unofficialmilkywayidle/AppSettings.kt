@@ -3,6 +3,7 @@ package com.mcpeyen.unofficialmilkywayidle
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** The app's own switches. Scripts keep their settings in the page; these belong to the shell around it. */
@@ -38,12 +39,37 @@ class AppSettings(context: Context) {
         get() = Theme.entries.firstOrNull { it.id == prefs.getString(KEY_THEME, null) } ?: Theme.GAME
         set(value) = prefs.edit { putString(KEY_THEME, value.id) }
 
+    /** What to be told about while the game is out of sight */
+    var alerts: Set<Alert>
+        get() {
+            val keys = prefs.getStringSet(KEY_ALERTS, null) ?: return Alert.entries.filterTo(mutableSetOf()) { it.isDefault }
+            return Alert.entries.filterTo(mutableSetOf()) { it.key in keys }
+        }
+        set(value) = prefs.edit { putStringSet(KEY_ALERTS, value.mapTo(mutableSetOf()) { it.key }) }
+
+    /** Android shows its notification question only so often, so it is asked once and then left to the settings */
+    var askedForNotifications: Boolean
+        get() = prefs.getBoolean(KEY_ASKED, false)
+        set(value) = prefs.edit { putBoolean(KEY_ASKED, value) }
+
     /** What the in-page modules read at document start */
     fun toPageConfig(): JSONObject = JSONObject()
         .put("bottomNav", bottomNav)
         .put("celebrations", celebrations)
         .put("haptics", haptics)
         .put("theme", theme.id)
+        .put("alerts", JSONArray(alerts.map { it.key }))
+
+    /** The keys are the game's own names for its notification settings, except the last */
+    enum class Alert(val key: String, val isDefault: Boolean) {
+        IDLE("notifyIdle", true),
+        WHISPER("notifyWhisper", true),
+        MARKET("notifyMarketFilled", true),
+        PARTY("notifyParty", true),
+        LEVEL("notifySkillLevelUp", false),
+        ACHIEVEMENT("notifyAchievement", false),
+        RARE("rareFind", false),
+    }
 
     /** [bar] colours the system bars so they run into the page; ids match assets/mods/theme.js */
     enum class Theme(val id: String, val bar: Int) {
@@ -60,6 +86,8 @@ class AppSettings(context: Context) {
         const val KEY_HAPTICS = "haptics"
         const val KEY_BACKGROUND = "background_mode"
         const val KEY_THEME = "theme"
-        private const val KEY_LAST_GAME = "last_game"
+        const val KEY_LAST_GAME = "last_game"
+        const val KEY_ASKED = "asked_for_notifications"
+        private const val KEY_ALERTS = "alerts"
     }
 }

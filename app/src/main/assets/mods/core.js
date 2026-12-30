@@ -88,7 +88,13 @@ const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 &
 const press = (e) => { if (typeof e.click === 'function') e.click(); else e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); };
 const layerOf = (e) => { for (let n = e; n && n !== document.body; n = n.parentElement) { const z = parseInt(getComputedStyle(n).zIndex, 10); if (z) return z; } return 0; };
 
+/** The game's dialogs and item menus come from a library that closes the top one on Escape. For a question that means no. */
+const escape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+
 function closeGameLayer() {
+    const dialog = $$('.MuiModal-root').filter(shown).pop();
+    if (dialog) { escape($('[tabindex]', dialog) || dialog); return true; }
+    if ($$('.MuiTooltip-popper').some(shown)) { escape(document); return true; }
     const menu = $(cls('Header_avatarMenu')), avatar = $(cls('Header_avatar'));
     const layers = $$(['_modalContainer', '_modalWrapper', '_marketplaceModalContainer', 'QuestModal_open'].map(cls).join())
         .filter(shown)
@@ -101,12 +107,6 @@ function closeGameLayer() {
     if (menu && avatar && shown(menu)) { press(avatar); return true; }
     const overlay = $(`${cls('NavigationBar_expanded')} ${cls('NavigationBar_navOverlay')}`);
     if (overlay) { press(overlay); return true; }
-    const popper = $$('.MuiPopover-root,.MuiMenu-root,.MuiTooltip-popper').find(shown);
-    if (popper) {
-        const backdrop = $('.MuiBackdrop-root', popper);
-        press(backdrop || document.body);
-        return true;
-    }
     return false;
 }
 

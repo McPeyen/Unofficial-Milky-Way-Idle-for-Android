@@ -22,7 +22,6 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 import androidx.core.view.AccessibilityDelegateCompat
@@ -30,8 +29,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.snackbar.Snackbar
+import com.mcpeyen.unofficialmilkywayidle.AppSettings.Alert
 import com.mcpeyen.unofficialmilkywayidle.AppSettings.Theme
 
 class AppSettingsActivity : AppCompatActivity() {
@@ -73,6 +74,8 @@ class AppSettingsActivity : AppCompatActivity() {
             R.id.background_switch, R.string.background_mode, R.string.background_mode_summary, settings.backgroundMode
         ) { settings.backgroundMode = it }
 
+        findViewById<View>(R.id.alerts_picker).setOnClickListener { pickAlerts() }
+        showPickedAlerts()
         findViewById<View>(R.id.alerts_button).setOnClickListener {
             if (canAskForNotifications()) requestNotifications() else openNotificationSettings()
         }
@@ -104,16 +107,38 @@ class AppSettingsActivity : AppCompatActivity() {
         onChange: (Boolean) -> Unit
     ) {
         val switch: MaterialSwitch = findViewById(id)
-        val summaryColor = ContextCompat.getColor(this, R.color.text_secondary)
-        switch.text = buildSpannedString {
-            append(getString(title))
-            append("\n")
-            inSpans(RelativeSizeSpan(SUMMARY_SCALE), ForegroundColorSpan(summaryColor)) {
-                append(getString(summary))
-            }
-        }
+        switch.text = rowText(title, getString(summary))
         switch.isChecked = isOn
         switch.setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
+    }
+
+    private fun rowText(@StringRes title: Int, summary: String) = buildSpannedString {
+        append(getString(title))
+        append("\n")
+        val color = ContextCompat.getColor(this@AppSettingsActivity, R.color.text_secondary)
+        inSpans(RelativeSizeSpan(SUMMARY_SCALE), ForegroundColorSpan(color)) { append(summary) }
+    }
+
+    private fun showPickedAlerts() {
+        val names = Alert.entries.filter { it in settings.alerts }.map { getString(it.label) }
+        findViewById<TextView>(R.id.alerts_picker).text =
+            rowText(R.string.alerts, names.joinToString().ifEmpty { getString(R.string.alerts_none) })
+    }
+
+    private fun pickAlerts() {
+        val picked = settings.alerts.toMutableSet()
+        val all = Alert.entries
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.alerts)
+            .setMultiChoiceItems(
+                all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in picked }
+            ) { _, index, isChecked -> if (isChecked) picked += all[index] else picked -= all[index] }
+            .setPositiveButton(R.string.done) { _, _ ->
+                settings.alerts = picked
+                showPickedAlerts()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun setUpThemePicker(picker: ViewGroup) {
@@ -173,12 +198,12 @@ class AppSettingsActivity : AppCompatActivity() {
         val permission = Manifest.permission.POST_NOTIFICATIONS
         if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return false
         return shouldShowRequestPermissionRationale(permission) ||
-            !getPreferences(MODE_PRIVATE).getBoolean(KEY_ASKED, false)
+            !settings.askedForNotifications
     }
 
     private fun requestNotifications() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        getPreferences(MODE_PRIVATE).edit { putBoolean(KEY_ASKED, true) }
+        settings.askedForNotifications = true
         askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
@@ -188,6 +213,18 @@ class AppSettingsActivity : AppCompatActivity() {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         )
     }
+
+    @get:StringRes
+    private val Alert.label: Int
+        get() = when (this) {
+            Alert.IDLE -> R.string.alert_idle
+            Alert.WHISPER -> R.string.alert_whisper
+            Alert.MARKET -> R.string.alert_market
+            Alert.PARTY -> R.string.alert_party
+            Alert.LEVEL -> R.string.alert_level
+            Alert.ACHIEVEMENT -> R.string.alert_achievement
+            Alert.RARE -> R.string.alert_rare
+        }
 
     @get:StringRes
     private val Theme.label: Int
@@ -226,7 +263,6 @@ class AppSettingsActivity : AppCompatActivity() {
         const val EXTRA_FROM_SCRIPTS = "from_scripts"
 
         private const val PROJECT_URL = "https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android"
-        private const val KEY_ASKED = "asked_for_notifications"
         private const val SUMMARY_SCALE = 0.875f
     }
 }

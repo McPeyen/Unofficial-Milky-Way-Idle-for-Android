@@ -26,17 +26,19 @@ const levels = new Map(), stock = new Map();
 let loot = null, lootOf = 0, myId = 0;
 const titled = (hrid) => String(hrid || '').split('/').pop().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
-function readSkills(rows, quiet) {
+function readSkills(rows, quiet, tell) {
     for (const row of rows || []) {
         const was = levels.get(row.skillHrid);
         levels.set(row.skillHrid, row.level);
         if (quiet || was === undefined || !(row.level > was) || /total_level$/.test(row.skillHrid)) continue;
+        if (tell) alertAway('notifySkillLevelUp', T('Skill Level Up', '技能升级'), titled(row.skillHrid) + ' ' + row.level);
         celebrate({ kind: 'level', big: row.level % LEVEL_MILESTONE === 0, sprite: 'skills_sprite', icon: row.skillHrid.split('/').pop(), title: T('Level ', '等级 ') + row.level, text: titled(row.skillHrid) });
     }
 }
 function found(hrid) {
     const drops = loadRules(), rate = drops && drops[hrid];
     if (!rate) return;
+    alertAway('rareFind', T('Rare find', '稀有掉落'), rules.names[hrid] || titled(hrid));
     celebrate({ kind: 'drop', big: rate <= HUGE_RATE, sprite: 'items_sprite', icon: hrid.split('/').pop(), title: rules.names[hrid] || titled(hrid), text: T('Rare find', '稀有掉落') });
 }
 function readItems(rows, quiet) {
@@ -56,7 +58,7 @@ onMessage('init_character_data', (m) => {
 onMessage('skills_updated', (m) => readSkills(m.endCharacterSkills));
 onMessage('items_updated', (m) => readItems(m.endCharacterItems, true)); // bought, opened or crafted by hand: not a find
 onMessage('action_completed', (m) => {
-    readSkills(m.endCharacterSkills);
+    readSkills(m.endCharacterSkills, false, true); // the game only notifies about levels from skills_updated
     readItems(m.endCharacterItems, /^\/actions\/(combat|enhancing|alchemy)/.test((m.endCharacterAction || {}).actionHrid || ''));
 });
 onMessage('new_battle', (m) => {
