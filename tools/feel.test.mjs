@@ -23,7 +23,7 @@ function page() {
     };
     const context = {
         document, config, app, stage: 'game', addEventListener: listen, onMessage: listen,
-        $$: () => [], navEntries: () => [], alertAway: noop, buzz: noop, calm: () => true, guard: (fn) => fn,
+        $$: () => [], openLayers: () => document.layers || [], navEntries: () => [], alertAway: noop, buzz: noop, calm: () => true, guard: (fn) => fn,
         addStyle: noop, onConfig: noop, onBack: (fn) => { back = fn; }, watch: (fn) => { watch = fn; },
         performance: { now: () => now }, requestAnimationFrame: (fn) => { frame = fn; return 1; },
         setTimeout: (fn, ms) => { timer = { fn, ms }; return 1; }, clearTimeout: () => { timer = null; },
@@ -212,6 +212,15 @@ test('hidden and floating scenes spend none of the next visible frame’s budget
     p.context.document.floating = false;
     p.send({ kind: 'rare' }); p.send({ kind: 'work', skill: 'brewing' }); p.send({ kind: 'done' }); p.at(20);
     assert.deepEqual(p.posts.map((m) => m.id), ['rare', 'rare', 'done', 'brewing']);
+});
+
+test('the offer is not spent under a window of the game', () => {
+    const p = page();
+    p.config.sound = false; p.context.MWILivingCombat = { cfg: { on: true } }; p.context.document.layers = [{}];
+    p.app.offerSound(); p.watch();
+    assert.deepEqual([p.cards.length, p.posts.length], [0, 0]);
+    p.context.document.layers = []; p.watch();
+    assert.deepEqual([p.cards.length, p.posts.map((m) => m.type)], [1, ['soundOffered']]);
 });
 
 test('offer waits for Living Combat and disappears after 20 seconds, Back or a decision', () => {

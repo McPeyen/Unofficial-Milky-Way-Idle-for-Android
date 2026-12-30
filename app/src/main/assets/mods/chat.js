@@ -56,9 +56,12 @@
 
     // ── the game's fold ──
     const isFolded = () => !!$(cls('GamePage_chatCollapsed'));
-    const whisperTab = () => $$(`${PANEL} ${TABS} [role="tab"]`).slice(isModerator ? -2 : -1)[0];
-    /** A click anywhere in the chat, also in a window it has opened, makes the game note the whispers as read while their tab is the open one */
-    const wouldRead = readsWhispers = () => { const tab = whisperTab(); return !!tab && tab.getAttribute('aria-selected') === 'true' && !!$('.MuiBadge-badge:not(.MuiBadge-invisible)', tab); };
+    const chatTabs = () => $$(`${PANEL} ${TABS} [role="tab"]`), whisperTab = () => chatTabs().slice(isModerator ? -2 : -1)[0];
+    /**
+     * A click anywhere in the chat, also in a window it has opened, makes the game note the whispers as read while their tab is the open
+     * one. A script with tabs of its own may have taken the mark off the game's, so theirs counts as open unless another one says it is.
+     */
+    const wouldRead = readsWhispers = () => { const tab = whisperTab(); return !!tab && !!$('.MuiBadge-badge:not(.MuiBadge-invisible)', tab) && !chatTabs().some((other) => other !== tab && other.getAttribute('aria-selected') === 'true'); };
     /** event: the player's own tap on the button for the chat */
     function fold(want, event) {
         const button = chatToggle();
@@ -70,7 +73,8 @@
     function foldBack() {
         if (!localStorage.getItem(FOLD_KEY)) return;
         if (!chatToggle()) { localStorage.setItem('isChatCollapsed', 'collapsed'); return; }
-        fold(true); localStorage.removeItem(FOLD_KEY);
+        if (wouldRead()) localStorage.setItem('isChatCollapsed', 'collapsed'); else fold(true); // or from the next start, and not in the middle of reading
+        localStorage.removeItem(FOLD_KEY);
     }
     watch(() => { if (!isOn && !framed()) foldBack(); });
     // The game starts with the chat as it was left. Unfolding it later takes a press, and in the whisper tab that marks whispers as

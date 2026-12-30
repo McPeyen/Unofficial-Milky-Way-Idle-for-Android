@@ -100,7 +100,7 @@ export async function start({ page = '', effects = true, scripts = [], settings 
     await install();
     await shell(`am force-stop ${APP}; pm clear ${APP}`);
     const text = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const wanted = Object.entries({ asked_for_notifications: true, sound_offered: true, last_game: GAME + GAME_PATH, ...settings }).map(([k, v]) => (typeof v === 'string' ? `<string name="${k}">${text(v)}</string>` : `<${typeof v === 'boolean' ? 'boolean' : 'int'} name="${k}" value="${v}" />`));
+    const wanted = Object.entries({ asked_for_notifications: true, sound_offered: true, last_game: GAME + GAME_PATH, ...('mobile_view' in settings ? { view_offered: true } : {}), ...settings }).map(([k, v]) => (typeof v === 'string' ? `<string name="${k}">${text(v)}</string>` : `<${typeof v === 'boolean' ? 'boolean' : 'int'} name="${k}" value="${v}" />`));
     await run(['-s', serial, 'exec-in', `run-as ${APP} sh -c 'mkdir -p shared_prefs; cat > shared_prefs/app_settings.xml'`], `<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>${wanted.join('')}</map>\n`);
     await shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard');
     const before = await sandboxes();
@@ -191,7 +191,7 @@ export async function start({ page = '', effects = true, scripts = [], settings 
         /** The real Back key. True while the app is still in front. */
         async back() { await shell('input keyevent KEYCODE_BACK'); await sleep(350); return g.inFront(); },
         async home() { await shell('input keyevent KEYCODE_HOME'); await sleep(900); },
-        inFront: async () => (await shell('dumpsys activity activities | grep mResumedActivity; true')).includes(APP + '/'),
+        inFront: async () => (await shell('dumpsys activity activities | grep ResumedActivity; true')).includes(APP + '/'),
         /** At half size, unless full. Returns the bare picture. */
         async shot(file, { full = false } = {}) { const picture = await grab(!full); if (file) save(file, png(picture)); return picture; },
         async close() {
@@ -216,7 +216,7 @@ export async function start({ page = '', effects = true, scripts = [], settings 
         await wait('the offline screen to go away', async () => !(await views()).find((v) => v.id === 'shell_overlay' && v.shown), 8000);
         await hook('--ez awake true --es turn phone');
         await settle();
-        if (!('mobile_view' in settings || 'view_offered' in settings)) {
+        if (effects && !('mobile_view' in settings || 'view_offered' in settings)) { // a start without scripts is always in Classic View and does not ask
             await g.until(`!!document.getElementById('mwa-view')`, 10000).catch(() => { throw new Error('The card with the two views did not come up'); });
             await sleep(700); // it ignores a tap in its first moments
             if (onCard) await onCard(g);

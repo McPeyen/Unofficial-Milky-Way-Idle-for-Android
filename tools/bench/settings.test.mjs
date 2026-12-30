@@ -62,6 +62,25 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             await tab(g, 'Other'); assert.deepEqual([(await look(g)).panels, (await look(g)).lit], [['other'], ['Other']]);
         }),
 
+        on('Back leaves nothing of ours when a script that came later shows all panels by hand', { page: 'settings' }, async (g) => {
+            await g.until(`!!document.getElementById('mwa-settings-tab')`); await label(g);
+            // Toolasha hangs a handler of its own on every tab that is there, ours too
+            await g.ev(`(()=>{const list=document.querySelector('${LIST}'),panels=document.querySelector('${PANELS}');[...list.children].forEach((key,i)=>key.addEventListener('click',()=>{for(const t of list.children){t.classList.remove('Mui-selected');t.setAttribute('aria-selected','false')}for(const p of panels.children)p.style.display='none';key.classList.add('Mui-selected');key.setAttribute('aria-selected','true');(panels.children[i]||panels.lastElementChild).style.display='block'}))})()`);
+            await tab(g, 'Game'); await tab(g, 'App'); assert.deepEqual((await look(g)).panels, ['mwa-settings']);
+            assert.equal(await g.back(), true); await g.settle(300);
+            const now = await look(g); assert.ok(!now.panels.includes('mwa-settings') && now.panels.length === 1, JSON.stringify(now));
+            assert.equal(await g.box('#mwa-settings'), null);
+        }),
+
+        on('an alert that has just been picked stays when other news come first', { page: 'milking' }, async (g) => {
+            await g.ev('__mwiApp.openSettings()'); await g.settle(400);
+            const pick = (value) => g.ev(`document.querySelector('#mwa-settings [value="${value}"]').click()`), sent = () => g.native.filter((m) => m.key === 'alerts').at(-1)?.value;
+            await pick('rareFind'); await g.configure({ soundBlocked: 'volume' }); await pick('notifyIdle');
+            assert.deepEqual(sent(), ['notifyWhisper', 'notifyMarketFilled', 'notifyParty', 'rareFind']);
+            await g.configure({ alerts: sent() }); await g.configure({ alerts: ['notifyIdle'] });
+            assert.deepEqual(await g.ev(`[...document.querySelectorAll('#mwa-settings .alerts input:checked')].map(b=>b.value)`), ['notifyIdle']);
+        }),
+
         on('the arrow keys choose as they do on the game\'s tabs', { page: 'settings' }, async (g) => {
             const key = async (name) => { for (const type of ['keyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowRight: 39 }[name] }); await g.settle(100); };
             await label(g); await tab(g, 'Account'); await g.ev(`document.querySelector('${LIST}>[data-at="Account"]').focus()`);
@@ -112,7 +131,7 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             const boxes = '#mwa-settings .alerts input';
             assert.deepEqual(await sent(() => touch(`${boxes}[value="rareFind"]`)), [{ type: 'set', key: 'alerts', value: ['notifyIdle', 'notifyWhisper', 'notifyMarketFilled', 'notifyParty', 'rareFind'] }]);
             assert.deepEqual(await sent(() => touch(`${boxes}[value="notifyIdle"]`)), [{ type: 'set', key: 'alerts', value: ['notifyWhisper', 'notifyMarketFilled', 'notifyParty', 'rareFind'] }]);
-            await g.configure({ alerts: [] }); assert.equal(await g.ev(`document.querySelectorAll('${boxes}:checked').length`), 0);
+            await g.configure({ alerts: ['notifyWhisper', 'notifyMarketFilled', 'notifyParty', 'rareFind'] }); await g.configure({ alerts: [] }); assert.equal(await g.ev(`document.querySelectorAll('${boxes}:checked').length`), 0);
 
             const words = () => g.ev(`(()=>{const p=[...document.querySelectorAll('#mwa-settings section')].find(s=>/^Alerts/.test(s.textContent));return[p.querySelector('p').textContent,p.querySelector('button').textContent]})()`);
             assert.deepEqual(await words(), ['Notifications are off, so alerts and reminders can\'t reach you', 'Allow notifications']);

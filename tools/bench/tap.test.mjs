@@ -95,6 +95,20 @@ test('nothing is sent without a tap', { concurrency: true }, async (t) => {
             assert.deepEqual(await during(g, () => g.tap('#mwa-bar button')), ['get_social_info']);
         } finally { await g.close(); }
     });
+    t.test('a view changes in silence with unread whispers in front, also when a script has taken the mark off the tabs', async () => {
+        for (const from of [true, false]) {
+            const g = await open({ view: 'phone', page: 'milking', config: { mobileView: from }, storage: from ? { isChatCollapsed: 'collapsed' } : {} });
+            try {
+                await g.ev(`__mwiApp.chat.open()`); await g.settle(500); await g.ev(`${WHISPERS}.click()`); await g.settle(300);
+                await g.ev(`__bench.chat('whisper','psst')`); await g.settle(300); assert.equal(await g.ev(UNREAD), true);
+                for (const strip of [false, true]) {
+                    if (strip) await g.ev(`document.querySelectorAll('[role="tab"]').forEach(t=>{t.setAttribute('aria-selected','false');t.classList.remove('Mui-selected')})`);
+                    assert.deepEqual(await during(g, async () => { for (const mobileView of [!from, from, !from, from]) { await g.configure({ mobileView }); await g.settle(500); } }), [], `from ${from ? 'Mobile' : 'Classic'} View, ${strip ? 'no tab marked' : 'as the game marks it'}`);
+                }
+                assert.equal(await g.ev(UNREAD), true);
+            } finally { await g.close(); }
+        }
+    });
     t.test('the App tab opens from any quiet page and Back leads there again, all in silence', async () => {
         const g = await open({ view: 'phone' });
         try {

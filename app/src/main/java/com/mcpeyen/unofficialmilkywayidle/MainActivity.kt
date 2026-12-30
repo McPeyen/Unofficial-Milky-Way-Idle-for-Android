@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
     private var updated = false
     private var countedStart = false
     private var soundOfferUntil = 0L
+    private var viewAsked = false
     private lateinit var overlay: ShellOverlay
     private lateinit var root: FrameLayout
     private lateinit var container: FrameLayout
@@ -458,6 +459,7 @@ class MainActivity : AppCompatActivity() {
         pageBar = null
         pageTheatre = false
         soundOfferUntil = 0L
+        viewAsked = false
         sounds.forget()
         updateFloating()
         applyBars()
@@ -514,7 +516,7 @@ class MainActivity : AppCompatActivity() {
             }
             "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
                 message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
-            "viewAnswer" -> if (gameShowing && !settings.viewOffered) settings.mobileView = message.optBoolean("mobile")
+            "viewAnswer" -> (message.opt("mobile") as? Boolean)?.let { if (viewAsked && !settings.viewOffered) settings.mobileView = it }
             "soundOffered" -> if (gameShowing && !overlay.floating && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
                 settings.soundOffered = true
                 soundOfferUntil = SystemClock.elapsedRealtime() + 20_000L
@@ -535,6 +537,7 @@ class MainActivity : AppCompatActivity() {
     /** Classic View or Mobile View, asked until it is answered. The page waits for a quiet moment and a screen on which they differ. */
     private fun offerView() {
         if (!gameShowing || opening || prompting || overlay.floating || !hasWindowFocus() || settings.viewOffered || withoutScripts) return
+        viewAsked = true
         js("window.__mwiApp&&window.__mwiApp.offerView()")
     }
 

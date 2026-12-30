@@ -119,7 +119,8 @@
         // After a start without scripts the page is in Classic View whatever was chosen. savedView is the choice then.
         const views = choice('mobileView', T('View', '视图'), 'views', () => config.savedView ?? config.mobileView, [
             [false, T('Classic View', '经典视图'), T('The game\'s own layout, with its sidebar.', '游戏原本的布局，带侧边栏。')],
-            [true, T('Mobile View', '手机视图'), T('Bottom bar, chat that slides up, and a wide view when you turn your phone.', '底部导航栏、上滑聊天，横屏时使用宽屏界面。')],
+            [true, T('Mobile View', '手机视图'), canFrame ? T('Bottom bar, chat that slides up, and a wide view when you turn your phone.', '底部导航栏、上滑聊天，横屏时使用宽屏界面。')
+                : T('A bottom bar. Update Android System WebView for the rest of it.', '底部导航栏。更新 Android System WebView 后可使用其余部分。')],
         ]);
         const note = text('p', '');
         note.setAttribute('role', 'status');
@@ -164,13 +165,15 @@
 
     function alerts() {
         const state = text('p', ''), allow = button('', () => post('allowAlerts')), list = el('div', 'alerts'), boxes = [];
+        const picked = () => boxes.filter((b) => b.checked).map((b) => b.value).join();
+        let asked = null; // what the player has picked last, until the app has answered with it: other news may come first
         state.setAttribute('role', 'status');
         list.setAttribute('role', 'group'); list.setAttribute('aria-label', T('Tell me about', '提醒我'));
         for (const [key, name] of [['notifyIdle', T('Going idle', '角色空闲')], ['notifyWhisper', T('Whispers', '私聊')], ['notifyMarketFilled', T('Filled market listings', '市场挂单成交')], ['notifyParty', T('Party battles starting', '队伍战斗开始')],
             ['notifySkillLevelUp', T('Level-ups', '升级')], ['notifyAchievement', T('Achievements', '成就')], ['rareFind', T('Rare finds', '稀有发现')]]) {
             const label = el('label'), box = el('input');
             box.type = 'checkbox'; box.value = key;
-            box.addEventListener('change', guard(() => set('alerts', boxes.filter((b) => b.checked).map((b) => b.value))));
+            box.addEventListener('change', guard(() => { asked = picked(); set('alerts', asked ? asked.split(',') : []); }));
             label.append(box, text('span', name));
             boxes.push(box); list.append(label);
         }
@@ -179,7 +182,8 @@
             if (state.textContent !== words) state.textContent = words;
             state.className = isAllowed ? 'good' : 'warn';
             allow.textContent = config.canAskNotify ? T('Allow notifications', '允许通知') : T('Open notification settings', '打开通知设置');
-            for (const box of boxes) box.checked = config.alerts.includes(box.value);
+            const kept = boxes.map((b) => b.value).filter((key) => config.alerts.includes(key));
+            if (asked === null || asked === kept.join()) { asked = null; for (const box of boxes) box.checked = kept.includes(box.value); }
         });
         return section(T('Alerts', '通知'), state, allow, text('h3', T('Tell me about', '提醒我')), list,
             toggle('background', T('Stay connected in the background', '在后台保持连接'), T('Android pauses the game soon after you leave the app, and then no alerts arrive. This keeps it running. It shows a permanent notification and uses more battery. The reminders below pause meanwhile.', '离开应用后不久，Android 会暂停游戏，之后便收不到通知。开启后游戏会继续运行，但会显示常驻通知并更耗电。期间下方的提醒会暂停。')));
@@ -225,6 +229,7 @@
         tab.setAttribute('aria-selected', String(want));
         tab.tabIndex = want ? 0 : -1;
         if (want) { panel.style.display = ''; veil(); refresh(); return; } // a script that shows its own tab may have hidden it
+        panel.style.display = ''; // Toolasha shows and hides all panels by hand
         for (const other of veiled) if (other.classList.contains('Mui-selected')) other.setAttribute('aria-selected', 'true'); // the game moves on as soon as another has the focus, before the tap
         veiled = [];
     }
@@ -268,9 +273,9 @@
     // Back to where the player was, if that page opens without asking the server, or else to the game's own tab
     onBack(() => {
         if (!isChosen || !shown(panel)) return false;
-        const to = cameFrom;
+        const to = cameFrom, last = veiled[0];
         show(false);
-        if (to) goTo(to);
+        if (to) goTo(to); else if (last && last.isConnected && ![...$(PANELS).children].some(shown)) press(last); // put away by hand as well
         return true;
     }, -1);
 })();
