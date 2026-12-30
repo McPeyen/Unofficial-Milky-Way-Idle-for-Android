@@ -56,7 +56,7 @@ function readStatus() {
     if (!name) return;
     // Scripts add their own texts to the name. The game's is the bare one.
     const label = [...name.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('') || name.textContent;
-    const now = app.running && app.running(), idle = now ? !now.action : !$(cls('Header_stopButtonContainer'), head);
+    const now = runningNow(), idle = now ? !now.action : !$(cls('Header_stopButtonContainer'), head);
     const box = $(cls('Header_progressBarContainer'), head), icon = $(`${cls('Header_icon')} use`, head);
     const life = box && $(cls('HitpointsBar_hpValue'), box), hp = life && /(\d+)\D+(\d+)/.exec(life.textContent);
     const next = {
