@@ -16,7 +16,7 @@ The Node tests run offline. If the sandbox blocks subprocesses, add `--test-isol
 | 1 | Follow each file and line under `app/src/main/assets/`. Find the current name in the public build, check how the game uses it and update the selector or handler. Keep class stems without build hashes. Check optional extras too. For Living Combat, carry the fix into its source before the next bundle. Rerun both Node checks. |
 | 2 | The check could not finish. Check the error, connection and manifest paths, then retry. |
 
-On the APK, switch the bottom bar off and on, rotate the phone, open More and press Back. Check that the game’s rail returns when the bar is off. Try the affected page with its optional extras enabled.
+On the APK, change between Classic View and Mobile View, rotate the phone, open More and press Back. Check that Classic View has the game’s own sidebar, header and chat. Try the affected page with its optional extras enabled.
 
 After an update of the game, go through [what we press](what-we-press.md) and run `node --test tools/bench/tap.test.mjs`: a page or a button that was silent may ask the server now.
 

@@ -2,9 +2,11 @@ Open Milky Way Idle on Android with your usual game account. This unofficial app
 
 On your phone
 
-See your action, progress and coins on one line. Tap it for the full header. Open chat over the page and check the Chat button for whispers and mentions. Hold an icon in More to pin a page to the bottom bar.
+The app opens in Classic View, the game's own layout with its sidebar. It asks once whether you want to try Mobile View. You can change this in Settings, under App.
 
-Choose from five themes. Switch off New layout to bring back the game's header and chat. You can turn off the bottom bar separately.
+In Mobile View you see your action, progress and coins on one line. Tap it for the full header. Open chat over the page and check the Chat button for whispers and mentions. A bottom bar takes the place of the sidebar. Hold an icon in More to pin a page to it. Turn the phone sideways to watch a fight on the whole screen.
+
+Choose from five themes in either view.
 
 Fights and skills
 
