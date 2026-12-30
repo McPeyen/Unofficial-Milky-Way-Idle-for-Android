@@ -486,6 +486,7 @@ class MainActivity : AppCompatActivity() {
             }
             "stage" -> {
                 slowJob?.cancel()
+                (application as McMilkyWayIdle).absence.again()
                 if (!pageFailed) { retries = 0; overlay.hide() }
                 gameShowing = !pageFailed && message.optString("stage") == "game"
                 if (!gameShowing) watchable = false

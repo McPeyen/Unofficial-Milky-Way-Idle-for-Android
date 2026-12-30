@@ -81,5 +81,29 @@ class RunningPagesTest {
         phone.until(7_305_000)
         expect("rest")
         assertNull(phone.waiting)
+        phone.absence.end()
+        phone.absence.begin()
+        phone.until(7_367_000) // thawed two seconds after the minute, and once more after the moment
+        expect()
+        phone.until(7_380_000)
+        expect()
+        phone.absence.end()
+        phone.until(7_500_000)
+        expect()
+    }
+
+    @Test fun aPageThatArrivesAfterTheMinuteLosesItsConnectionAsWell() {
+        val phone = Phone()
+        phone.absence.again()
+        phone.absence.begin()
+        phone.absence.again()
+        expect()
+        phone.until(60_000)
+        expect("rest")
+        phone.absence.again()
+        expect("rest")
+        phone.absence.end()
+        phone.absence.again()
+        expect() // somebody is here
     }
 }

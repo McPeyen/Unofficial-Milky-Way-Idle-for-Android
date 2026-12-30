@@ -33,28 +33,38 @@ internal class RunningPages<S, P>(private val run: (pages: Collection<P>, on: Bo
 }
 
 /**
- * Does something once nobody has been here for a minute. Android can freeze the app before that, and wakes it up when the
- * player comes back: a minute that ends late gives them a moment to arrive.
+ * Does something once nobody has been here for a minute. Android can freeze the app meanwhile, and wakes it up when the
+ * player comes back: whatever is late gives them a moment to arrive.
  */
 internal class Absence(private val now: () -> Long, private val later: (Runnable, Long) -> Unit, private val forget: (Runnable) -> Unit, private val act: () -> Unit) {
     private var due = 0L
+    private var isOver = false
     private val end = object : Runnable {
         override fun run() {
-            val isLate = due > 0 && now() > due + MOMENT
-            due = 0
-            if (isLate) later(this, MOMENT) else act()
+            if (now() > due + LATE) { waitFor(MOMENT); return }
+            isOver = true
+            act()
         }
     }
 
-    fun begin() {
-        due = now() + MINUTE
-        later(end, MINUTE)
+    private fun waitFor(ms: Long) {
+        due = now() + ms
+        later(end, ms)
     }
-    fun end() = forget(end)
+
+    fun begin() = waitFor(MINUTE)
+    fun end() {
+        isOver = false
+        forget(end)
+    }
+
+    /** For a page that has only just arrived: it missed the end of the minute */
+    fun again() { if (isOver) act() }
 
     companion object {
         const val MINUTE = 60_000L
         const val MOMENT = 5_000L
+        const val LATE = 500L // more than a busy phone takes
     }
 }
 
@@ -69,7 +79,7 @@ class McMilkyWayIdle : Application() {
     }
     private val main = Handler(Looper.getMainLooper())
     /** The game's messages go on arriving while its page rests, so its connection has to go as well */
-    private val absence: Absence = Absence(SystemClock::elapsedRealtime, { what, ms -> main.postDelayed(what, ms) }, main::removeCallbacks) {
+    internal val absence: Absence = Absence(SystemClock::elapsedRealtime, { what, ms -> main.postDelayed(what, ms) }, main::removeCallbacks) {
         for (page in pages.all) page.evaluateJavascript("window.__mwiApp&&window.__mwiApp.rest()", null)
     }
 
