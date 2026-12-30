@@ -50,6 +50,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -78,6 +79,8 @@ class MainActivity : AppCompatActivity() {
 
     private var loadJob: Job? = null
     private var slowJob: Job? = null
+    private var retryJob: Job? = null
+    private var retries = 0
     private var loadedRevision = -1
     private var withoutScripts = false
     private var pageFailed = false
@@ -164,6 +167,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) focusPage()
+    }
+
+    /** The game only alerts while document.hasFocus() is false, and a WebView nobody has touched yet has no focus */
+    private fun focusPage() {
+        webView?.requestFocus()
+    }
+
     override fun onDestroy() {
         settings.prefs.unregisterOnSharedPreferenceChangeListener(onSetting)
         getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(onNetwork)
@@ -179,6 +192,7 @@ class MainActivity : AppCompatActivity() {
         val view = webView ?: return
         pageFailed = false
         waitingForNetwork = false
+        retryJob?.cancel()
         overlay.loading(R.string.shell_loading_scripts)
         loadJob?.cancel()
         loadJob = lifecycleScope.launch {
@@ -223,6 +237,17 @@ class MainActivity : AppCompatActivity() {
         withoutScripts = true
         if (webView == null) createWebView()
         load(reload = true)
+    }
+
+    /** A server restart or a weak signal usually passes, so the player should not have to keep tapping */
+    private fun retryLater() {
+        retryJob?.cancel()
+        retryJob = lifecycleScope.launch {
+            delay((RETRY_AFTER shl retries).coerceAtMost(RETRY_AT_MOST))
+            lifecycle.withStarted { }
+            retries = (retries + 1).coerceAtMost(4)
+            load(reload = true)
+        }
     }
 
     private fun fail(text: String, offline: Boolean = false) {
@@ -284,7 +309,7 @@ class MainActivity : AppCompatActivity() {
     private fun onPageMessage(raw: String) {
         val message = try { JSONObject(raw) } catch (e: JSONException) { return }
         when (message.optString("type")) {
-            "stage" -> { slowJob?.cancel(); if (!pageFailed) overlay.hide() }
+            "stage" -> { slowJob?.cancel(); if (!pageFailed) { retries = 0; overlay.hide(); focusPage() } }
             "scripts" -> showScripts()
             "settings" -> openScripts.launch(Intent(this, AppSettingsActivity::class.java))
             "reload" -> { withoutScripts = false; load(reload = true) }
@@ -319,11 +344,13 @@ class MainActivity : AppCompatActivity() {
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
             Log.w(TAG, "Page failed to load: ${error.errorCode} ${error.description}")
-            if (isOnline()) fail(getString(R.string.shell_unreachable)) else fail(getString(R.string.shell_offline), offline = true)
+            if (isOnline()) { fail(getString(R.string.shell_unreachable)); retryLater() } else fail(getString(R.string.shell_offline), offline = true)
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-            if (request.isForMainFrame && response.statusCode >= 500) fail(getString(R.string.shell_server_error, response.statusCode))
+            if (!request.isForMainFrame || response.statusCode < 500) return
+            fail(getString(R.string.shell_server_error, response.statusCode))
+            retryLater()
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -503,6 +530,8 @@ class MainActivity : AppCompatActivity() {
         const val TAG = "MainActivity"
         const val ACTION_WITHOUT_SCRIPTS = "com.mcpeyen.unofficialmilkywayidle.WITHOUT_SCRIPTS"
         const val SLOW_AFTER = 15_000L
+        const val RETRY_AFTER = 4_000L
+        const val RETRY_AT_MOST = 60_000L
         const val CRASH_WINDOW = 90_000L
         const val BACK_TIMEOUT = 400L
         val MAIN_PATHS = setOf("", "/", "/game", "/characterSelect")

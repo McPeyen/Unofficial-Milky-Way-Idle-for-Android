@@ -15,8 +15,8 @@
     <string name="shell_starting">Almost there</string>
     <string name="shell_slow">This is taking longer than usual.</string>
     <string name="shell_offline">You\'re offline. The game will load as soon as you\'re connected again.</string>
-    <string name="shell_unreachable">The game can\'t be reached right now.</string>
-    <string name="shell_server_error">The game\'s server has a problem (error %1$d). It is often back within a few minutes.</string>
+    <string name="shell_unreachable">The game can\'t be reached right now. The app will keep trying.</string>
+    <string name="shell_server_error">The game\'s server has a problem (error %1$d). It is often back within a few minutes, and the app will keep trying.</string>
     <string name="shell_insecure">The connection to the game isn\'t secure, so it was stopped. Check the date on your phone, or try another network.</string>
     <string name="shell_crashed">The game page stopped twice in a row. One of your scripts may be the cause.</string>
     <string name="shell_retry">Try again</string>
