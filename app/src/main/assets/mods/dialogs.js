@@ -147,7 +147,6 @@
     // ── which sheet is on top ──
     const veil = el('div', 'mwa-veil'); // the game puts nothing behind its menus
     let isOn = false, isArmed = false, leaving = null, drag = null;
-    veil.style.zIndex = Z;
 
     /** Windows open inside other windows, with a lower number than those */
     const highest = (e) => { let z = 0; for (let n = e; n && n !== document.body; n = n.parentElement) z = Math.max(z, parseInt(getComputedStyle(n).zIndex, 10) || 0); return z; };
@@ -255,11 +254,11 @@
     let isGoing = false, finger = { y: 0, at: -1e4 };
     addEventListener('pointerdown', (event) => { finger = { y: event.clientY, at: performance.now() }; }, { passive: true, capture: true });
     function showVeil(want) {
-        if (want === (veil.isConnected && !isGoing)) return;
+        if (want === (!!veil.isConnected && !isGoing)) return;
         const now = veil.isConnected ? +getComputedStyle(veil).opacity : 0;
         for (const run of veil.getAnimations()) run.cancel();
         isGoing = !want; veil.style.opacity = want ? VEIL : 0;
-        if (want) { document.body.append(veil); if (!calm()) veil.animate([{ opacity: now }, { opacity: VEIL }], 160); return; }
+        if (want) { veil.style.zIndex = Z; document.body.append(veil); if (!calm()) veil.animate([{ opacity: now }, { opacity: VEIL }], 160); return; }
         if (calm() || now < 0.05) { veil.remove(); return; }
         veil.animate([{ opacity: now }, { opacity: 0 }], 140).onfinish = () => { if (isGoing) veil.remove(); };
     }
@@ -279,7 +278,7 @@
         arm(!!$(LAYERS));
         for (const { addedNodes } of changes || []) for (const node of addedNodes) if (node.nodeType === 1 && node.matches(NOTE)) place(node);
     });
-    const looker = new MutationObserver(look);
+    const looker = new MutationObserver(look); // hears only what comes and goes directly on the body, so it may stay
 
     addEventListener('resize', guard(() => {
         const field = document.activeElement;
@@ -292,7 +291,7 @@
         on() { isOn = true; looker.observe(document.body, { childList: true }); look(); },
         update() { arm(!!$(LAYERS)); },
         off() {
-            isOn = false; looker.disconnect(); arm(false);
+            isOn = false; arm(false);
             if (drag && drag.isOurs) release(drag);
             drag = leaving = null;
             isGoing = false; veil.remove();

@@ -35,7 +35,7 @@ function load(t) {
         matchMedia: () => narrow, getComputedStyle: () => ({ visibility: 'visible' }),
         console: { warn: (m) => warnings.push(m), error: (...args) => errors.push(args) },
         setTimeout, clearTimeout, EventTarget, HTMLAnchorElement: class {}, MessageEvent: class { get data() { return ''; } },
-        MutationObserver: class { constructor(fn) { change = fn; } observe() {} },
+        MutationObserver: class { constructor(fn) { this.fn = fn; } observe(_, { subtree }) { if (subtree) change = this.fn; } }, // the one in core.js
     };
     context.window = context;
     const { app, feature, config } = runInNewContext(`(function(){ 'use strict'; const config = {};
