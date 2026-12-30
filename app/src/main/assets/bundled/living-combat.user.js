@@ -5111,7 +5111,7 @@
                 put(behind ? rig.rear : rig.base, BODY_V, whole(), BODY_TRIS);
                 if (behind) pack();
                 if (!spun || !rig.face) return;
-                put(rig.back, BODY_V, whole(), HEAD_TRIS); put(rig.face, FACE_V, faceMesh(J, (turned + (Math.asin((p.turn * still * SLIDE) / 19) / RAD) + 360) % 360, d, rig.wide), FACE_TRIS, Object.assign({ atop: true }, o)); // the head stays round: the face goes round it
+                put(rig.back, BODY_V, whole(), HEAD_TRIS); put(rig.face, FACE_V, faceMesh(J, (turned - Math.asin((p.turn * still * SLIDE) / 19) / RAD + 360) % 360, d, rig.wide), FACE_TRIS, Object.assign({ atop: true }, o)); // the head stays round: the face goes round it
             };
             const left = () => { // the off arm, and what it carries
                 const aid = rig.offDef && rig.offDef.aid ? rig.offDef : null; limb(rig.armL, S.L, both || closed || !!(aid && aid.fist));
@@ -5133,11 +5133,14 @@
                 if (f.blade) item(rig.off, rig.glow.off, x, y, f.s, f.g, this.pairTurn(S) - f.n * RAD, f.n * RAD, this.flex.x * 0.6); else item(rig.off, rig.glow.off, x, y, f.s, [f.g[0], f.g[1] + bob], (p.od + L * (f.shield ? 0.35 : 0.2)) * RAD, 0, 0);
                 if (f.fist || (f.page && p.glow < 0.3)) arm(rig.armL, S.L, true, true); // a book lies in the hand, and rises from it for a spell
             };
-            /** What lies in the thing the other hand holds, in front of the tool that goes in under it. x, y: its middle, sy: how much of its height is seen. lip: the near side of that thing comes over the tool */
+            /** What lies in the thing the other hand holds, in front of the tool that goes in under it. x, y: its middle, sy: how much of its height is seen, low: only the lowest part of the picture, which ends there. lip: the near side of that thing comes over the tool */
             const serve = (lip) => {
                 const aid = rig.offDef; if (out || !rig.off || !aid.aid) return;
                 if (lip && aid.lip) put(aidArt(aid.lip), HELD_V, heldMesh(e, S.L.palm[0], S.L.palm[1], aid.s, aid.g, p.od * RAD, 0, 0, 0), HELD_TRIS);
-                if (this.topping) this.topping((img, x, y, s, q) => put(img, HELD_V, heldMesh(e, x, y, s, [25, 25], q.rot || 0, 0, 0, 0, q.sy || 0), HELD_TRIS, { tint: q.tint || tint, show: ghost }), now);
+                if (this.topping) this.topping((img, x, y, s, q) => {
+                    const n = heldMesh(e, x, y, s, [25, 25], q.rot || 0, 0, 0, 0, q.sy || 0); if (q.low) for (let i = 0; i < n; i++) HELD_V[i * 5 + 4] = clamp((HELD_V[i * 5 + 3] * 100 - q.low + 36) / 30);
+                    put(img, HELD_V, n, HELD_TRIS, { tint: q.tint || tint, show: ghost });
+                }, now);
             };
             const right = () => limb(rig.armR, S.R, closed);
             const chain = () => {
@@ -5156,7 +5159,7 @@
                     const c = this.spot(S.R.palm, S.wdir, def)(def.pivot), f = this.pinch * def.close * RAD, h = lit(rig.glow.weapon, 1); if (h) halo(h, HELD_V, heldMesh(e, x, y, size, g, turn, def.n * RAD, 0, 12, this.pinch * 0.42), HELD_TRIS);
                     item(rig.blades[0], null, c[0], c[1], size, def.pivot, turn + f, 0, 0); item(rig.blades[1], null, c[0], c[1], size, def.pivot, turn - f, 0, 0); put(rig.blades[2], HELD_V, heldMesh(e, c[0], c[1], size, def.pivot, turn, 0, 0, 0), HELD_TRIS); return;
                 }
-                item(rig.weapon, rig.glow.weapon, x, y, size, g, turn, def.n * RAD, FRONT.test(rig.wc) ? 0 : this.flex.x, 0, limbs);
+                item(rig.weapon, rig.glow.weapon, x, y, size, g, turn, def.n * RAD, FRONT.test(rig.wc) ? 0 : this.flex.x, def.flat || 0, limbs);
                 if (!strung) return; // our own string, drawn back to the hand, and what lies on it
                 const at = this.spot(S.R.palm, S.wdir, def, limbs), a = at(def.cord[0]), z = at(def.cord[1]), wx = Math.cos(S.wdir),
                     wy = Math.sin(S.wdir), cord = { tint: [...(def.thread || [1, 0.95, 0.86]), 1], show: ghost }, h = S.L.palm,
@@ -5186,7 +5189,7 @@
             // in line with the forearm its end goes under the sleeve
             const along = def && !def.upright && !strung && !def.over
                 && Math.abs(around((S.wdir - (p.tw || 0) * RAD) / RAD - S.R.fore, -180)) < (def.under || 32),
-                reach = () => { if (along && !out) { weapon(); right(); } else { right(); if (!out) weapon(); } };
+                reach = () => { if ((along || (def && def.low)) && !out) { weapon(); right(); } else { right(); if (!out) weapon(); } };
             const head = () => { if (rig.weapon && rig.wc !== 'bulwark') Ink.mesh(rig.crown, BODY_V, whole(), HEAD_TRIS, o); }; // whatever is swung or drawn passes behind the head, never across the face
             const trace = (flat) => { for (const A of this.arcs) if (!!A.flat === flat) this.streak(A, now, dpr); }; trace(false); outline();
             if (spun) { // whatever is on the far side goes first
@@ -5196,8 +5199,8 @@
                 if (near) main(); else if (!both) left();
                 return;
             }
-            const lead = (p.yaw > 0.5 || (rig.tool && !(def && def.front && S.R.palm[1] < 61)) || (rig.wc === 'spear' && !both && rig.offDef && rig.offDef.shield)) && !bow; // the arm nearer to us goes in front of everything, as it always does at work unless the tool is busy in what that hand holds, and a shield covers the shaft behind it
-            body(); trace(true); if (!lead) left(); reach(); if (!out) chain(); head(); if (!lead) serve(true); fists(); if (lead) { left(); serve(); if (both && !def.upright) arm(rig.armL, S.L, true, true); }
+            const lead = (p.yaw > 0.5 || (rig.tool && !(def && def.front)) || (rig.wc === 'spear' && !both && rig.offDef && rig.offDef.shield)) && !bow; // the arm nearer to us goes in front of everything, as it always does at work unless the tool is used in what that hand holds, and a shield covers the shaft behind it
+            body(); trace(true); if (def && def.front && !out) { right(); left(); weapon(); } else { if (!lead) left(); reach(); if (!out) chain(); } head(); if (!lead) serve(true); fists(); if (lead) { left(); serve(); if (both && !def.upright) arm(rig.armL, S.L, true, true); }
             if (rig.lids && !spun && (this.fall > 0.08 || now - this.sore < 170 || this.blink(now))) Ink.mesh(rig.lids, BODY_V, whole(), HEAD_TRIS, o);
             if (out) this.dropped(now, dpr, put, o);
         }
@@ -6527,12 +6530,12 @@
      * How each tool is held, read off the game's own icons (50×50). n: direction of the business end, g: grip, tip: where it works.
      * turn: 'x' mirrors the art, 'axis' flips it over its own length so the working side leads. band: keep only the art along the tool.
      * under: within how many degrees of the forearm its end goes below the sleeve, wrist: how far it may be tipped down.
-     * second: where the other hand holds on, over: it always lies over the sleeve, however the wrist turns, front: its arm passes in front of the other one, firm: the hand is exactly where it is put, pivot and close: blades that turn on a pin, and by how much each.
+     * second: where the other hand holds on, over: it always lies over the sleeve, however the wrist turns, low: it lies under both arms, front: it is over what the other hand holds while its own arm stays behind that hand, flat: how much of its width is seen, lying as flat as this, firm: the hand is exactly where it is put, steel: its blade is drawn on, see toolArt, pivot and close: blades that turn on a pin, and by how much each.
      */
     const TOOLS = {
-        enhancer: { n: 0, g: [23, 28.4], tip: [49.6, 21], s: 30, second: [7.8, 35.6], over: true }, brush: { n: -45, g: [9, 40.5], tip: [38, 28], s: 42 }, shears: { n: -45, g: [12.4, 37.2], tip: [37.4, 12.4], s: 42, pivot: [22.4, 27.1], close: 14, over: true },
-        hatchet: { n: -62, g: [16, 30], tip: [44.5, 25.5], s: 54, spread: 12 }, hammer: { n: -45, g: [13, 37], tip: [45.5, 26], s: 44, turn: 'axis', under: 181 }, chisel: { n: -45, g: [20, 29.8], tip: [46.6, 3.2], s: 22, butt: [3, 46.8], over: true, wrist: 92, firm: true },
-        needle: { n: 110, g: [23.4, 15.1], tip: [11.6, 49], butt: [27.3, 4.4], s: 34, band: 4.4, fist: 3, over: true }, spatula: { n: -45, g: [10.5, 39.4], tip: [37, 13], s: 31, front: true, wrist: 176 }, pot: { n: 0, g: [3, 27.4], tip: [49.6, 16.2], s: 40, turn: 'x', wrist: 130 },
+        enhancer: { n: 0, g: [14.4, 17.8], tip: [49.6, 21], s: 30, second: [6.8, 41.4], over: true, low: true }, brush: { n: -45, g: [9, 40.5], tip: [38, 28], s: 42 }, shears: { n: -45, g: [12.4, 37.2], tip: [37.4, 12.4], s: 42, pivot: [22.4, 27.1], close: 14, over: true },
+        hatchet: { n: -62, g: [16, 30], tip: [44.5, 25.5], s: 54, spread: 12 }, hammer: { n: -45, g: [13, 37], tip: [45.5, 26], s: 44, turn: 'axis', under: 181 }, chisel: { n: -45, g: [18, 31.8], tip: [45.3, 4.7], s: 21.6, butt: [2.6, 47.2], steel: true, over: true, wrist: 92, firm: true },
+        needle: { n: 110, g: [23.4, 15.1], tip: [11.6, 49], butt: [27.3, 4.4], s: 34, band: 4.4, fist: 3, over: true }, spatula: { n: -45, g: [7.8, 42.1], tip: [37, 13], s: 31, front: true, over: true, wrist: 176, flat: 0.62 }, pot: { n: 0, g: [3, 27.4], tip: [49.6, 16.2], s: 40, turn: 'x', wrist: 130 },
     };
     /** The stabber's icon crosses two sai: lift out one, to be held in each hand */
     function oneSai(img) {
@@ -6544,7 +6547,7 @@
     const toolKind = (id) => cleanId(id).split('_').pop();
     function toolArt(kind, img) {
         const t = TOOLS[kind];
-        if (!t || !(t.turn || t.band)) return img;
+        if (!t || !(t.turn || t.band || t.steel)) return img;
         const out = document.createElement('canvas'), c = out.getContext('2d'), k = img.width / 50;
         out.width = img.width; out.height = img.height;
         c.setTransform(k, 0, 0, k, 0, 0);
@@ -6553,6 +6556,9 @@
         if (t.band) { // the needle's icon has a loop of thread round it, which is ours to draw
             const [x, y] = t.tip, ux = Math.cos(t.n * RAD), uy = Math.sin(t.n * RAD), w = t.band;
             c.beginPath(); c.moveTo(x - uy * w + ux * 3, y + ux * w + uy * 3); c.lineTo(x + uy * w + ux * 3, y - ux * w + uy * 3); c.lineTo(x + uy * w - ux * 54, y - ux * w - uy * 54); c.lineTo(x - uy * w - ux * 54, y + ux * w - uy * 54); c.closePath(); c.clip();
+        }
+        if (t.steel) { // the icon's own edge is a thin white line, lost at this size: the broad part gets a blade of bare steel in front of it
+            c.drawImage(img, 0, 7, 43, 43); for (const [col, d] of [['#dde5fb', 'M35.6 8.4L43.1 0.9L47.5 8.5L41.6 14.4Z'], ['#9facd8', 'M38.6 11.4L45.3 4.7L47.5 8.5L41.6 14.4Z'], ['#ffffff', 'M43.1 0.9L47.5 8.5L45.7 10.3L41.3 2.7Z']]) { c.fillStyle = col; c.fill(new Path2D(d)); } return out;
         }
         c.drawImage(img, 0, 0, 50, 50);
         return out;
@@ -6619,6 +6625,7 @@
         const cv = document.createElement('canvas'), q = cv.getContext('2d'), k = px / size; cv.width = cv.height = px; q.setTransform(k, 0, 0, k, 0, 0);
         paint((col, d) => { q.fillStyle = col; q.fill(new Path2D(d)); }, q); return cv;
     }
+    const PAN_K = 0.84, PAN_X = 9; // the pan is drawn a little smaller on its square and pushed along, for a handle long enough to leave the spatula room before the rim
     /**
      * What the other hand does while one hand works: it carries, steadies or strikes too. On a 50-unit square, held at g and drawn s wide.
      * hang: swings from the hand, up: laid over the forearm this far from the hand, fist: the fingers close round it, idle: where that hand rests.
@@ -6649,7 +6656,7 @@
         tongs: { s: 54, g: [7, 25], jaw: 39.6, hold: 1, fist: true, idle: { la: 74, lr: 0.86, od: 16 }, paint(f) {
             f('#5f6b98', 'M1 27.6L27 25.4L40 21.2Q44 20.6 49 23.6L48 25.2Q43.6 23.4 41 24L28 28L1.4 30Z'); f('#8b98c6', 'M1 22.4L27 24.6L40 28.8Q44 29.4 49 26.4L48 24.8Q43.6 26.6 41 26L28 22L1.4 20Z'); f('#c3cdec', 'M24.6 25A2.6 2.6 0 0 1 29.8 25A2.6 2.6 0 0 1 24.6 25Z');
         } },
-        mallet: { s: 26, g: [25, 40], face: [38.4, 12], hold: 1, firm: true, fist: true, idle: { la: 108, lr: 0.9, od: -34 }, paint(f) {
+        mallet: { s: 24, g: [25, 40], face: [38.4, 12], hold: 1, firm: true, fist: true, idle: { la: 108, lr: 0.9, od: -34 }, paint(f) {
             f('#9a6a3b', 'M22.8 17H27.2V45Q25 46.4 22.8 45Z');
             f('#7a5230', 'M25 17H27.2V45Q26.2 45.7 25 45.7Z');
             f('#d19c5e', 'M11.6 5Q25 2.6 38.4 5V19.4Q25 21.8 11.6 19.4Z');
@@ -6665,15 +6672,16 @@
             f('#b98a5c', 'M12 36H38V42H12Z');
             f('#c79a6b', 'M12 10H38V12H12Z');
         } },
-        pan: { s: 62, g: [6.6, 24.6], hold: 1, fist: true, idle: { la: 62, lr: 0.9 }, over: [36.4, 24.4], lip: 'panLip', paint(f) {
-            f('#8d5f38', 'M1.2 22.8Q1 21.6 3 21.8L17 23.2V26.4L3 27Q1 27.2 1.2 26Z'); f('#6f4728', 'M1.2 25L17 24.9V26.4L3 27Q1 27.2 1.2 26Z'); f('#8693c4', 'M16.4 23.2L24.6 24V26.2L16.4 26.4Z');
+        pan: { s: 73.8, g: [5.5, 20.7], hold: 1, fist: true, idle: { la: 62, lr: 0.9 }, over: [38.1, 20.5], lip: 'panLip', paint(f, q) {
+            q.scale(PAN_K, PAN_K); f('#8d5f38', 'M1.2 22.8Q1 21.6 3 21.8L23.4 23.2V26.4L3 27Q1 27.2 1.2 26Z'); f('#6f4728', 'M1.2 25L23.4 24.9V26.4L3 27Q1 27.2 1.2 26Z'); f('#8693c4', 'M22.8 23.2L34 24V26.2L22.8 26.4Z'); q.translate(PAN_X, 0);
             f('#6b77a8', 'M23 24.8A13.4 3.2 0 0 0 49.8 24.8L47.2 30.4Q46.4 32 44.4 32H28.4Q26.4 32 25.6 30.4Z');
             f('#545f8d', 'M37 28A13.4 3.2 0 0 0 49.8 24.8L47.2 30.4Q46.4 32 44.4 32H37Z');
             f('#aab6de', 'M23 24.8A13.4 3.2 0 0 1 49.8 24.8A13.4 3.2 0 0 1 23 24.8Z');
             f('#343b61', 'M24.6 24.9A11.8 2.4 0 0 1 48.2 24.9A11.8 2.4 0 0 1 24.6 24.9Z');
         } },
         /** The side of the pan towards us, over whatever reaches into it */
-        panLip: { paint(f) {
+        panLip: { paint(f, q) {
+            q.scale(PAN_K, PAN_K); q.translate(PAN_X, 0);
             f('#6b77a8', 'M23 24.8A13.4 3.2 0 0 0 49.8 24.8L47.2 30.4Q46.4 32 44.4 32H28.4Q26.4 32 25.6 30.4Z');
             f('#545f8d', 'M37 28A13.4 3.2 0 0 0 49.8 24.8L47.2 30.4Q46.4 32 44.4 32H37Z');
             f('#aab6de', 'M23 24.8A13.4 3.2 0 0 0 49.8 24.8L48.2 24.9A11.8 2.4 0 0 1 24.6 24.9Z');
@@ -6881,31 +6889,33 @@
     ];
     /**
      * At the bench, for the places the edge is set down on, [x, y] in body units. The near hand has the mallet, the far one the chisel. All
-     * follows from the edge: the chisel leans back from it by w degrees, and the mallet's face lies flat on its butt when it lands. A set of keys for every place
+     * follows from the edge: the chisel leans back from it by w degrees, and the mallet's face lies flat on its butt when it lands. The blow
+     * drives the chisel on along the wood, the mallet goes with it. A set of keys for every place
      */
     const CARVE = (spots, w) => {
         const C = TOOLS.chisel, A = AIDS.mallet, c = C.s / 50, a = A.s / 50, fore = Math.hypot(C.tip[0] - C.g[0], C.tip[1] - C.g[1]) * c,
             back = Math.hypot(C.butt[0] - C.g[0], C.butt[1] - C.g[1]) * c, far = (A.g[1] - A.face[1]) * a + 1.2, wide = (A.face[0] - A.g[0]) * a;
         // between two cuts the edge is off the wood, always at the same place
         const mid = [spots.reduce((s, q) => s + q[0], 0) / spots.length - 1.4, Math.min(...spots.map((q) => q[1])) - 2.4];
-        // go: how far the edge has gone in, off: how far the mallet is from the butt
-        const hold = ([x, y], go = 0, a = w) => { const u = Math.cos(a * RAD), v = Math.sin(a * RAD); return [x + u * (go - fore), y + v * (go - fore), a]; };
-        const meet = (q, off) => { const u = Math.cos(w * RAD), v = Math.sin(w * RAD), d = back + wide + off; return [q[0] - u * d - v * far, q[1] - v * d + u * far, w]; };
+        // where the hands are for an edge at a place, off: how far the mallet is from the butt
+        const hold = ([x, y], a = w) => { const u = Math.cos(a * RAD), v = Math.sin(a * RAD); return [x - u * fore, y - v * fore, a]; };
+        const meet = (q, off) => { const h = hold(q), u = Math.cos(w * RAD), v = Math.sin(w * RAD), d = back + wide + off; return [h[0] - u * d - v * far, h[1] - v * d + u * far, w]; };
         return spots.map((s) => {
-            const at = hold(s), deep = hold(s, 2), up = hold(mid, 0, w - 3), m = meet(deep, 1);
+            const at = hold(s), end = [s[0] + 4.4, s[1] + 1], deep = hold(end), up = hold(mid, w - 3); // the drive: further than the body moves, or nobody sees it
             return [
-                [0, P({ lean: 3.4, dx: 3.4, yaw: 0.03 }, up, [42.4, 63, -20])],
-                [0.16, P({ lean: 2, dx: 3, dy: -0.4, sq: 1.01, yaw: -0.02 }, at, [30, 51.5, -38])],
-                [0.3, P({ lean: 1.4, dx: 2.8, dy: -0.5, sq: 1.012, yaw: -0.04 }, at, [28.6, 49.6, -46])],
-                [0.415, P({ lean: 4, dx: 3.7, dy: 0.5, yaw: 0.07 }, at, [46.6, 61.4, -6])], // late and close to the end: it is fastest when it lands
-                [0.45, P({ lean: 5, dx: 4, dy: 1.2, sq: 0.98, yaw: 0.14 }, at, meet(at, 0))],
-                [0.5, P({ lean: 5.6, dx: 4.4, dy: 1.5, sq: 0.975, yaw: 0.15 }, deep, meet(deep, 0))],
-                [0.6, P({ lean: 5, dx: 4, dy: 0.9, sq: 0.985, yaw: 0.12 }, deep, [m[0] - 5, m[1] + 3.4, w - 15])], // it springs back below the chin, not across it
-                [0.76, P({ lean: 4.4, dx: 3.8, dy: 0.5, yaw: 0.08 }, deep, [51.6, 63, 10])]
+                [0, P({ lean: 6.6, dx: 6, yaw: 0.06 }, up, [29.4, 57, -56])],
+                [0.13, P({ lean: 6, dx: 5.8, dy: -0.4, sq: 1.01, yaw: 0 }, at, [27.6, 51, -50])],
+                [0.28, P({ lean: 5.6, dx: 5.6, dy: -0.5, sq: 1.012, yaw: -0.02 }, at, [27, 49, -52])],
+                [0.385, P({ lean: 7.4, dx: 6.4, dy: 0.5, yaw: 0.16 }, at, [51, 69, -20])], // late and close to the end: it is fastest when it lands. The arm swings through below, stretched, not folded before the belly
+                [0.45, P({ lean: 7.4, dx: 6.4, dy: 0.3, sq: 0.995, yaw: 0.2 }, at, meet(s, 0))],
+                [0.495, P({ lean: 8.6, dx: 7.2, dy: 0.7, sq: 0.985, yaw: 0.22 }, deep, meet(end, 0))],
+                [0.58, P({ lean: 8, dx: 6.8, dy: 0.6, sq: 0.985, yaw: 0.18 }, deep, [59, 69, -8])], // it springs back downwards, away from the chin
+                [0.7, P({ lean: 7.4, dx: 6.4, dy: 0.4, yaw: 0.16 }, hold([s[0] + 1, s[1] - 0.6]), [42, 70, -56])],
+                [0.84, P({ lean: 6.8, dx: 6.2, dy: 0.1, yaw: 0.1 }, up, [33, 65, -64])]
             ];
         });
     };
-    const TONGS = [52, 66], PAN = [67, 57.8, 0], PAGE = [48, 67, -5];
+    const TONGS = [52, 66], PAN = [67, 60.7, 0], PAGE = [48, 67, -5];
     /**
      * The work itself, going round without a pause, for both hands. at: the moments of contact, 0..1, snip: when shears start to close, are
      * shut, start to open, are open, pour: when a stream starts and stops, lag: how much the arms trail the body, exact: they do
@@ -6923,13 +6933,13 @@
         tailoring: { beat: 1350, at: [0.3], lag: 0.8, keys: [
             [0, P({ lean: 4, dx: 6 }, [81.5, 49.5, 8], [45, 66, 0])], [0.3, P({ lean: 10, dx: 9 }, [83.6, 53.6, 20], [47, 67, 4])], [0.42, P({ lean: 10, dx: 9.4 }, [84.6, 54, 19], [47, 67, 4])], [0.74, P({ lean: 0, dx: 4, turn: 0.76 }, [88, 37, -38], [43, 68, -6])]] },
         /** A round at the stove: the pan is shaken on the fire while the spatula goes in under the food, then it is lifted, pushed forward with its far lip down and pulled back with a flick, which throws the food (toss) for the pan to catch again (the first of at) */
-        cooking: { beat: 2000, at: [0.84, 0.2], toss: 0.575, lag: 0.7, keys: [ // the spatula goes in and out over the near rim, upright, beside the pan and not through it
-            [0, P({ lean: 4, dx: 6, yaw: 0.2 }, [80, 44, 98], PAN)], [0.06, P({ lean: 3.4, dx: 5.4, yaw: 0.22 }, [80, 38.6, 84], PAN)], [0.12, P({ lean: 3, dx: 5, yaw: 0.25 }, [80.6, 38.6, 54], [66, 57.8, 0])],
-            [0.2, P({ lean: 5, dx: 6.6, yaw: 0.25 }, [84.6, 41.4, 42], [69.4, 57.8, 0])], [0.28, P({ lean: 3, dx: 5, yaw: 0.25 }, [81, 40, 50], [65, 57.8, 0])],
-            [0.36, P({ lean: 5, dx: 6.6, yaw: 0.25 }, [84.6, 41.4, 42], [69.4, 57.6, 0])], [0.42, P({ lean: 3.4, dx: 5.4, yaw: 0.22 }, [80, 38, 82], [66.6, 56, -1])], [0.47, P({ lean: 4, dx: 6, yaw: 0.24 }, [80, 47, 100], [67, 53, 0])],
-            [0.53, P({ lean: 9, dx: 9.6, dy: 1.4, sq: 0.97, yaw: 0.35 }, [82, 64, 80], [73, 51.6, 7])], [0.62, P({ lean: -2, dx: 3.6, dy: -1.6, sq: 1.03, yaw: 0.1 }, [77, 68, 66], [64.4, 52.6, -16])],
-            [0.72, P({ lean: 2, dx: 5, yaw: 0.2 }, [79, 67, 62], [66.6, 54, -3])], [0.84, P({ lean: 3, dx: 5.6, dy: -0.4, sq: 1.01, yaw: 0.2 }, [80, 66, 66], [67, 54.2, 0])],
-            [0.9, P({ lean: 6, dx: 7, dy: 1.4, sq: 0.97, yaw: 0.2 }, [82, 61, 88], PAN)]] },
+        cooking: { beat: 2000, at: [0.84, 0.2], toss: 0.575, lag: 0.7, keys: [ // the spatula keeps level all the way round: it waits above the near rim, clear of the handle, and goes in under the food from there
+            [0, P({ lean: 4, dx: 5.6, yaw: 0.4 }, [75.4, 52, 8], PAN)], [0.08, P({ lean: 3, dx: 5, yaw: 0.4 }, [75, 51.6, 10], PAN)],
+            [0.2, P({ lean: 6, dx: 7, yaw: 0.36 }, [87.6, 55, 13], [68.6, 60.7, 0])], [0.28, P({ lean: 3.4, dx: 5.4, yaw: 0.38 }, [83.4, 54, 13], [65.6, 60.7, 0])],
+            [0.36, P({ lean: 6, dx: 7, yaw: 0.36 }, [87.6, 55, 13], [68.6, 60.5, 0])], [0.45, P({ lean: 3.6, dx: 5.6, yaw: 0.4 }, [77, 49.2, 5], [66.6, 59.4, 0])],
+            [0.53, P({ lean: 8, dx: 8.6, dy: 1.4, sq: 0.97, yaw: 0.45 }, [80.4, 46.8, 5], [71.6, 57.4, 6])], [0.62, P({ lean: -2, dx: 3.4, dy: -1.6, sq: 1.03, yaw: 0.35 }, [74.6, 45, 2], [64.4, 57.4, -11])],
+            [0.72, P({ lean: 2, dx: 4.6, yaw: 0.38 }, [74.8, 46.8, 2], [66, 57.4, -3])], [0.84, P({ lean: 3, dx: 5.2, dy: -0.4, sq: 1.01, yaw: 0.4 }, [75, 48.4, 2], [66.4, 57.6, 0])],
+            [0.9, P({ lean: 6, dx: 6.6, dy: 1.4, sq: 0.97, yaw: 0.4 }, [76, 51.4, 8], PAN)]] },
         brewing: { beat: 2600, at: [0.13, 0.62], lag: 1, pour: [0.1, 0.56], keys: [
             [0, P({ lean: 2, dx: 5 }, [80.6, 43, 4], [42, 66])], [0.12, P({ lean: 5, dx: 7 }, [84.6, 37, 32], [42, 66])], [0.42, P({ lean: -2, dx: 6, dy: -2.6, sq: 1.03 }, [82.6, 23, 34], [44, 65])],
             [0.55, P({ lean: 4, dx: 6.4 }, [84.4, 34, 32], [42, 66])], [0.66, P({ lean: 3, dx: 5 }, [79.6, 44, 0], [41, 66.5])], [0.84, P({ lean: 0, dx: 4 }, [79, 45, 4], [43, 66])]] },
@@ -6941,20 +6951,20 @@
             ].map(([t, k]) => { const q = P(k, [84, 50, 0], PAGE); return [t, Object.assign({}, k, { la: q.la, lr: q.lr, od: q.od })]; })
         },
         enhancing: { beat: 1700, at: [0.5], lag: 0.8, keys: [
-            [0, P({ lean: 1, dx: 4.4, yaw: 0.7 }, [82.4, 54.4, -7])], [0.3, P({ lean: 6, dx: 7, dy: 0.8, sq: 0.985, yaw: 0.74 }, [86.4, 52, 0])],
-            [0.55, P({ lean: 7.5, dx: 8, dy: 1.2, sq: 0.98, yaw: 0.74 }, [87, 48.8, 5])],
-            [0.8, P({ lean: 3.4, dx: 5.8, dy: 0.2, yaw: 0.7 }, [84, 50.4, 0])]
+            [0, P({ lean: 1, dx: 4.4, yaw: 0.94 }, [83, 51.4, -7])], [0.3, P({ lean: 6, dx: 7, dy: 0.8, sq: 0.985, yaw: 0.98 }, [87, 49.6, 0])],
+            [0.55, P({ lean: 7.5, dx: 8, dy: 1.2, sq: 0.98, yaw: 0.98 }, [87.6, 47.6, 5])],
+            [0.8, P({ lean: 3.4, dx: 5.8, dy: 0.2, yaw: 0.94 }, [84.6, 48.6, 0])]
         ] },
     };
     CYCLES.foraging.keys = CYCLES.foraging.vary[0];
     /** The cuts go along the piece and back again, two blows at either end */
-    const carve = (cuts) => { // cuts: how much further than the first one, and how high. The butt stays where the mallet comes down: on flat things the chisel stands steeper, on thick ones it lies lower
-        const C = TOOLS.chisel, long = Math.hypot(C.tip[0] - C.butt[0], C.tip[1] - C.butt[1]) * (C.s / 50), w = clamp(Math.asin(clamp((cuts[1][1] - 49.6) / long)) / RAD, 34, 55), x = 73.8 + long * Math.cos(w * RAD);
+    const carve = (cuts) => { // cuts: how much further than the first one, and how high. The butt stays where the mallet comes down, clear of the chin: on flat things the chisel stands steeper, on thick ones it lies lower, and further out if that is not enough
+        const C = TOOLS.chisel, long = Math.hypot(C.tip[0] - C.butt[0], C.tip[1] - C.butt[1]) * (C.s / 50), y = cuts[1][1], w = clamp(Math.asin(clamp((y - 52) / long)) / RAD, 38, 54), x = 80.6 + Math.max(0, 52 - y + long * Math.sin(w * RAD)) * 0.5 + long * Math.cos(w * RAD);
         const [a, b, c] = CARVE(cuts.map((q) => [x + q[0], q[1]]), w); CYCLES.crafting.vary = [a, a, b, c, c, b]; CYCLES.crafting.keys = a;
     };
     carve([[0, 72], [2, 72], [4, 72]]);
     for (const [n, at] of [['pot', [79, 50, 3]], ['enhancer', [80, 57, -12]]]) { const q = P({}, at); TOOLS[n].rest = { ra: q.ra, rr: q.rr, wd: q.wd }; } // at rest these two are not held up like something with a handle
-    { const b = { lean: 3, dx: 5, yaw: 0.2 }, q = P(b, [81, 40, 50], PAN); TOOLS.spatula.rest = Object.assign({ ra: q.ra, rr: q.rr, wd: q.wd }, b); Object.assign(AIDS.pan.idle, { la: q.la, lr: q.lr }); } // the cook stays at the stove, the pan on the fire and the spatula in it
+    { const b = { lean: 3, dx: 5, yaw: 0.4 }, q = P(b, [76, 52, 8], PAN); TOOLS.spatula.rest = Object.assign({ ra: q.ra, rr: q.rr, wd: q.wd }, b); Object.assign(AIDS.pan.idle, { la: q.la, lr: q.lr }); } // the cook stays at the stove, the pan on the fire and the spatula at its rim
     STANCE.tool = { idle: { ra: 40, wd: -58, la: 128, lr: 0.9 }, ready: { ra: 40, wd: -58 } };
     STANCE2.tool = { idle: { ra: 52, rr: 0.8, wd: -56 }, ready: { ra: 52, rr: 0.8, wd: -56 } };
     SPREAD.tool = 11;
@@ -6969,7 +6979,7 @@
     const SKILLS = {
         milking: { tool: 'brush', aid: 'pail' }, foraging: { tool: 'shears', aid: 'basket' }, woodcutting: { tool: 'hatchet', two: true, z: 1.22 },
         cheesesmithing: { tool: 'hammer', aid: 'tongs', station: 'anvil', z: 0.75 }, crafting: { tool: 'chisel', aid: 'mallet', station: 'bench', z: 0.86 }, tailoring: { tool: 'needle', aid: 'spool', station: 'table' },
-        cooking: { tool: 'spatula', aid: 'pan', station: 'stove', z: 0.82 }, brewing: { tool: 'pot', aid: 'towel', station: 'bar', z: 0.88 }, alchemy: { tool: 'alembic', aid: 'book', station: 'burner', held: false },
+        cooking: { tool: 'spatula', aid: 'pan', station: 'stove', z: 0.74 }, brewing: { tool: 'pot', aid: 'towel', station: 'bar', z: 0.88 }, alchemy: { tool: 'alembic', aid: 'book', station: 'burner', held: false },
         enhancing: { tool: 'enhancer', station: 'altar', two: true },
     };
     const TITLES = {
@@ -6982,7 +6992,7 @@
     class Prop extends Beast {
         moves() { return true; }
         show(art, solid) { if (this.shown === art) return; this.shown = art; this.solid = !!solid; this.born = solid || !this.art ? -1e9 : performance.now(); this.knock.x = this.tip.x = this.wob.x = this.press.x = 0; this.wear(art); }
-        /** Lay a picture on it: x, y: its middle, s: its size, in the units of the thing itself. o: rot, sx, sy, from, to (which rows, or which columns with side), tint, show, melt */
+        /** Lay a picture on it: x, y: its middle, s: its size, in the units of the thing itself. o: rot, sx, sy, from, to (which rows, or which columns with side), tint, show, melt, fade: [how solid it is at from, at to] */
         put(img, x, y, s, o = {}) {
             const c = Math.cos(o.rot || 0), n = Math.sin(o.rot || 0), w = (s / 2) * (o.sx || 1), h = (s / 2) * (o.sy || 1), a = o.from || 0, b = o.to === undefined ? 1 : o.to, m = this.m, d = this.dpr; if (!img || b <= a) return;
             for (let i = 0; i < 4; i++) {
@@ -6992,7 +7002,7 @@
                 PUT_V[i * 5 + 1] = (m[1] * px + m[3] * py + m[5]) * d;
                 PUT_V[i * 5 + 2] = u;
                 PUT_V[i * 5 + 3] = v;
-                PUT_V[i * 5 + 4] = 1;
+                PUT_V[i * 5 + 4] = o.fade ? o.fade[e] : 1;
             }
             Ink.mesh(img, PUT_V, 4, PUT_I, o);
         }
@@ -7267,7 +7277,7 @@
             if (p < 1) it.put(piece.art, X, y, s, Object.assign({}, o, { tint: raw }, along ? { from: f } : { to: f })); if (p > 0) it.put(piece.art, X, y, s, Object.assign({}, o, { tint: G }, along ? { to: f } : { from: f }));
             if (p > 0.02 && p < 0.98) it.put(piece.art, X, y, s, Object.assign({}, o, { from: Math.max(0, f - 0.016), to: Math.min(1, f + 0.016), tint: [1, 1, 1, 0.85] }));
         }
-        const PIECES = {
+        const RAW = [0.6, 0.42, 0.25, 0.93], FADE = [0, 1], PIECES = {
             /** Every blow leaves the cut a little deeper */
             woodcutting(now) {
                 const g = gap && gap.cut;
@@ -7286,7 +7296,12 @@
                     ] : null;
                 it.put(piece.art, x, y + k * 0.6, s, { sy: 1 - 0.1 * k, sx: 1 + (piece.long ? 0.02 : 0.05) * k, tint: glare(now) || tint });
             },
-            crafting(now) { const k = kickOf(now); growing(now, doing() ? progress(now) : 1, [0.6, 0.42, 0.25, 0.93], piece.long, k * 0.8 + Math.sin(now * 0.09) * k * 0.7); },
+            /** Bare wood that takes on its colours from the far end. They fade out well before the chisel's edge: what lies under that stays wood until it is done, or it would look like a part of the tool. Then all of it is seen finished, just before the next one comes */
+            crafting(now) {
+                const last = now - fresh < 120, q = last ? lies() : placed(now), p = progress(now), k = kickOf(now); if (!q) return; const [x, y, s] = q, X = x + k * 0.8 + Math.sin(now * 0.09) * k * 0.7, G = glare(now); if (last || !doing()) { it.put(piece.art, X, y, s, { tint: G }); return; }
+                const f = lerp(1, piece.cuts[2][0] / 100 + 0.09, p), g = Math.min(1, f + 0.13); it.put(piece.art, X, y, s, { tint: G || RAW });
+                if (f < 1) it.put(piece.art, X, y, s, { side: true, tint: G, from: f, to: g, fade: FADE }); if (g < 1) it.put(piece.art, X, y, s, { side: true, tint: G, from: g });
+            },
             tailoring(now) { growing(now, doing() ? progress(now) : 1, [0.8, 0.77, 0.93, 0.9], true); },
             brewing(now) { const [x, y] = at(), on = !!doing(), p = on ? progress(now) : 1, k = birth(now); if (k > 0) it.put(piece.art, x, y + (big() * (1 - k)) / 2, big() * k, { tint: on ? [0.75, 0.79, 0.93, 0.62 * (1 - smooth(clamp(p * 1.15)))] : null }); },
             alchemy(now) {
@@ -7326,10 +7341,10 @@
             return [q[0] + X * c - Y * s, q[1] + X * s + Y * c];
         };
         const inPan = (x, y) => me1.point(...dish(x, y));
-        const HOP = 17, air = { on: false, was: null, t0: 0, ms: 1, x: 0, y: 0, a: 0, lag: null, seen: 0 }; // HOP: how high the food is thrown, air: its way through the air, and how far it trails the pan
+        const HOP = 15, air = { on: false, was: null, t0: 0, ms: 1, x: 0, y: 0, a: 0, lag: null, seen: 0 }; // HOP: how high the food is thrown, air: its way through the air, and how far it trails the pan
         /**
          * Whatever is in the pan. It lies there and goes wherever the pan goes, sliding a little; the flick throws it, it turns over once on
-         * its way, its browned underside to us at the top of the arc, and comes down where the pan is by then.
+         * its way, its underside to us at the top of the arc, and comes down where the pan is by then.
          */
         function food(draw, now) {
             const k = birth(now); if (!piece || !me1.joints || k <= 0) { air.on = false; return; }
@@ -7342,17 +7357,19 @@
                 mid = ((sh.top + sh.bottom) / 2 - 50) / 100, half = (sh.bottom - sh.top) / 200, sy = 1 - press * 0.14, slide = clamp(air.lag - px, -3, 3) + 2 + pry * 1.4,
                 raw = on ? 0.62 * (1 - smooth(progress(now))) : 0, G = glare(now), skin = G || (raw > 0.01 ? [0.98, 0.93, 0.86, raw] : null);
             /** Its middle, not that of its picture, at x, y. c: how much of its height is seen, less than nothing from below */
-            const lay = (x, y, r, c, tint) => draw(piece.art, x + Math.sin(r) * mid * s * c, y - Math.cos(r) * mid * s * c, s, { rot: r, sy: c, tint });
+            const lay = (x, y, r, c, tint, low) => draw(piece.art, x + Math.sin(r) * mid * s * c, y - Math.cos(r) * mid * s * c, s, { rot: r, sy: c, tint, low });
+            const toast = (x, y, r, c, k) => { if (k > 0.02 && !G) { SEAR[3] = k; lay(x, y, r, c, SEAR, sh.bottom); } }; // where it lay on the pan it is browned, in the air as in the pan: nothing changes colour on the way
             let [x, y] = dish(slide, half * s * sy - 1.6 + pry * 0.8); const r = a + pry * 0.1;
-            if (!air.on) { air.last = [x, y]; air.turn = r; lay(x, y, r, sy, skin); return; }
+            if (!air.on) { air.last = [x, y]; air.turn = r; lay(x, y, r, sy, skin); toast(x, y, r, sy, 0.34); return; }
             x = lerp(air.x, x, q); y = lerp(air.y, y, q) - 4 * HOP * clamp(air.ms / 440, 0.7, 1.2) * q * (1 - q);
             const an = q * TAU, c = Math.cos(an), n = Math.sin(an), thick = 0.3 * s, turn = lerp(air.a, r, q), under = c < 0, C = (under ? -1 : 1) * Math.max(0.24, Math.abs(c)), N = 8;
             for (let i = 0; i < N; i++) { // seen edge on it is as thick as a slice: a few layers, the one nearest to us last
                 const z = (i / (N - 1) - 0.5) * thick * (under ? -1 : 1), o = -z * n; if (i < N - 1 && Math.abs(n) < 0.12) continue;
-                lay(x - Math.sin(turn) * o, y + Math.cos(turn) * o, turn, C, i < N - 1 ? CRUST : under ? BROWN : skin);
+                lay(x - Math.sin(turn) * o, y + Math.cos(turn) * o, turn, C, i < N - 1 && (under ? i > N - 4 : i < 2) ? CRUST : skin);
             }
+            toast(x - Math.sin(turn) * (-0.5 * thick * (under ? -1 : 1) * n), y + Math.cos(turn) * (-0.5 * thick * (under ? -1 : 1) * n), turn, C, 0.34 + 0.4 * ramp(-c, 0, 0.6));
         }
-        const CRUST = [0.7, 0.44, 0.25, 0.94], BROWN = [0.5, 0.28, 0.13, 0.5];
+        const CRUST = [0.93, 0.71, 0.45, 0.85], SEAR = [0.8, 0.5, 0.24, 0];
 
         // ── what runs between the hands and the work ──
         const line = (c, pts, w, col) => {
@@ -7519,14 +7536,13 @@
             cooking() {
                 const p = it.point(46, 60);
                 if (before < 0.5)
-                    spit(5, p, {
-                        dir: -Math.PI / 2, arc: 1, v: [50, 120], g: 90, ms: [300, 520], s: [1.8, 2.8], shape: 'ember', cols: COLORS.fire, drag: 2
+                    for (const x of [-20, -16.5, -13, 14, 18]) spit(1, it.point(46 + x + rnd(-1, 1), 61.4), { // out on both sides from under the pan
+                        dir: -Math.PI / 2 + x * 0.03, arc: 0.3, v: [50, 110], g: 90, ms: [300, 520], s: [1.8, 2.8], shape: 'ember', cols: COLORS.fire, drag: 2, layer: 0, exact: true
                     });
                 else {
-                    const q = me1.joints ? inPan(0, 3) : p;
-                    spit(6, q, {
-                        dir: -Math.PI / 2, arc: 1.2, v: [50, 130], g: 260, ms: [260, 460], s: [1.6, 2.6], shape: 'drop', cols: COLORS.gold, drag: 1.6
-                    });
+                    for (let i = 0; i < 6; i++) { // from all along the far rim, outwards, and behind the food
+                        const x = (i - 2.5) * 5.6 + rnd(-1.4, 1.4); spit(1, me1.joints ? inPan(x, 1.5) : p, { dir: -Math.PI / 2 + x * 0.05, arc: 0.2, v: [60, 120], g: 260, ms: [260, 460], s: [1.6, 2.6], shape: 'drop', cols: COLORS.gold, drag: 1.6, layer: 0, exact: true });
+                    }
                 }
             },
             brewing() {}, enhancing() { surge = performance.now(); },
@@ -7536,7 +7552,7 @@
         function shaving(p) {
             if (cfg.bits === false) return; const u = p.u, vx = rnd(26, 40), vy = rnd(46, 60), spin = rnd(5, 8), N = 15, P = Array.from({ length: N }, () => [0, 0]);
             FX.add(1, 0, 620, (c, q, age) => {
-                const grow = clamp(age / 90), t = Math.max(0, age - 90) / 1000, R = 3.1 * u * (0.45 + 0.55 * grow) * (1 - ramp(q, 0.72, 1)), x = p.x + (1.6 * grow + vx * t) * u, y = p.y - (2.2 * grow + vy * t - 190 * t * t) * u; if (R < 0.5) return;
+                const grow = clamp(age / 90), t = Math.max(0, age - 90) / 1000, R = 3.1 * u * (0.45 + 0.55 * grow) * (1 - ramp(q, 0.72, 1)), x = p.x + (4.4 * grow + vx * t) * u, y = p.y - (2.6 * grow + vy * t - 190 * t * t) * u; if (R < 0.5) return;
                 for (let i = 0; i < N; i++) { const s = i / (N - 1), a = 2.4 - s * 7.6 * (0.35 + 0.65 * grow) + spin * t, r = R * (1.1 - 0.75 * s); P[i][0] = x + Math.cos(a) * r; P[i][1] = y + Math.sin(a) * r; }
                 const w = (v) => R * 0.3 * Math.min(1, v * 6, (1 - v) * 8); K.band(c, P, (v) => w(v) * 1.35, COLORS.wood[2]); K.band(c, P, w, COLORS.wood[0]);
             });
@@ -7962,7 +7978,9 @@
         }
         // how the worker takes it
         const STAYS = { cooking: [PAN, 3], cheesesmithing: [TONGS, 2], crafting: [[29.6, 66, -62], 7], tailoring: [[44, 67, 0], 7] }; // a hand that has its work to hold does not go up as well: where it stays, and how high the leap may be
+        const back = (t, k) => (t === 1 && skill === 'enhancing' ? CYCLES.enhancing.keys[0][1] : k); // both hands are on it again only where they can reach it: the body turns to its work first, or it would be pulled in to the chin
         const cheer = () => me1.gesture(JOY.map(([t, k]) => {
+            k = back(t, k);
             if (skill === 'brewing' && k.wd !== undefined) k = W(k, { wd: -6 }); // nobody tips a full pot over
             if (skill === 'milking' && !slim()) k = W(k, { dy: Math.max(-1, k.dy || 0), sq: Math.min(1, k.sq || 1) }); // a brush held up is long
             if (slim()) k = W(k, { dy: Math.max(-1, k.dy || 0), sq: Math.min(1, k.sq || 1), ra: k.ra < 0 ? k.ra + 26 : k.ra }); // the card is close above
@@ -7978,7 +7996,7 @@
             [0.28, { ra: 20, rr: 0.9, wd: -80, lean: -13, dx: -8, la: 150, lr: 0.95, free: 1 }],
             [0.5, { ra: 66, rr: 0.92, wd: -6, lean: 8, dx: -2, dy: 2.4, sq: 0.94, la: 112, lr: 0.94, turn: 0.2, free: 1 }],
             [0.8, { ra: 66, rr: 0.92, wd: -4, lean: 8, dx: -2, dy: 2.4, sq: 0.94, la: 112, lr: 0.94, turn: 0.2, free: 1 }],
-            [1, { ra: 50, rr: 0.9, wd: -30, la: 118, lr: 0.9 }]
+            [1, back(1, { ra: 50, rr: 0.9, wd: -30, la: 118, lr: 0.9 })]
         ], 1080);
 
         /** How an enhancement went. was/now: levels before and after */
