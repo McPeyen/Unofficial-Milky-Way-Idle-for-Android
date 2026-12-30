@@ -28,6 +28,7 @@ import androidx.core.view.isInvisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withStarted
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -136,7 +137,7 @@ class SiteActivity : AppCompatActivity() {
             } else {
                 lateScripts = scripts.map { it.source }
             }
-            view.loadUrl(url)
+            lifecycle.withStarted { view.loadUrl(url) } // nobody waits for a page that nobody sees
         }
     }
 
