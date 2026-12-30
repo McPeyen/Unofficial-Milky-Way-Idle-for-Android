@@ -25,6 +25,20 @@ Pictures of Living Combat's own per second, and how often one took longer than 1
 
 **The floating window** was to reach 25 pictures a second without gaps over 100 ms. It reaches the first, just, but not the second. In the trace the long gaps are mostly the game's own work: each blow takes it about 30 ms on the two slow cores that Android leaves to such a window, and the made-up server sends up to four in one go. Sent one by one, 17 gaps a minute were left (one round). The card needs less than a third of the processor time. `FIGHT` in `float.js` chooses between the two.
 
+## The joined state
+
+The same scenes once more on 30 December 2026, after `lane/perf` had been joined with the repairs of Living Combat (0e9a509 there) and the app with those of its second review. One round of 14 s each, with and without Living Combat in turn.
+
+| Scene | Without | With | Extra | Extra before, from the table above | |
+|---|---|---|---|---|---|
+| Fight, upright | 820 | 1293 | 473 | 778 | 39 % less |
+| Fight, on its side | 822 | 1377 | 555 | 940 | 41 % less |
+| Floating window, fight | 1241 | 1413 | 172 | 489 | 65 % less |
+
+"Before" is from an earlier session, and one round can be off by several percent, most of all in the floating window: read its 172 as "not worse than the 236 above", not as a new gain.
+
+Living Combat drew 30 pictures a second upright and on its side, none of them later than 100 ms. In the floating window it drew 26, with 30 gaps over 100 ms a minute. The goal of none is still not reached there. Without Living Combat the page itself had 38 such gaps a minute in the same window.
+
 ## What was done after the first measurements
 
 | Step | Page + app, upright | |
