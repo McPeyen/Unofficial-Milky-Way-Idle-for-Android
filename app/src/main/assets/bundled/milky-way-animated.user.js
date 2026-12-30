@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Milky Way Animated
 // @namespace    milky-way-animated
-// @version      0.8.0
+// @version      0.9.0
 // @description  Your character, in its costume and with its own weapon and tools in hand, acts out every attack, ability and skill. New combat cards, turn order and effects, each with its own switch in Settings. Display only: it never sends anything to the game server.
 // @author       McPeyen
 // @license      MIT
@@ -38,7 +38,7 @@
     'use strict';
     if (window.MilkyWayAnimated) return;
 
-    const VERSION = '0.8.0';
+    const VERSION = '0.9.0';
     const BUILD = 'app'; // build.mjs writes 'app' here for the Android app
     const PHONE = BUILD === 'app';
     const TAG = '[Milky Way Animated]';
@@ -70,7 +70,7 @@
         callouts: true, chips: true, scenery: true, drops: true, gains: true
     };
     DEFAULTS.fps = 0; // frames a second, 0 for the screen's own rate
-    if (PHONE) Object.assign(DEFAULTS, { fps: 30, glow: 'low', power: 'low', shake: false }); // it runs for hours on a battery
+    if (PHONE) Object.assign(DEFAULTS, { fps: 30, power: 'low', shake: false }); // it runs for hours on a battery
     const cfg = Object.assign({}, DEFAULTS, store.get(SETTINGS_KEY, {}));
     const saveCfg = () => store.set(SETTINGS_KEY, cfg);
 
@@ -298,32 +298,87 @@
         [8, ['#ffffff', '#bfe2ff', '#459fff', '#1c55c0']], [5, ['#ffffff', '#c9ffd8', '#4fdc86', '#1d8c4c']], [1, ['#ffffff', '#f2f5ff', '#cdd6ff', '#7d88bd']],
     ];
     const HUES = [0, 45, 100, 170, 215, 285];
-    const prism = (h) => ['#ffffff', `hsl(${h},100%,84%)`, `hsl(${h},100%,62%)`, `hsl(${h},75%,40%)`];
-    function tierOf(lv) {
+    /** A colour from its hue, how strong and how light it is */
+    const paint = (h, s, l) => '#' + [0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }).join('');
+    const prism = (h) => ['#ffffff', paint(h, 1, 0.84), paint(h, 1, 0.62), paint(h, 0.75, 0.4)];
+    /** How strongly each level shines. Most gear is between 5 and 15, so that is where the scale has its steps: 5 is plain to see, and every level counts */
+    const SHINE = [0, 0.1, 0.16, 0.22, 0.28, 0.7, 0.86, 1.02, 1.22, 1.38, 1.5, 1.74, 1.82, 1.92, 2.02, 2.14, 2.19, 2.24, 2.29, 2.34, 2.4];
+    /** less: for what is not the weapon itself */
+    function tierOf(lv, less = 1) {
         if (!(lv > 0)) return null;
-        const row = TIERS.find((t) => lv >= t[0]), k = lerp(0.16, 1.15, Math.pow(clamp(lv / 20), 0.85));
-        return { lv, k, col: row[1], prism: lv >= 18 };
+        return { lv, k: SHINE[Math.min(lv, SHINE.length - 1)] * less, col: TIERS.find((t) => lv >= t[0])[1], prism: lv >= 18 };
     }
     /** The tier's colours at this moment */
-    const tierNow = (tier, now, shift = 0) => (tier.prism ? prism((now * 0.06 + shift) % 360) : tier.col);
-    const GLOW = { off: 0, low: 0.5, full: 1 };
+    const tierNow = (tier, now) => { if (!tier.prism) return tier.col; const [i, f] = hueAt(now), a = HUES[i], b = HUES[(i + 1) % HUES.length]; return prism((a + (((b - a + 360) % 360) * f)) % 360); };
+    /** Every colour in turn: it rests on one for most of a second, then slides to the next. [which one, how far it has slid] */
+    const hueAt = (now) => { const v = now * 0.001, i = Math.floor(v); return [i % HUES.length, smooth(clamp((v - i - 0.7) / 0.3))]; };
+    const GLOW = { off: 0, low: 0.86, full: 1 };
     const glowPower = () => (cfg.glow in GLOW ? GLOW[cfg.glow] : 1);
 
-    /** Soft light round a picture, in its own outline. One canvas, or one per colour to fade between */
-    function haloOf(cv, tier, blur) {
-        return (tier.prism ? HUES.map(prism) : [tier.col]).map((col) => {
-            const out = document.createElement('canvas'), n = (out.width = cv.width), c = ((out.height = cv.height), out.getContext('2d'));
-            c.shadowOffsetX = n * 2; // only the shadow lands on the canvas
-            for (const [b, cl] of [[blur, col[2]], [blur * 0.55, col[2]], [blur * 0.22, col[1]]]) { c.shadowBlur = b; c.shadowColor = cl; c.drawImage(cv, -n * 2, 0); if (tier.lv >= 10) c.drawImage(cv, -n * 2, 0); }
-            return out;
+    const paper = (w, h = w) => { const e = document.createElement('canvas'); e.width = w; e.height = h; return e.getContext('2d', { willReadFrequently: true }); };
+    /** One canvas, or one for every colour to fade between */
+    const inColours = (tier, make) => (tier.prism ? HUES.map(prism) : [tier.col]).map(make);
+    /**
+     * Light round a picture, in its own outline: far out it is wide and soft, close by it gathers into a bright rim. It is made once and kept.
+     * unit: dots to one unit of the picture, reach: how far out it goes. What is thin is made a little fatter first, or it would have no light at all
+     */
+    function haloOf(cv, tier, unit, reach = 1) {
+        const w = cv.width, h = cv.height, p = tier.k, far = w * 2, fat = paper(w, h), d = unit * (0.5 + 0.5 * Math.min(1.4, p)); for (let i = 0; i < 12; i++) fat.drawImage(cv, Math.cos((i / 12) * TAU) * d, Math.sin((i / 12) * TAU) * d);
+        return inColours(tier, (col) => {
+            const c = paper(w, h); c.shadowOffsetX = far; // only the shadow lands on the canvas
+            const cast = (blur, colour, times) => { c.shadowBlur = blur * unit; c.shadowColor = colour; for (let left = times; left > 0.02; left--) { c.globalAlpha = Math.min(1, left); c.drawImage(fat.canvas, -far, 0); } }; // as often as it takes to be so strong
+            cast((7 + 5 * p) * reach, col[2], (0.35 + 1.25 * p) * (reach === 1 ? 1.35 : 1)); cast((3 + 3 * p) * reach, col[2], (0.3 + 1.1 * p) * (reach === 1 ? 1.2 : 1)); cast(1.9 * reach, col[1], 0.25 + 0.95 * p); if (reach === 1) cast(0.7, col[0], 0.75 * p - 0.1);
+            return c.canvas;
         });
     }
-    /** Draw a halo made by haloOf, sliding between its colours */
-    function shine(c, frames, now, alpha, paint) {
-        const keep = c.globalAlpha, at = (now * 0.06) / 60, i = Math.floor(at) % frames.length, x = at % 1, f = frames.length > 1 ? smooth(clamp((x - 0.7) / 0.3)) : 0; // rests on a colour, then slides to the next
-        c.globalAlpha = keep * clamp(alpha) * (1 - f * 0.4); paint(frames[i]);
-        if (f) { c.globalAlpha = keep * clamp(alpha) * f; paint(frames[(i + 1) % frames.length]); }
-        c.globalAlpha = keep;
+    /** The same light on the picture itself, just inside its outline, so that it seems to come from within */
+    function rimOf(cv, tier) {
+        return inColours(tier, (col) => {
+            const n = 200, c = paper(n); c.drawImage(cv, 0, 0, n, n); c.globalCompositeOperation = 'source-in'; c.fillStyle = col[1]; c.fillRect(0, 0, n, n);
+            const shape = paper(n); shape.drawImage(cv, 0, 0, n, n); c.globalCompositeOperation = 'destination-out'; c.shadowOffsetX = n * 2; c.shadowColor = '#000'; c.shadowBlur = 7 + 2.5 * tier.k; c.drawImage(shape.canvas, -n * 2, 0); return c.canvas;
+        });
+    }
+    /** How much of a picture has nearly the colour col, 0 to 1 */
+    function akin(img, col) {
+        const n = 24, c = paper(n); c.drawImage(img, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data; let all = 0, same = 0;
+        const hue = (r, g, b) => { const M = Math.max(r, g, b), l = M - Math.min(r, g, b); return l < 60 ? null : (M === r ? (g - b) / l : M === g ? 2 + (b - r) / l : 4 + (r - g) / l) * 60; }, h = hue(...rgb(col).map((v) => v * 255));
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 110) { all++; const q = hue(d[i], d[i + 1], d[i + 2]); if (q !== null && Math.abs(around(q - h, -180)) < 28) same++; } return all ? same / all : 0;
+    }
+    /** What parts something from the fire behind it: a narrow dark line all round it, then a bright one. Both stand out more where it has the colour of the fire. unit: dots to one unit of the picture, s: units of it to one of the body */
+    function lineOf(cv, img, tier, unit, s) {
+        return inColours(tier, (col) => {
+            const n = cv.width, c = paper(n), same = akin(img, col[2]) > 0.2, w = unit * Math.sqrt(s), ring = (r, colour, show, blur) => {
+                const e = paper(n); for (let i = 0; i < 20; i++) e.drawImage(cv, Math.cos((i / 20) * TAU) * r, Math.sin((i / 20) * TAU) * r); e.globalCompositeOperation = 'source-in'; e.fillStyle = colour; e.fillRect(0, 0, n, n);
+                c.globalAlpha = show; c.shadowBlur = blur; c.shadowColor = colour; c.drawImage(e.canvas, 0, 0);
+            };
+            ring((same ? 1 : 0.9) * w, same ? col[0] : col[1], 0.85, 1.6 * w); ring((same ? 0.55 : 0.4) * w, deep(col[3]), same ? 0.9 : 0.7, 0); return c.canvas;
+        });
+    }
+    const deep = (hex) => '#' + rgb(hex).map((v) => Math.round(v * 140).toString(16).padStart(2, '0')).join('');
+    /** Places spread evenly along the outline of a picture of 50 units, whatever its shape: [x, y, and which way is out] */
+    function brinkOf(cv, most = 22) {
+        const n = 50, c = paper(n); c.drawImage(cv, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data, on = (x, y) => (x >= 0 && y >= 0 && x < n && y < n && d[(y * n + x) * 4 + 3] > 110 ? 1 : 0), all = [];
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (on(x, y) && !(on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1))) {
+            let a = 0, b = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (!on(x + i, y + j)) { a += i; b += j; } const l = Math.hypot(a, b) || 1; all.push([x + 0.5, y + 0.5, a / l, b / l]);
+        }
+        const out = all.length ? [all[0]] : [];
+        while (out.length < Math.min(most, all.length)) {
+            let best = null, far = -1;
+            for (const p of all) {
+                let q = 1e9; for (const o of out) q = Math.min(q, (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2); if (q > far) { far = q; best = p; }
+            }
+            if (far < 4) break;
+            out.push(best);
+        }
+        return out;
+    }
+    const SPARE = 20; // units of room for the light round a picture of 50
+    /** Everything that lights up one thing at its level, or null at none. size: how large the 50 units of its picture are on a body */
+    function lightOf(img, lv, size, less = 1) {
+        const tier = img && tierOf(lv, less); if (!tier) return null; const k = 3.5, t = paper((50 + SPARE * 2) * k); t.drawImage(img, SPARE * k, SPARE * k, 50 * k, 50 * k);
+        const edge = brinkOf(img), mx = edge.reduce((n, p) => n + p[0], 0) / edge.length, my = edge.reduce((n, p) => n + p[1], 0) / edge.length, sum = (f) => edge.reduce((n, [x, y]) => n + f(x - mx, y - my), 0);
+        const way = Math.atan2(2 * sum((x, y) => x * y), sum((x, y) => x * x - y * y)) / 2, far = edge.map(([x, y]) => (x - mx) * Math.cos(way) + (y - my) * Math.sin(way)); // which way it is longest, and how long
+        const span = Math.max(...far) - Math.min(...far); return { img, tier, mid: [mx, my], way, span, long: span * size / 50, frames: haloOf(t.canvas, tier, k), rims: rimOf(img, tier), lines: lv >= 12 ? lineOf(t.canvas, img, tier, k, 50 / size) : null, edge, seed: rnd(0, 99) };
     }
     /** A tongue of flame rooted at x, y */
     function tongue(c, x, y, w, h, t, seed, col) {
@@ -1192,18 +1247,11 @@
         if (def && !look.tool) { const head = SHAFT.find(([is]) => is.test(look.weapon)); def.free = Math.max(0, head[1] * (def.s / 50) - 6); }
         // Enhancement glow: each piece lights up its own outline
         const lv = look.lv || {}, glow = {};
-        const iconHalo = (img, slot) => {
-            const tier = img && tierOf(lv[slot]);
-            if (!tier) return null;
-            const t = document.createElement('canvas'), k = 4; t.width = t.height = 74 * k; // the 50-unit icon with 12 to spare all round
-            t.getContext('2d').drawImage(img, 12 * k, 12 * k, 50 * k, 50 * k);
-            return { tier, frames: haloOf(t, tier, (5 + tier.k * 7) * k * 0.8) };
-        };
-        const lit = lv.two_hand ? 'two_hand' : 'main_hand'; glow.weapon = iconHalo(strung ? strung.img : flail ? flail.handle : weaponArt, lit); glow.ball = flail ? iconHalo(flail.ball.img, lit) : null;
-        glow.off = iconHalo(offArt, 'off_hand');
-        { // the figure itself has one even outline, for the enhancement of its armour as a set
-            const set = ['head', 'body', 'legs', 'hands', 'feet'], mean = Math.floor(set.reduce((n, k) => n + (lv[k] || 0), 0) / set.length), tier = mean >= 5 ? tierOf(mean) : null;
-            if (tier) { const b = 3 + tier.k * 4.6; glow.body = haloOf(base.canvas, tier, b * RS); glow.arms = [armR, armL].map((a) => haloOf(a, tier, b * (RS + 1))); }
+        const lit = lv.two_hand ? 'two_hand' : 'main_hand'; await breath(); glow.weapon = lightOf(strung ? strung.img : flail ? flail.handle : weaponArt, lv[lit], def ? def.s : 50, flail ? 0.7 : 1); glow.ball = flail ? lightOf(flail.ball.img, lv[lit], def.s) : null;
+        await breath(); glow.off = lightOf(offArt, lv.off_hand, offDef ? offDef.s : 50, 0.8); await breath();
+        { // the figure itself has one even outline, for the enhancement of its armour as a set, calmer than what it holds
+            const set = ['head', 'body', 'legs', 'hands', 'feet'], mean = Math.floor(set.reduce((n, k) => n + (lv[k] || 0), 0) / set.length), tier = mean >= 5 ? tierOf(mean, 0.54) : null;
+            if (tier) { glow.body = haloOf(base.canvas, tier, RS, 0.72); glow.arms = [armR, armL].map((a) => haloOf(a, tier, RS + 1, 0.72)); }
         }
         const baseHull = hullOf(base.canvas).map(([x, y]) => [(x / 50) * BOX - M, (y / 50) * BOX - M]);
         return {
@@ -1245,7 +1293,7 @@
                 o = c * (k * show);
             }`;
         const STRIDE = 5; // x, y, u, v, strength
-        let cv = null, gl = null, at = null, seen = new WeakMap(), P = new Float32Array(STRIDE * 12000), E = new Uint32Array(60000), nv = 0, ne = 0, calls = [], dead = false;
+        let cv = null, gl = null, at = null, seen = new WeakMap(), P = new Float32Array(STRIDE * 12000), E = new Uint32Array(60000), nv = 0, ne = 0, calls = [], place = -1, dead = false;
         function setup() {
             const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); return s; };
             const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(pr); gl.useProgram(pr);
@@ -1285,8 +1333,10 @@
             if (ne + I.length > E.length) { const q = new Uint32Array(Math.max(E.length * 2, ne + I.length)); q.set(E); E = q; }
             P.set(n * STRIDE === V.length ? V : V.subarray(0, n * STRIDE), nv * STRIDE);
             for (let i = 0; i < I.length; i++) E[ne + i] = I[i] + nv;
-            calls.push({ img, from: ne, n: I.length, o: o || NONE }); nv += n; ne += I.length;
+            const call = { img, from: ne, n: I.length, o: o || NONE }; if (place < 0) calls.push(call); else calls.splice(place++, 0, call); nv += n; ne += I.length;
         }
+        /** Queue what fn draws at an earlier place, under all that has come since. Returns how many that were */
+        function under(at, fn) { place = at; fn(); const n = place - at; place = -1; return n; }
         const NONE = {}, Q = new Float32Array(20), QI = [0, 1, 2, 1, 3, 2];
         /** Queue a flat picture. m: canvas-style matrix from picture units to pixels; x, y, w, h in those units */
         function quad(img, m, x, y, w, h, o) {
@@ -1312,7 +1362,7 @@
         }
         /** Triangles for a grid of cols × rows corners */
         function weave(cols, rows) { const I = []; for (let y = 0; y < rows - 1; y++) for (let x = 0; x < cols - 1; x++) { const a = y * cols + x, b = a + cols; I.push(a, a + 1, b, a + 1, b + 1, b); } return new Uint32Array(I); }
-        return { canvas, begin, mesh, quad, end, weave, get ok() { return !!canvas(); }, /** can it draw right now? The browser may take its context away for a while */ get up() { return !!at; } };
+        return { canvas, begin, mesh, under, quad, end, weave, /** how much is queued so far */ get here() { return calls.length; }, get ok() { return !!canvas(); }, /** can it draw right now? The browser may take its context away for a while */ get up() { return !!at; } };
     })();
     const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
@@ -2153,6 +2203,106 @@
 
     // ───────────────────────── abilities ─────────────────────────
 
+    // ───────────────────────── what an enhanced thing does ─────────────────────────
+    /**
+     * From level 8 on sparks rise from it, from 10 on wisps of energy lick along it, from 12 on it burns. All of it is drawn behind whatever is held,
+     * so that nothing of that is ever hidden, from one soft picture for each colour, all in one go.
+     * at: from a place in its picture to one on the stage, size: dots to one unit of a body, less for a small thing
+     */
+    const Shine = (() => {
+        const V = new Float32Array(5 * 1200), I = new Uint32Array(5000), arts = new Map(); let n = 0, q = 0;
+        const hash = (i) => { const x = Math.sin(i * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
+        /** A tongue of fire, root below, a wisp of light or a spark: soft at its edge, bright within */
+        function art(kind, col) {
+            const key = kind + col[2]; let e = arts.get(key); if (e) return e; if (arts.size > 60) arts.clear(); const w = 64, h = kind === 'spark' ? 64 : 128, c = paper(w, h);
+            const shape = (k, tall) => {
+                c.beginPath();
+                if (kind === 'flame') {
+                    const W = 21 * k, y = 112, H = 98 * tall;
+                    c.moveTo(32, y - H);
+                    c.bezierCurveTo(32 + W * 0.2, y - H * 0.62, 32 + W, y - H * 0.42, 32 + W, y - H * 0.16);
+                    c.bezierCurveTo(32 + W, y + 8, 32 - W, y + 8, 32 - W, y - H * 0.16);
+                    c.bezierCurveTo(32 - W, y - H * 0.42, 32 - W * 0.2, y - H * 0.62, 32, y - H);
+                } else if (kind === 'spark')
+                    c.arc(32, 32, 15 * k * k, 0, TAU);
+                else c.ellipse(32, 64, 13 * k, 52 * tall, 0, 0, TAU);
+                c.closePath();
+            };
+            for (const [k, tall, colour, blur, show] of [
+                [1, 1, col[2], 16, 0.8], [0.8, 0.86, col[2], 7, 0.95], [0.6, 0.7, col[1], 6, 0.95], [0.36, 0.48, col[0], 6, 0.95]
+            ]) {
+                c.globalAlpha = show;
+                c.shadowBlur = blur;
+                c.shadowColor = colour;
+                c.shadowOffsetX = w * 2;
+                c.save();
+                c.translate(-w * 2, 0);
+                shape(k, tall);
+                c.fill();
+                c.restore();
+            }
+            arts.set(key, (e = c.canvas)); return e;
+        }
+        /** That picture laid along some places, root first, so wide */
+        function strip(P, wide, show, root) { // root: it comes out of something, and has no end of its own there
+            if ((n + P.length * 2) * 5 > V.length || q + P.length * 6 > I.length) return;
+            for (let i = 0; i < P.length; i++) {
+                const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+                for (const s of [1, -1]) { const k = n * 5; V[k] = P[i][0] - (dy / l) * s * wide; V[k + 1] = P[i][1] + (dx / l) * s * wide; V[k + 2] = (1 - s) / 2; V[k + 3] = 1 - i / (P.length - 1); V[k + 4] = root && !i ? 0 : show; n++; }
+                if (i) { I[q++] = n - 4; I[q++] = n - 3; I[q++] = n - 2; I[q++] = n - 3; I[q++] = n - 1; I[q++] = n - 2; }
+            }
+        }
+        function pour(img, show) { if (q) Ink.mesh(img, V, n, I.subarray(0, q), { show }); n = q = 0; }
+        /** Fire that stands on its outline and always points up. Every tongue rises, thins out and starts again */
+        function flames(L, at, size, t, cols, show, head) {
+            const { lv, k } = L.tier, hot = lv >= 15, many = hot ? 32 : 13 + (lv - 12) * 3, high = (hot ? 36 : 25 + (lv - 12) * 2) * size * Math.min(1.2, k / 1.3), E = L.edge;
+            for (let i = 0; i < many; i++) {
+                // none that would come out of the hair
+                const v = t / (760 + 300 * hash(i + 9)) + hash(i + L.seed), run = Math.floor(v), f = v - run,
+                    p = E[Math.floor(hash(run * 13 + i * 37 + L.seed) * E.length)], a = at(p), b = at([p[0] + p[2] * 2, p[1] + p[3] * 2]);
+                if (head && Math.hypot(a[0] - head[0], a[1] - head[1]) < head[2]) continue;
+                const h = high * (0.55 + 0.5 * hash(run + i * 5)) * (0.5 + 0.6 * outCubic(f)) * (1 - 0.6 * f ** 4), out = 1.7 * (b[0] - a[0]), x0 = a[0] - (b[0] - a[0]) * 0.4, y0 = a[1] + h * 0.2 - f * h * 0.32, s = i * 2.3 + run, P = [];
+                for (let j = 0; j < 6; j++) { const u = j / 5; P.push([x0 + Math.sin(u * 3 - t * 0.009 + s) * h * 0.13 * u + out * (1 - (1 - u) * (1 - u)), y0 - h * u]); } strip(P, h * 0.34 * (1 - 0.75 * f * f), Math.min(1, f * 6) * (1 - f ** 5), true);
+            }
+            pour(art('flame', cols), show);
+        }
+        /** Wisps that run along its outline, one after another */
+        function wisps(L, at, size, t, cols, show) {
+            const { lv } = L.tier, E = L.edge, many = lv >= 15 ? 6 : lv >= 12 ? 5 : 5 + (lv - 10);
+            for (let i = 0; i < many; i++) {
+                const v = t / 1300 + i / many + hash(i + L.seed) * 0.3, run = Math.floor(v), f = v - run, A = E[Math.floor(hash(run * 7 + i * 31 + L.seed) * E.length)]; let B = null, best = 1e9;
+                for (const p of E) { const d = Math.hypot(p[0] - A[0], p[1] - A[1]), w = Math.abs(d - 30) + (p[2] * A[2] + p[3] * A[3] < 0 ? 14 : 0); if (w < best) { best = w; B = p; } } if (!B) continue;
+                const a = at(A), b = at(B), o1 = at([A[0] + A[2] * 5, A[1] + A[3] * 5]), nx = o1[0] - a[0], ny = o1[1] - a[1], P = [];
+                for (let j = 0; j < 12; j++) { const s = f * 0.4 + (j / 11) * 0.6, o = Math.sin(Math.PI * s) * 1.05 + 0.3 + Math.sin(s * 9 - t * 0.011 + i) * 0.2; P.push([lerp(a[0], b[0], s) + nx * o, lerp(a[1], b[1], s) + ny * o]); } strip(P, 6 * size, Math.sin(Math.PI * f));
+            }
+            pour(art('wisp', cols), show);
+        }
+        /** Sparks that come off it, embers once it burns. None over a head */
+        function sparks(L, at, size, now, cols, show, head) {
+            const { lv, k } = L.tier, E = L.edge, many = Math.max(1, Math.round((lv >= 15 ? 10 : lv >= 12 ? 7 : lv - 5) * (cfg.glow === 'low' ? 0.5 : 1)));
+            for (let i = 0; i < many; i++) {
+                if (i % 4 === 3 && lv < 12) continue; const v = now / 1500 + i / many + hash(i + L.seed) * 0.35, run = Math.floor(v), f = v - run, id = run + i * 57 + L.seed, e = E[Math.floor(hash(id) * E.length)], p = at([e[0] + e[2] * 2.4, e[1] + e[3] * 2.4]);
+                const x = p[0] + Math.sin(f * 5 + id) * (2 + 6 * f) * size, y = p[1] - (lv >= 12 ? 42 : 32) * (0.35 * f + 0.65 * outCubic(f)) * size, free = head ? ramp(Math.hypot(x - head[0], y - head[1]) / head[2], 0.92, 1.2) : 1;
+                const r = 2.7 * (1.5 + 1.3 * hash(id + 4)) * (0.75 + 0.35 * k) * size * Math.min(1, f * 9) * (1 - f * f) * free; if (r > size) strip([[x, y + r], [x, y - r]], r, 1);
+            }
+            pour(art('spark', cols), show);
+        }
+        /** All that moves behind it */
+        function behind(L, at, unit, t, now, show, head) {
+            const { lv } = L.tier; if (Stage.tiny || lv < 8 || show < 0.05 || !L.edge.length) return; const cols = L.tier.prism ? prism(HUES[hueAt(now)[0]]) : L.tier.col, size = unit * Math.min(1, L.long / 44);
+            if (cfg.glow !== 'low') { if (lv >= 12) flames(L, at, size, t, cols, show, head); if (lv >= 10) wisps(L, at, size, t, cols, show); } if (cfg.fx) sparks(L, at, size, now, cols, show, head);
+        }
+        /** How far a gleam has got on its way over the thing, 0 to 1, or -1 between two of them */
+        const gleam = (L, now) => { const { lv } = L.tier, every = lv < 5 ? 4800 : 2900 - Math.min(10, lv - 5) * 70, v = ((now + L.seed * 997) % every) / 560; return v < 1 ? v : -1; };
+        /** Which of its pictures shows at the moment, and which one comes after it: [index, how strongly, index, how strongly] */
+        const turns = (L, now) => { if (L.frames.length < 2) return [0, 1, 0, 0]; const [i, f] = hueAt(now); return [i, 1 - f * 0.4, (i + 1) % L.frames.length, f]; };
+        /** It breathes, and from 15 on it beats, slowly and strongly */
+        const breath = (L, t, phase) => (L.tier.lv < 15 ? 0.87 + 0.13 * Math.sin(t * 0.0031 + phase) : 0.9 + 0.1 * Math.sin(t * 0.0026 + phase)), beat = (L, t, phase) => (L.tier.lv < 15 ? 0 : 0.6 * Math.pow(0.5 + 0.5 * Math.sin(t * 0.0026 + phase), 3));
+        /** How strong the light on the thing itself may be: it never drowns its own colours */
+        const inner = (L) => Math.min(0.42, 0.24 + 0.26 * L.tier.k), GLEAM = 0.45;
+        return { behind, gleam, turns, breath, beat, inner, GLEAM };
+    })();
+
     // ───────────────────────── figure: a body that bends as one piece ─────────────────────────
     // Everything here is in avatar units. The hips carry a curved spine with the head on top, the feet stay where they
     // are put, and each arm is one smooth curve of fixed thickness from shoulder to wrist with a firm hand at its end.
@@ -2374,6 +2524,16 @@
         return HELD * HELD;
     }
 
+    /** Where one place of such a picture comes to lie */
+    function heldAt(m, x, y, size, g, turn, n, flex, limb) {
+        const k = size / 50, ca = Math.cos(turn), sa = Math.sin(turn), nx = Math.cos(n), ny = Math.sin(n);
+        return ([u, v]) => {
+            let X = (u - g[0]) * k, Y = (v - g[1]) * k; const along = Math.max(0, X * nx + Y * ny) / size, b = (flex || 0) * along * along, cb = Math.cos(b), sb = Math.sin(b);
+            [X, Y] = [X * cb - Y * sb, X * sb + Y * cb]; if (limb) [X, Y] = bent(X, Y, nx, ny, size, limb);
+            const px = x + X * ca - Y * sa, py = y + X * sa + Y * ca; return [px * m[0] + py * m[2] + m[4], px * m[1] + py * m[3] + m[5]];
+        };
+    }
+
     const LINKS = 14, CORD_TRIS = Ink.weave(2, LINKS), CORD_V = new Float32Array(LINKS * 2 * 5);
     /** A cord w wide through four control points */
     function cordMesh(m, a, b, c, d, w) {
@@ -2459,6 +2619,7 @@
         life: ['#ffe9f1', '#ff9dbf', '#e8447d', '#8d1f52'], holy: ['#ffffff', '#d2ffe0', '#63e592', '#25a563'],
         gold: ['#fffbe0', '#ffe08a', '#ffb52e', '#c67a10'],
     };
+    for (const [lv, col] of TIERS) COLORS['lit_' + lv] = col; HUES.forEach((h, i) => { COLORS['lit' + i] = prism(h); }); // the colours of enhanced weapons
     const POWER = { low: { n: 0.5, size: 0.86, shake: 0.5 }, normal: { n: 1, size: 1, shake: 1 }, high: { n: 1.7, size: 1.2, shake: 1.6 } };
     const power = () => POWER[cfg.power] || POWER.normal;
 
@@ -2934,8 +3095,12 @@
         }
 
         // ── the path of a blade ──
+        /** How strongly somebody's weapon shines, from level 5 on, else 0 */
+        const force = (a) => { const g = a.rig && !a.rig.tool && cfg.glow !== 'off' && a.rig.glow.weapon; return g && g.tier.lv >= 5 ? g.tier.k : 0; };
+        /** A blow with a weapon that shines has the colour of its level, as a theme of its own. One made of fire, ice and the like keeps that */
+        const theme = (a, e) => { if (!force(a) || !/^(steel|blood|wind|gold)$/.test(e)) return e; const { tier } = a.rig.glow.weapon; return tier.prism ? 'lit' + (Math.floor(clock() / 1000) % HUES.length) : 'lit_' + TIERS.find((t) => tier.lv >= t[0])[0]; };
         /** The colours of a swing: the ability's own, else what the weapon's enhancement shines in, else steel */
-        function edge(a, now) { const g = a.rig && a.rig.glow.weapon; return (a.dye && COLORS[a.dye]) || (g && cfg.glow !== 'off' && g.tier.lv >= 5 ? tierNow(g.tier, now) : COLORS.steel); }
+        const edge = (a) => COLORS[a.dye] || COLORS.steel;
         /** Speed lines behind somebody running in */
         function rush(c, a, now) {
             const v = Math.abs(a.speed || 0) / a.u; if (!a.trip || v < 6) return; const k = ramp(v, 6, 16), dir = Math.sign(a.speed), u = a.u;
@@ -2999,7 +3164,7 @@
         return {
             /** Something falls on this one, or bursts there: for so long all the bars on that side are behind it */
             sink(u, ms) { const i = u.isPlayer ? 0 : 1; sunk[i] = Math.max(sunk[i], clock() + ms); }, under_(u, now) { return now < sunk[u.isPlayer ? 0 : 1]; },
-            add, later, run, edge, get now() { return clock(); }, under, over, shaken, shake, dust, whiff, strike, spray, hoop, slain,
+            add, later, run, edge, force, theme, get now() { return clock(); }, under, over, shaken, shake, dust, whiff, strike, spray, hoop, slain,
             wipe() { list = []; bits = []; quakes = []; queue = []; settle(); Work.stale(); }, get count() { return list.length + bits.length; }, get busy() { return queue.length; },
             kit: { S, D, PIECE, stamp, band, curve, cut, bow, ring, spikes, around8, halo, crystal, cloud, tuft, spray, foot, spot, girth, hoop, hair, outQuint, outBack, add, many, tongue, ride, behind, clear },
         };
@@ -3496,7 +3661,7 @@
                                 stamp(c, S.dot, x, y, r * 0.42, 0, cols[0]);
                             }
                         } else if (o.ball) { // as heavy as it hung from the staff
-                            const R = 11.6 * large(o, t) * size(); if (tail) for (const [col, w] of [[cols[3], 0.94], [cols[2], 0.76], [cols[1], 0.3]]) band(c, tail, (v) => R * w * Math.pow(1 - v, 0.8) * (1 + 0.28 * Math.sin(v * 14 - age * 0.05) * v), col);
+                            const R = 11.6 * large(o, t) * size() * o.grown; if (tail) for (const [col, w] of [[cols[3], 0.94], [cols[2], 0.76], [cols[1], 0.3]]) band(c, tail, (v) => R * w * Math.pow(1 - v, 0.8) * (1 + 0.28 * Math.sin(v * 14 - age * 0.05) * v), col);
                             if (!gone) { halo(c, x, y, R * 1.8, cols[2], 0.9); FX.kit.water(c, x, y, R, age * 2.4, cols); }
                         } else {
                             if (!gone) halo(c, x, y, r * 1.8, cols[2], 0.8); comet(c, tail, x, y, r, cols, age, gone, e === 'fire' ? 0.42 : 0.22);
@@ -4704,18 +4869,22 @@
             stamp(c, S.star, p.x, p.y, z * 1.3, q * 1.2, cols[2]);
             stamp(c, S.star, p.x, p.y, z * 0.8, q * 1.2, '#ffffff');
         }
-        /** Highly enhanced weapons throw a spark now and then */
+        /** A glint now and then on the enhanced things somebody holds, until they burn, and from then on light on the ground */
         function sparkle(c, a, now, side) {
-            const g = a.rig && a.rig.glow.weapon; if (!g || !side || cfg.glow === 'off' || g.tier.lv < 8 || !a.joints || a.fall) return; const S1 = a.joints, tip = a.tipOf(), h = S1.R.palm, cols = tierNow(g.tier, now), n = g.tier.lv >= 15 ? 3 : g.tier.lv >= 10 ? 2 : 1;
-            for (let i = 0; i < n; i++) {
-                const [q, id] = loop(now, 1300, i, n, 3);
-                if (q > 0.42) continue;
-                const v = 0.15 + hash(id) * 0.8,
-                    p = a.point(lerp(h[0], tip[0], v) + (hash(id + 5) - 0.5) * 7, lerp(h[1], tip[1], v) + (hash(id + 8) - 0.5) * 7),
-                    z = Math.sin(Math.PI * (q / 0.42)) * (g.tier.lv >= 15 ? 5.4 : 4.2) * p.u;
-                stamp(c, S.star, p.x, p.y, z, 0, cols[1]);
-                stamp(c, S.star, p.x, p.y, z * 0.5, 0, '#ffffff');
+            const L = a.lights; if (!L || !L.length || a.fall || cfg.glow === 'off') return; const skull = a.skin && a.skin(50, 24), free = (x, y) => (skull ? ramp(Math.hypot(x - skull.x, y - skull.y) / a.u, 23, 30) : 1); // none over a head
+            if (!side) { const g = a.rig && a.rig.glow.weapon; if (g && g.tier.lv >= 12) floor(c, a, now, g); return; }
+            for (const [h, at, dpr] of L) {
+                const { lv, k } = h.tier, cols = tierNow(h.tier, now), E = h.edge; if (!E.length || lv >= 12) continue;
+                const [q, id] = loop(now, lv < 8 ? 3400 : 1500, 0, 1, h.seed), e = E[Math.floor(hash(id) * E.length)], off = lv < 8 ? 0 : 2.4, p = at([e[0] + e[2] * off, e[1] + e[3] * off]), x = p[0] / dpr, y = p[1] / dpr;
+                const v = q / (lv < 8 ? 0.16 : 0.34); if (v >= 1) continue; const z = Math.sin(Math.PI * v) * (4 + 3.4 * Math.min(1, k)) * a.u * Math.min(1, h.long / 30) * free(x, y);
+                stamp(c, S.star, x, y, z, v * 0.7, cols[1]); stamp(c, S.star, x, y, z * 0.5, v * 0.7, '#ffffff');
             }
+        }
+        /** The ground under somebody whose weapon burns is lit by it, and flickers with it */
+        function floor(c, a, now, h) {
+            const { lv, k } = h.tier, col = tierNow(h.tier, now)[2], f = foot(a), u = f.u, wave = 1 + 0.05 * Math.sin(now * 0.011 + h.seed) + 0.04 * Math.sin(now * 0.023) + 0.12 * Shine.beat(h, a.t, a.phase), r = (25 + 13 * k) * u * wave;
+            const n = parseInt(col.slice(1), 16), tone = (al) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${(al * Math.min(1, 0.3 + 0.42 * k)).toFixed(3)})`, g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, tone(0.85)); g.addColorStop(0.45, tone(0.5)); g.addColorStop(1, tone(0));
+            c.save(); c.translate(f.x, f.y + (a.air || 0)); c.scale(1, 0.32); c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.restore();
         }
 
         /** All of it, and never over somebody who stands in front */
@@ -4747,7 +4916,8 @@
             const l = a.lit, k = l ? waning(l, now) : 0; if (k <= 0.02) return;
             if (l.glint) { if (side) gleam(c, a, l.left, l.e, k); return; }
             if (!side && l.spell) circle(c, a, now, k, l.e);
-            if (l.ball) ball(c, a, now, k, l.e, l.p, side); else gather(c, a, now, k * (l.spell ? 1 : 0.62), l.e, l.p, side);
+            const grown = 1 + 0.36 * FX.force(a); // the better the staff, the larger the light on it
+            if (l.ball) ball(c, a, now, k * grown, l.e, l.p, side); else gather(c, a, now, k * (l.spell ? 1 : 0.62) * grown, l.e, l.p, side);
         }
         /** How bright such a light still is */
         const waning = (l, now) => l.k * smooth(clamp(1 - (now - l.at) / 260));
@@ -4924,20 +5094,9 @@
     const STREAK = 34, STREAK_V = new Float32Array(STREAK * 10), STREAK_TRIS = Ink.weave(2, STREAK), TONE = new Map();
     /** A colour as the graphics card takes it */
     function tone(col) {
-        let c = TONE.get(col);
-        if (c) return c;
-        if (col[0] === '#') c = rgb(col);
-        else {
-            const [h, s, l] = col.match(/[\d.]+/g).map(Number),
-                f = (n) => {
-                    const k = (n + h / 30) % 12, a = (s / 100) * Math.min(l / 100, 1 - l / 100);
-                    return l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-                };
-            c = [f(0), f(8), f(4)];
-        }
-        if (TONE.size > 400) TONE.clear();
-        TONE.set(col, c);
-        return c;
+        let c = TONE.get(col); if (c) return c;
+        c = rgb(col); if (TONE.size > 400) TONE.clear();
+        TONE.set(col, c); return c;
     }
     /** How far a shoulder goes up with its arm, and out with it */
     const RAISE = (a) => bump(around(a + 90, -180), 105) * 2.2, JUT = (a, k) => 1.4 * ramp(k, 0.8, 1.15) * Math.max(0, Math.cos(a * RAD));
@@ -5317,13 +5476,11 @@
                 ghost = this.fall ? 1 - 0.14 * smooth(this.fall) : 1,
                 ail = this.ail[3] > 0.01 ? [this.ail[0], this.ail[1], this.ail[2], this.ail[3] * 0.7, this.ail[4] * 0.5] : null,
                 tint = this.fall ? [0.13, 0.14, 0.26, 0.5 * smooth(this.fall)] : this.shade(now, ail), o = { tint, show: ghost },
-                sway = [this.sx.x, this.sy.x], shiny = glowPower() * (1 - this.fall), breath = 0.82 + 0.18 * Math.sin(t * 0.0031 + this.phase);
-            const put = (img, V, n, I, q) => Ink.mesh(img, V, n, I, q || o), lit = (g, k) => (g && shiny ? { frames: g.frames, show: clamp(g.tier.k * shiny * breath * k) * ghost } : null);
+                sway = [this.sx.x, this.sy.x], shiny = glowPower() * (1 - this.fall), breath = 0.88 + 0.12 * Math.sin(t * 0.0031 + this.phase); this.lights = [];
+            const put = (img, V, n, I, q) => Ink.mesh(img, V, n, I, q || o);
             const halo = (h, V, n, I) => {
                 if (!h) return;
-                const at = (now * 0.06) / 60, i = Math.floor(at) % h.frames.length, f = h.frames.length > 1 ? smooth(clamp((at % 1 - 0.7) / 0.3)) : 0;
-                Ink.mesh(h.frames[i], V, n, I, { show: h.show * (1 - f * 0.4) });
-                if (f) Ink.mesh(h.frames[(i + 1) % h.frames.length], V, n, I, { show: h.show * f });
+                const [i, a, j, b] = Shine.turns(h, now); Ink.mesh(h.frames[i], V, n, I, { show: h.show * a }); if (b) Ink.mesh(h.frames[j], V, n, I, { show: h.show * b });
             };
             // Turning about its own axis: which side the weapon is on, whether we see its back, and how wide the body is from here
             const deep = spun ? Math.sin(spun * RAD) : 0, behind = spun && Math.cos(spun * RAD) < 0, J = spun ? Object.assign({}, S.J, { wide: S.J.wide * (0.76 + 0.24 * Math.abs(Math.cos(spun * RAD))) }) : S.J, turned = ((spun % 360) + 360) % 360, still = spun ? 1 - ramp(180 - Math.abs(180 - turned), 0, 70) : 0, look = spun ? Object.assign({}, p, { turn: p.turn * still }) : p; // it sets off from where the head looks, and ends there
@@ -5336,12 +5493,31 @@
             const arm = (img, c, hand, fist) => put((hand && img.hand) || img, ARM_V, armMesh(c, e, hand, fist), ARM_TRIS), limb = (img, c, fist) => { if (soft) Ink.mesh(img, ARM_V, armMesh(c, dark(-0.5, 1.5), false, false), ARM_TRIS, DIM); arm(img, c, false, fist); };
             const item = (img, h, x, y, size, g, turn, n, flex, pinch, limb) => {
                 if (soft) Ink.mesh(img, HELD_V, heldMesh(dark(-0.5, 1.7), x, y, size, g, turn, n, flex, 0, pinch, limb), HELD_TRIS, DIM);
-                if (h) halo(lit(h, 1), HELD_V, heldMesh(e, x, y, size, g, turn, n, flex, 12, pinch, limb), HELD_TRIS);
+                if (h && shiny) shine(h, x, y, size, g, turn, n, flex, pinch, limb);
                 put(img, HELD_V, heldMesh(e, x, y, size, g, turn, n, flex, 0, pinch, limb), HELD_TRIS);
+                if (h && shiny) within(img, h, () => heldMesh(e, x, y, size, g, turn, n, flex, 0, pinch, limb));
+            };
+            /** The light of everything held lies under all of it, so that none ever covers another: first what glows and burns, over that the line round each */
+            let bed = 0, brim = 0; const below = this.below, lay = () => { bed = brim = below === undefined ? Ink.here : below; }; this.below = undefined; // below: where another one has just left room for it
+            const skull = this.skin(50, 24);
+            const shine = (h, x, y, size, g, turn, n, flex, pinch, limb) => {
+                const at = heldAt(e, x, y, size, g, turn, n, flex, limb), show = shiny * ghost * Shine.breath(h, t, this.phase), k = heldMesh(e, x, y, size, g, turn, n, flex, SPARE, pinch, limb);
+                const some = Ink.under(bed, () => {
+                    halo({ frames: h.frames, show }, HELD_V, k, HELD_TRIS); const more = Shine.beat(h, t, this.phase); if (more > 0.02) halo({ frames: h.frames, show: show * more }, HELD_V, k, HELD_TRIS);
+                    Shine.behind(h, at, Math.hypot(e[0], e[1]), t, now, shiny * ghost, [skull.x * dpr, skull.y * dpr, 25 * Math.hypot(e[0], e[1])]);
+                });
+                bed += some; brim += some; if (h.lines) brim += Ink.under(brim, () => halo({ frames: h.lines, show: shiny * ghost }, HELD_V, k, HELD_TRIS)); this.lights.push([h, at, dpr]);
+            };
+            /** The light on it: along the inside of its outline, and a gleam that runs over it now and then */
+            const within = (img, h, mesh) => {
+                halo({ frames: h.rims, show: Shine.inner(h) * shiny * ghost * Shine.breath(h, t, this.phase) }, HELD_V, mesh(), HELD_TRIS);
+                const q = Shine.gleam(h, now); if (q < 0) return; const N = mesh(), c = Math.cos(h.way), s = Math.sin(h.way), to = lerp(-0.7, 0.7, q) * h.span;
+                for (let i = 0; i < N; i++) { const d = ((HELD_V[i * 5 + 2] * 50 - h.mid[0]) * c + (HELD_V[i * 5 + 3] * 50 - h.mid[1]) * s - to) / (0.12 * h.span); HELD_V[i * 5 + 4] = Math.exp(-d * d); }
+                Ink.mesh(img, HELD_V, N, HELD_TRIS, { tint: [1, 1, 1, Shine.GLEAM], show: clamp(0.4 + 0.45 * h.tier.k) * shiny * ghost });
             };
             const pack = () => { if (!quiver) return; const q = J.at(52); put(rig.off, HELD_V, heldMesh(d, q[0], q[1], 36, [36, 27], q[2] - 0.12, 0, 0, 0), HELD_TRIS); };
             const outline = () => { // one light round the whole figure, arms and all, before any of it is drawn
-                if (!rig.glow.body || !shiny) return; const show = clamp(shiny * breath * 0.9) * ghost;
+                if (!rig.glow.body || !shiny) return; const show = 0.92 * shiny * breath * ghost;
                 halo({ frames: rig.glow.arms[1], show }, ARM_V, armMesh(S.L, e, false, false), ARM_TRIS); halo({ frames: rig.glow.arms[0], show }, ARM_V, armMesh(S.R, e, false, false), ARM_TRIS);
                 halo({ frames: rig.glow.body, show }, BODY_V, whole(), BODY_TRIS);
             };
@@ -5395,7 +5571,7 @@
                 if (!rig.weapon) return;
                 const size = def.s, g = def.g, turn = def.upright ? S.wdir : S.wdir - def.n * RAD, [x, y] = S.R.palm;
                 if (rig.blades) { // two halves that turn on a pin
-                    const c = this.spot(S.R.palm, S.wdir, def)(def.pivot), f = this.pinch * def.close * RAD, h = lit(rig.glow.weapon, 1); if (h) halo(h, HELD_V, heldMesh(e, x, y, size, g, turn, def.n * RAD, 0, 12, this.pinch * 0.42), HELD_TRIS);
+                    const c = this.spot(S.R.palm, S.wdir, def)(def.pivot), f = this.pinch * def.close * RAD, h = rig.glow.weapon; if (h && shiny) shine(h, x, y, size, g, turn, def.n * RAD, 0, this.pinch * 0.42, 0);
                     item(rig.blades[0], null, c[0], c[1], size, def.pivot, turn + f, 0, 0); item(rig.blades[1], null, c[0], c[1], size, def.pivot, turn - f, 0, 0); put(rig.blades[2], HELD_V, heldMesh(e, c[0], c[1], size, def.pivot, turn, 0, 0, 0), HELD_TRIS); return;
                 }
                 item(rig.weapon, rig.glow.weapon, x, y, size, g, turn, def.n * RAD, FRONT.test(rig.wc) ? 0 : this.flex.x, def.flat || 0, limbs);
@@ -5433,13 +5609,13 @@
             const trace = (flat) => { for (const A of this.arcs) if (!!A.flat === flat) this.streak(A, now, dpr); }; trace(false); outline();
             if (spun) { // whatever is on the far side goes first
                 const front = Math.cos(spun * RAD) > 0, near = both || bow ? front : deep > 0; soft = false; const main = () => { if (both) left(); reach(); chain(); fists(); };
-                if (near) { if (!both) left(); } else main();
-                body(); trace(true);
+                lay(); if (near) { if (!both) left(); } else main();
+                body(); trace(true); lay();
                 if (near) main(); else if (!both) left();
                 return;
             }
             const lead = (p.yaw > 0.5 || (rig.tool && !(def && def.front)) || (rig.wc === 'spear' && !both && rig.offDef && rig.offDef.shield)) && !bow; // the arm nearer to us goes in front of everything, as it always does at work unless the tool is used in what that hand holds, and a shield covers the shaft behind it
-            body(); trace(true); if (def && def.front && !out) { right(); left(); weapon(); } else { if (!lead) left(); reach(); if (!out) chain(); } head(); if (!lead) serve(true); fists(); if (lead) { left(); serve(); if (both && !def.upright) arm(rig.armL, S.L, true, true); }
+            body(); trace(true); lay(); if (def && def.front && !out) { right(); left(); weapon(); } else { if (!lead) left(); reach(); if (!out) chain(); } head(); if (!lead) serve(true); fists(); if (lead) { left(); serve(); if (both && !def.upright) arm(rig.armL, S.L, true, true); }
             if (rig.lids && !spun && (this.fall > 0.08 || now - this.sore < 170 || this.blink(now))) Ink.mesh(rig.lids, BODY_V, whole(), HEAD_TRIS, o);
             if (out) this.dropped(now, dpr, put, o);
         }
@@ -5530,8 +5706,8 @@
             if (A.line) { this.lunge(A, now, dpr); return; }
             const N = STREAK, seat = this.seat, unit = seat.w / BOX, end = clamp((t - A.to) / FADE), head = Math.min(t, A.to),
                 tail = lerp(A.from, A.to, end * end * 0.9 + end * 0.1), S = this.joints, V = STREAK_V, go = [this.go[0], this.go[1], this.lift],
-                wide = { slash: 0.7, smash: 0.46, tool: 0.5 }[S.def.style] || 0.4, B = this.rig.ball && this.ball && this.ball.log,
-                cols = FX.edge(this, now).map(tone);
+                wide = Math.min(0.95, ({ slash: 0.7, smash: 0.46, tool: 0.5 }[S.def.style] || 0.4) * (1 + 0.42 * FX.force(this))), B = this.rig.ball && this.ball && this.ball.log,
+                force = FX.force(this), cols = FX.edge(this).map(tone);
             const pick = (time) => {
                 const f = clamp((time - A.from) / (A.to - A.from)) * (A.pts.length - 1), i = Math.min(A.pts.length - 2, Math.floor(f)), q = f - i,
                     a = A.pts[i], b = A.pts[i + 1], z = A.pts[Math.max(0, i - 1)], c = A.pts[Math.min(A.pts.length - 1, i + 2)],
@@ -5569,13 +5745,13 @@
                 if (B && !A.flat) {
                     const back = Math.max(B[0][0], A.from, head - 105 * (1 - end * 0.8)), q = ball(lerp(back, head, s)),
                         z = ball(lerp(back, head, Math.max(0, s - 0.03))), dx = q[0] - z[0], dy = q[1] - z[1], l = Math.hypot(dx, dy) || 1,
-                        h = 7.5 * w;
+                        h = 7.5 * w * (1 + 0.5 * force);
                     out.push([this.point(q[0] + (dy / l) * h, q[1] - (dx / l) * h), this.point(q[0] - (dy / l) * h, q[1] + (dx / l) * h)]);
                     continue;
                 }
                 const e = pick(time), a = on(e[0], A.tip), b = on(e[1], A.hand); out.push([a, { x: lerp(a.x, b.x, wide * w), y: lerp(a.y, b.y, wide * w) }]);
             }
-            for (const [col, k] of [[cols[2], 1], [cols[1], 0.64], [cols[0], 0.28]]) {
+            for (const [col, k] of [[cols[2], 1], [cols[1], force ? 0.46 : 0.64], [cols[0], force ? 0.17 + 0.05 * force : 0.28]]) {
                 let n = 0;
                 for (const [a, b] of out)
                     for (const q of [0, k]) {
@@ -5591,11 +5767,14 @@
             if (t <= A.to || !log.length) log.push([p.x, p.y]);
             const from = log[Math.max(0, log.length - 7)], a = Math.atan2(p.y - q.y, p.x - q.x);
             if (t <= A.to) A.far = (p.x - from[0]) * Math.cos(a) + (p.y - from[1]) * Math.sin(a);
-            const long = Math.min(84 * u, (A.far || 0) * 1.9) * (1 - end * end * 0.6), thin = Math.min(1, long / (40 * u)) * (1 - end); if (long < 16 * u) return; const N = STREAK, V = STREAK_V, cols = FX.edge(this, now).map(tone), c = Math.cos(a), s = Math.sin(a), tip = 7 * u * (1 - end);
+            const long = Math.min(84 * u, (A.far || 0) * 1.9) * (1 - end * end * 0.6), thin = Math.min(1, long / (40 * u)) * (1 - end);
+            if (long < 16 * u) return;
+            const N = STREAK, V = STREAK_V, cols = FX.edge(this).map(tone), force = FX.force(this), c = Math.cos(a), s = Math.sin(a),
+                tip = 7 * u * (1 - end);
             for (const [col, k] of [[cols[2], 1], [cols[1], 0.76], [cols[0], 0.5]]) {
                 let n = 0;
                 for (let i = 0; i < N; i++) {
-                    const v = i / (N - 1), d = lerp(-long, tip, v), w = 5.5 * u * k * thin * Math.sin(Math.PI * Math.pow(v, 1.25));
+                    const v = i / (N - 1), d = lerp(-long, tip, v), w = 5.5 * (1 + 0.6 * force) * u * k * thin * Math.sin(Math.PI * Math.pow(v, 1.25));
                     for (const m of [-w, w]) {
                         V[n] = (p.x + c * d - s * m) * dpr; V[n + 1] = (p.y + s * d + c * m) * dpr; V[n + 2] = V[n + 3] = 0.5; V[n + 4] = 1; n += 5;
                     }
@@ -6141,7 +6320,7 @@
         const actor = u.actor; actor.landing = null; actor.prey = foes.map((x) => x.u.actor);
         const cut = () => !u.isPlayer && u.hp <= 0; // an enemy that has gone down since does not finish what it began. What it did to others still counts
         if ((!u.isPlayer && !cfg.enemies) || !Stage.placed(u)) return;
-        actor.dye = plan.e === 'steel' ? null : plan.e;
+        const shade = FX.theme(actor, plan.e), force = shade === plan.e ? 0 : FX.force(actor); actor.dye = shade; // a weapon that shines leaves its own colour on what it does
         const wc = u.isPlayer && actor.rig && actor.rig.wc, big = plan.plain && cfg.casts && wc && CRIT[wc] && foes.some((x) => x.crit && !x.miss), name = big ? CRIT[wc] : moveOf(plan, u), mv = MOVES[name], dir = u.isPlayer ? 1 : -1;
         const prey = mv.t === 'melee' && cfg.dash && actor.live ? foes.filter((x) => Stage.placed(x.u) && x.u.actor.seat) : [], way = prey.length ? approach(actor, prey.map((x) => x.u.actor), dir, name) : null;
         const wait = actor.strike(name, way ? Math.hypot(...way(260)) : 0); if (plan.plain) u.turn = (u.turn || 0) + 1; // next time it swings another way
@@ -6176,7 +6355,7 @@
             const lands = () => {
                 const first = !x.done; if (own && !--flying) FX.later(60, () => alone(e)); // two may have struck in one message: whoever gets there first has done it
                 if (first) { x.by = u; Status.show(x.held); land(x, plan.e); } if (x.miss) return;
-                if (first) { x.u.actor.hurt(x.crit ? 'crit' : 'hit', plan.e); x.u.actor.shaken(); }
+                if (first) { x.u.actor.hurt(x.crit ? 'crit' : 'hit', shade); x.u.actor.shaken(); }
                 if (!x.u.isPlayer && e.ability) Status.landed(x.u, e.ability);
                 if (mv.t === 'melee' && (mv.heavy || x.crit) && !cut()) { const ms = 45 + 25 * (mv.heavy || 0); actor.freeze(ms); x.u.actor.freeze(ms); }
             };
@@ -6217,7 +6396,7 @@
             if (mv.t === 'melee') targets.forEach((x, n) => { x.p = touch(x, n); });
             /** The next blows of a move that has several come when the arm gets there, and only as many as it makes. A creature has no arm to go by: so many ms on */
             const again = (n, ms, fn) => { if (!actor.rig || !actor.landing) { if (!n) FX.later(ms, () => { if (!cut()) fn(); }); } else if (actor.more && actor.more[n] !== undefined) actor.after(actor.more[n], fn); };
-            const opts = Object.assign({}, plan, { id: e.ability, caster: self, stone: !!(actor.rig && actor.rig.wc === 'sling'), touch, again });
+            const opts = Object.assign({}, plan, { e: shade, big: (plan.big || 1) * (1 + 0.26 * force), grown: 1 + 0.36 * FX.force(actor), id: e.ability, caster: self, stone: !!(actor.rig && actor.rig.wc === 'sling'), touch, again });
             if (each) targets.forEach((t) => FX.later(t.after, () => { if (leaves(t.s)) FX.play(plan.f, launch, [t], opts, dir); }));
             else FX.play(plan.f, support && !plan.toss ? self.p : launch, targets, opts, dir);
         });
@@ -7296,7 +7475,7 @@
             }
             Ink.mesh(img, PUT_V, 4, PUT_I, o);
         }
-        ink(now, dpr) { this.dpr = dpr; super.ink(now, dpr); if (this.live && this.extra) this.extra(now); }
+        ink(now, dpr) { this.dpr = dpr; this.lights = null; super.ink(now, dpr); if (this.live && this.extra) this.extra(now); }
     }
 
     const Work = (() => {
@@ -7467,15 +7646,8 @@
         function timber(art, id) { const t = prepare(art, id), log = id.replace(/_?tree$/, ''); t.wood = COLORS.wood; Sprites.get('items', log ? log + '_log' : 'log', 96).catch(() => null).then((cv) => { if (cv) t.wood = woodOf(cv); }); return t; }
         function haloFor(lv) {
             if (piece.haloLv !== lv) {
-                const tier = tierOf(lv);
                 piece.haloLv = lv;
-                piece.halo = null;
-                if (tier) {
-                    const t = document.createElement('canvas');
-                    t.width = t.height = 296;
-                    t.getContext('2d').drawImage(piece.art, 48, 48, 200, 200);
-                    piece.halo = { tier, frames: haloOf(t, tier, 14 + tier.k * 22) };
-                }
+                piece.halo = lightOf(piece.art, lv, 44);
             }
             return piece.halo;
         }
@@ -7608,13 +7780,18 @@
                     s = big(), lv = level || 0, halo = cfg.glow === 'off' ? null : haloFor(lv), e = ends && now - ended < ends.ms ? ends : null,
                     f = e ? (now - ended) / e.ms : 1,
                     shiver = (e && e.bad ? Math.sin(now * 0.09) * 3.2 * (1 - f) : 0) + (on ? Math.sin(now * 0.07) * 0.32 * p * p : 0);
+                const lay = (img, k, show, o) => { if (show > 0.01) it.put(img, x + shiver, y, s * k, Object.assign({ show }, o)); }, shiny = halo ? glowPower() * Shine.breath(halo, now, 0) : 0, [i, q, j, f1] = halo ? Shine.turns(halo, now) : [], wide = 1 + SPARE / 25;
                 if (halo) {
-                    const n = halo.frames.length, t = (now * 0.06) / 60, i = Math.floor(t) % n, q = n > 1 ? smooth(clamp((t % 1 - 0.7) / 0.3)) : 0,
-                        k = clamp(halo.tier.k * (0.8 + 0.2 * Math.sin(now * 0.003)));
-                    it.put(halo.frames[i], x + shiver, y, s * 1.48, { show: k * (1 - q * 0.4) });
-                    if (q) it.put(halo.frames[(i + 1) % n], x + shiver, y, s * 1.48, { show: k * q });
+                    const more = shiny * Shine.beat(halo, now, 0); lay(halo.frames[i], wide, shiny * q); lay(halo.frames[j], wide, shiny * f1); lay(halo.frames[i], wide, more);
+                    const m = it.m, d = it.dpr, k = s / 50, spot = ([u, v]) => { const px = x + shiver + (u - 25) * k, py = y + (v - 25) * k; return [(m[0] * px + m[2] * py + m[4]) * d, (m[1] * px + m[3] * py + m[5]) * d]; };
+                    Shine.behind(halo, spot, Math.hypot(m[0], m[1]) * d * 0.8, now, now, glowPower()); it.lights = [[halo, spot, d]];
                 }
+                me1.below = Ink.here; if (halo && halo.lines) { lay(halo.lines[i], wide, glowPower() * q); lay(halo.lines[j], wide, glowPower() * f1); } // the light of the tool stays under the piece
                 it.put(piece.art, x + shiver, y, s, { tint: glare(now) || (on ? [1, 1, 1, clamp(p * p * 0.42) * (0.8 + 0.2 * Math.sin(now * 0.03))] : null) });
+                if (halo) {
+                    lay(halo.rims[i], 1, Shine.inner(halo) * shiny); const g = Shine.gleam(halo, now), to = g * 1.3 - 0.15;
+                    if (g >= 0) for (const [a, b, fade] of [[to - 0.16, to, [0, 1]], [to, to + 0.16, [1, 0]]]) if (a > 0 && b < 1) lay(piece.art, 1, clamp(0.4 + 0.45 * halo.tier.k), { side: true, from: a, to: b, fade, tint: [1, 1, 1, Shine.GLEAM] });
+                }
             },
             foraging(now) {
                 if (piece && piece.arts)
@@ -7752,8 +7929,8 @@
                     ) * flow; /* it flares up with every push */
                     K.stamp(c, K.S.star, a.x, a.y, (7 + 4 * p) * u * g, now * 0.003, col[1]);
                     K.stamp(c, K.S.star, a.x, a.y, (4 + 2 * p) * u * g, now * 0.003, '#ffffff');
-                    K.stamp(c, K.S.star, b.x, b.y, (10 + 7 * p) * u * g, -now * 0.004, col[1]);
-                    K.stamp(c, K.S.star, b.x, b.y, (6 + 4 * p) * u * g, -now * 0.004, '#ffffff');
+                    K.stamp(c, K.S.star, b.x, b.y, (6 + 3 * p) * u * g, -now * 0.004, col[1]);
+                    K.stamp(c, K.S.star, b.x, b.y, (3.5 + 2 * p) * u * g, -now * 0.004, '#ffffff');
                     if (cfg.fx && cfg.bits !== false && Math.random() < 0.35 * flow) K.spray(1, { x: b.x, y: b.y, u, v: [70, 150], dir: Math.PI, arc: 1.2, ms: [260, 460], s: [1.8, 3], shape: 'star', cols: col, exact: true });
                 }
                 if (lv && now - ended > 1500) { const q = it.point(50, 86.5); figures(c, '+' + lv, q.x, q.y, 12.5 * q.u, col[1], halo && lv >= 5 ? col[2] : '#c9d2f7'); }
