@@ -35,10 +35,10 @@ export async function quick(g, pids, seconds) {
     const a = await counters(g), from = await threads(pids);
     await sleep(seconds * 1000);
     const to = await threads(pids), b = await counters(g), s = to.at - from.at, load = {}, names = {};
-    const drawn = Number((/Total frames rendered: (d+)/.exec(await shell(`dumpsys gfxinfo ${APP}`)) || [])[1]) / s;
+    const drawn = Number((/Total frames rendered: (\d+)/.exec(await shell(`dumpsys gfxinfo ${APP}`)) || [])[1]) / s;
     await g.ev(`(()=>{const p=window.__gaps={n:0,slow:0,stuck:0,worst:0,off:false,from:performance.now()};let last=0;const f=(t)=>{if(p.off)return;if(last){const d=t-last;p.n++;if(d>34)p.slow++;if(d>100)p.stuck++;p.worst=Math.max(p.worst,d)}last=t;requestAnimationFrame(f)};requestAnimationFrame(f)})()`);
     const gpu = [];
-    for (const end = Date.now() + Math.max(4, seconds / 2) * 1000; Date.now() < end; await sleep(900)) { const [on, all] = (await shell('cat /sys/class/kgsl/kgsl-3d0/gpubusy; cat /sys/class/kgsl/kgsl-3d0/gpuclk')).trim().split(/s+/).map(Number); if (all) gpu.push(on / all); }
+    for (const end = Date.now() + Math.max(4, seconds / 2) * 1000; Date.now() < end; await sleep(900)) { const [on, all] = (await shell('cat /sys/class/kgsl/kgsl-3d0/gpubusy; cat /sys/class/kgsl/kgsl-3d0/gpuclk')).trim().split(/\s+/).map(Number); if (all) gpu.push(on / all); }
     const gaps = await g.ev('(()=>{const p=__gaps,s=(performance.now()-p.from)/1e3;p.off=true;return{fps:p.n/s,slow:p.slow/s*60,stuck:p.stuck/s*60,worst:p.worst}})()');
     for (const [id, t] of to.out) { const was = from.out.get(id), ms = (t.ms - (was ? was.ms : 0)) / s, k = kind(t); load[k] = (load[k] || 0) + ms; if (ms > 4) names[`${t.which ? 'page' : 'app'}/${t.name}`] = (names[`${t.which ? 'page' : 'app'}/${t.name}`] || 0) + ms; }
     const time = to.clocks.map(([khz, t], i) => [khz, t - from.clocks[i][1]]);
