@@ -14,7 +14,7 @@ import { answer, GAME, GAME_PATH, startScripts } from './files.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '../..');
 const ADB = [process.env.BENCH_ADB, path.join(process.env.ANDROID_HOME || path.join(process.env.LOCALAPPDATA || '', 'Android/Sdk'), 'platform-tools/adb.exe')].find((f) => f && fs.existsSync(f)) || 'adb';
 const APK = path.join(ROOT, 'app/build/outputs/apk/debug/app-debug.apk');
-const NAMES = 'com.mcpeyen.unofficialmilkywayidle', APP = NAMES + '.trial'; // never the .dev app: somebody may be using that one
+export const NAMES = 'com.mcpeyen.unofficialmilkywayidle', APP = NAMES + '.trial'; // never the .dev app: somebody may be using that one
 const MAIN = `${APP}/${NAMES}.MainActivity`;
 const PORT = Number(process.env.BENCH_PORT) || 4401;
 const OUT = path.join(HERE, 'out/phone');
@@ -33,7 +33,7 @@ async function adb(...args) {
     }
     return run(['-s', serial, ...args]);
 }
-const shell = async (command) => (await adb('shell', command)).toString().replace(/\r/g, '');
+export const shell = async (command) => (await adb('shell', command)).toString().replace(/\r/g, '');
 
 /** The app's views with their place on the screen. Works while the page moves, which uiautomator does not. */
 async function views() {
@@ -92,9 +92,9 @@ async function install() {
 /**
  * Starts the app from scratch, waits for its offline screen, puts the made-up server behind its page and presses Retry.
  * What comes back works like open() of bench.mjs, only that fingers, Back and the keyboard are the phone's own.
- * effects: false starts without userscripts. motion: true shows the page's animations even if the phone has them switched off. settings: the app's own, by their keys in AppSettings.kt.
+ * effects: false starts without userscripts. scripts: files to run instead of the app's own, to compare versions without a build. motion: true shows the page's animations even if the phone has them switched off. settings: the app's own, by their keys in AppSettings.kt.
  */
-export async function start({ page = '', effects = true, settings = {}, action, storage, lang, patch, motion = false, onOffline } = {}) {
+export async function start({ page = '', effects = true, scripts = [], settings = {}, action, storage, lang, patch, motion = false, onOffline } = {}) {
     if (!await offline()) throw new Error('The phone is online. This is for a phone without network, so that nothing can reach the game.');
     await install();
     await shell(`am force-stop ${APP}; pm clear ${APP}`);
@@ -103,6 +103,7 @@ export async function start({ page = '', effects = true, settings = {}, action, 
     await run(['-s', serial, 'exec-in', `run-as ${APP} sh -c 'mkdir -p shared_prefs; cat > shared_prefs/app_settings.xml'`], `<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>${wanted.join('')}</map>\n`);
     await shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard');
     const before = await sandboxes();
+    if (scripts.length) effects = false;
     const front = () => shell(`am start -n ${MAIN} ${effects ? '-a android.intent.action.MAIN -c android.intent.category.LAUNCHER' : `-a ${NAMES}.WITHOUT_SCRIPTS`}`);
     await front();
     const wait = async (what, test, ms = 15000) => { for (const end = Date.now() + ms; ;) { const got = await test(); if (got) return got; if (Date.now() > end) throw new Error('Waited in vain for ' + what); await sleep(150); } };
@@ -112,7 +113,7 @@ export async function start({ page = '', effects = true, settings = {}, action, 
     if (onOffline) await onOffline();
     await adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
 
-    const errors = [], blocked = [], log = [], waiting = new Map();
+    const errors = [], blocked = [], log = [], waiting = new Map(), hears = new Map();
     let busy = 0, last = Date.now(), closed = false, id = 0, lost = null, view = 'phone', place = null;
     const target = await wait('the page', async () => (await fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json()).catch(() => [])).find((t) => t.type === 'page' && t.webSocketDebuggerUrl));
     const socket = new WebSocket(target.webSocketDebuggerUrl);
@@ -140,6 +141,7 @@ export async function start({ page = '', effects = true, settings = {}, action, 
         if (call) { waiting.delete(to); if (error) call.reject(new Error(`${call.method}: ${error.message}`)); else call.resolve(result); }
         else if (method === 'Fetch.requestPaused') serve(params);
         else if (method === 'Runtime.consoleAPICalled') { const words = params.args.map((a) => a.value ?? a.description ?? '').join(' '); log.push(`${params.type}: ${words}`); if (params.type === 'error') problem(words, params.stackTrace); }
+        else if (hears.has(method)) hears.get(method)(params);
         else if (method === 'Runtime.exceptionThrown') { const d = params.exceptionDetails; problem((d.exception && d.exception.description) || d.text, d.stackTrace, d.url); }
     };
 
@@ -166,6 +168,8 @@ export async function start({ page = '', effects = true, settings = {}, action, 
         ev, settle, errors, blocked, log, native: [], send: s, pid, views, front,
         get view() { return view; },
         get ours() { return errors.filter((e) => /\[MWI app\]/.test(e.text)); },
+        /** For one kind of message of DevTools */
+        on: (method, fn) => hears.set(method, fn),
         /** The process that runs the page */
         async renderer() { return (await sandboxes()).filter((p) => !before.includes(p)).pop(); },
         async tap(what) { const [x, y] = await onScreen(what); await shell(`input tap ${x} ${y}`); await settle(120); },
@@ -201,7 +205,7 @@ export async function start({ page = '', effects = true, settings = {}, action, 
     try {
         // Fetch.enable comes first: from then on the page only gets what serve() gives it
         await Promise.all([s('Fetch.enable', { patterns: [{ urlPattern: '*' }] }), s('Page.enable'), s('Runtime.enable')]);
-        for (const source of startScripts({ inApp: true, action, storage, lang, patch })) await s('Page.addScriptToEvaluateOnNewDocument', { source });
+        for (const source of startScripts({ inApp: true, scripts, action, storage, lang, patch })) await s('Page.addScriptToEvaluateOnNewDocument', { source });
         if (motion) await s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
         errors.length = 0;
         const began = Date.now();
@@ -316,7 +320,7 @@ async function drawn() {
     return { frames: num(/Total frames rendered: (\d+)/), slow: over(33), stuck: over(100), p50: num(/50th percentile: (\d+)ms/), p95: num(/95th percentile: (\d+)ms/) };
 }
 
-const SCENES = {
+export const SCENES = {
     fight: (g) => g.goto('combat'),
     skill: async (g) => { await g.goto('milking'); await g.ev('void setInterval(()=>__bench.finish(),6000)'); },
     float: async (g) => { await g.goto('combat'); await sleep(1500); await g.home(); await g.until('document.documentElement.classList.contains("mwa-float")', 6000).catch(() => { throw new Error('The floating window did not start'); }); },
