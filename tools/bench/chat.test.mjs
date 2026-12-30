@@ -70,6 +70,7 @@ bench('unread: whispers and mentions as a number, the rest as a dot', { view: 'p
     await none('general', 'talking about @Benchytwo');
     await say(g, 'trade', 'hi @benchy, still there?'); assert.equal((await state(g)).badge, '1');
     await say(g, 'whisper', 'psst'); assert.deepEqual(await state(g), { isOpen: false, unread: 2, hasNew: true, badge: '2' });
+    await g.settle(400); // it slides in
     const bar = await g.box('#mwa-bar'), line = await g.box('#mwa-whisper');
     assert.ok(line.y + line.h < bar.y && line.h >= 44, JSON.stringify(line));
     // A message taken back does not count any more

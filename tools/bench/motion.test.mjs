@@ -157,7 +157,7 @@ test('motion', { concurrency: 3 }, async (t) => {
             await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await g.settle(300); await quiet('calm');
             await g.tap('.mwa-more'); assert.ok(await g.box('#mwa-sheet .panel')); await g.back(); assert.equal(await none(g), true);
             await g.send('Emulation.setEmulatedMedia', { features: [] }); await g.settle(300); assert.equal(await health(), true);
-            await g.configure({ mobileView: false }); await quiet('frame'); await g.configure({ mobileView: true }); assert.equal(await health(), true);
+            await g.configure({ mobileView: false }); assert.equal(await health(), false); assert.equal(await g.ev(`document.querySelectorAll('#mwa-mark,#mwa-bar').length`), 0); await g.configure({ mobileView: true }); assert.equal(await health(), true);
             await g.ev('__mwiApp.floating(true)'); await g.settle(400); await quiet('float'); await g.ev('__mwiApp.floating(false)'); await g.settle(400); assert.equal(await health(), true);
             await g.goto('milking'); await left(g); assert.equal(await key(g), 'combat');
             for (const view of ['fold', 'tablet']) { await g.turn(view); await g.settle(300); assert.equal(await health(), false, view); }
