@@ -59,11 +59,12 @@
     // ── the game's fold ──
     const isFolded = () => !!$(cls('GamePage_chatCollapsed'));
     const whisperTab = () => $$(`${PANEL} ${TABS} [role="tab"]`).slice(isModerator ? -2 : -1)[0];
-    /** A click anywhere in the chat makes the game note the whispers as read while their tab is the open one */
-    const wouldRead = () => { const tab = whisperTab(); return !!tab && tab.getAttribute('aria-selected') === 'true' && !!$('.MuiBadge-badge:not(.MuiBadge-invisible)', tab); };
-    function fold(want, isAsked) {
+    /** A click anywhere in the chat, also in a window it has opened, makes the game note the whispers as read while their tab is the open one */
+    const wouldRead = readsWhispers = () => { const tab = whisperTab(); return !!tab && tab.getAttribute('aria-selected') === 'true' && !!$('.MuiBadge-badge:not(.MuiBadge-invisible)', tab); };
+    /** event: the player's own tap on the button for the chat */
+    function fold(want, event) {
         const button = chatToggle();
-        if (!button || isFolded() === want || (!isAsked && wouldRead())) return;
+        if (!button || isFolded() === want || (!event?.isTrusted && wouldRead())) return;
         isOurs = true;
         try { press(button); } finally { isOurs = false; }
     }
@@ -88,7 +89,7 @@
         onMove(p) {
             if (p > 0 === isUp) return;
             isUp = p > 0;
-            if (isUp) { fold(false, isTapped()); followList(); toEnd(); }
+            if (isUp) { fold(false); followList(); toEnd(); }
         },
         onTurn(isOpen) {
             const input = field();
@@ -127,12 +128,12 @@
     const count = el('i', 'mwa-badge'), button = el('button', 'mwa-chat');
     button.type = 'button';
     button.append(lineIcon(CHAT_ICON), el('span', '', T('Chat', '聊天')), count);
-    button.addEventListener('click', guard(() => { buzz('tap'); chat.toggle(); }));
+    button.addEventListener('click', guard((event) => { buzz('tap'); chat.toggle(event); }));
 
     const chat = app.chat = {
-        open() { if (isOn) sheet.open(); else if (!chatOpen()) press(chatToggle()); },
-        close() { if (isOn) sheet.close(); else if (chatOpen()) press(chatToggle()); },
-        toggle() { if (chat.isOpen) chat.close(); else chat.open(); },
+        open(event) { fold(false, event); if (isOn) sheet.open(); },
+        close(event) { if (isOn) sheet.close(); else fold(true, event); },
+        toggle(event) { if (chat.isOpen) chat.close(event); else chat.open(event); },
         get isOpen() { return isOn ? sheet.isOpen : chatOpen(); },
         /** Whispers and mentions */
         get unread() { return isOn ? personal.size : 0; },
@@ -186,7 +187,7 @@
     let peekTimer = 0;
     peek.id = 'mwa-whisper'; peek.type = 'button';
     peek.append(lineIcon(CHAT_ICON), who, what);
-    peek.addEventListener('click', guard(() => { buzz('tap'); chat.open(); const tab = whisperTab(); if (tab) press(tab); }));
+    peek.addEventListener('click', guard((event) => { buzz('tap'); chat.open(event); const tab = whisperTab(); if (tab && event.isTrusted) press(tab); })); // this one is meant to mark them as read
     function showPeek(m) {
         if (!isOn || document.hidden) return;
         const text = String(m.m).replace(/\{\{\w+\}\}/g, '…');

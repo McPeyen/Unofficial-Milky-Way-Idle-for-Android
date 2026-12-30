@@ -68,11 +68,12 @@
 
     // ── swiping to the pin next door ──
     const EDGE = 32; // belongs to Android's back gesture
+    const TAP = 6; // px a finger wanders in a tap. Below that the browser is not told anything, or the tap would be lost
     const START = 12; // px within which it has to be clear that this is a swipe
     const HOLD = 350; // ms after which the finger wants something else
     const STAGE = 32; // px by which Living Combat's canvas hangs over the edge of a fight. There is nothing to see there.
     const OWN_USE = `input,textarea,select,[contenteditable],[draggable="true"],[role="slider"],${cls('TabsComponent_tabsContainer')}`;
-    const OVER = `.MuiModal-root,.MuiTooltip-popper:has(button),${['_modalContainer', '_modalWrapper'].map(cls)}`; // a mere hint is not in the way
+    const OVER = `.MuiModal-root,.MuiTooltip-popper:has(button),${MENU},${WINDOWS},${cls('_modalWrapper')}`; // a mere hint is not in the way
     let pulled = null, main = null;
 
     /** Does anything between the finger and the page move sideways itself? */
@@ -107,7 +108,7 @@
         if (event.touches.length !== 1) { drop(true); return; }
         const t = event.touches[0], dx = t.clientX - p.x, dy = Math.abs(t.clientY - p.y), far = Math.abs(dx);
         if (!p.isOurs) {
-            if (far < 3 && dy < 3) return;
+            if (far < TAP && dy < TAP) return;
             const isClear = far > dy * 1.5 && event.cancelable && event.timeStamp - p.since < HOLD;
             if (!isClear || (!p.isFree && isTaken(p.target))) { drop(true); return; }
             p.isFree = true;
@@ -142,9 +143,12 @@
         if ($$('.MuiTooltip-popper').some(shown)) escape(document); // a slow finger brings up the game's tooltip for what is under it
         const next = nextTo(p), way = Math.sign(p.dx), far = Math.abs(p.dx);
         if (isOn && p.shift) run(p.page, [{ transform: `translateX(${p.shift}px)` }, { transform: 'none' }], 180); // the next page takes over if there is one
-        if (!isOff && next && (far > 72 || (far > 20 && p.speed * way > 0.4))) { expect(-way); go(next); }
+        if (isOff || !next || !(far > 72 || (far > 20 && p.speed * way > 0.4))) return;
+        if (p.page !== pageNow() || topLayer()) return; // something else has come up under the finger
+        expect(-way); goTo(next.key);
     }
     const onTouch = guard(touched), onPull = guard(pull), ask = () => {};
+    onInterrupt(() => drop(true));
     /** The browser asks us before it scrolls only where a listener for moves is there from the start. That costs a moment, so only while swiping is possible. */
     function listen(next) {
         if (next === main) return;

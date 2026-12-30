@@ -76,12 +76,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scripts: ScriptRepository
     private lateinit var alerts: ShellAlerts
     private val queueAlarms by lazy { QueueAlarms(this) }
-    private var queueCharacter: Long? = null
+    private val live = LiveGame(SystemClock::elapsedRealtime)
     private lateinit var sounds: GameSounds
     private var gameShowing = false
     private var watchable = false
     /** The colour of the page's own header line and bar, when it shows them */
     private var pageBar: Int? = null
+    /** The page has its layout for a phone on its side. An old page view, or one that misses a part, keeps the game's own. */
+    private var pageTheatre = false
     private var hidesStatusBar = false
     private var opening = false
     private var prompting = false
@@ -192,7 +194,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        queueAlarms.stopped(queueCharacter)
+        queueAlarms.stopped(live.character)
         super.onStop()
     }
 
@@ -394,9 +396,12 @@ class MainActivity : AppCompatActivity() {
     private fun js(code: String) { webView?.evaluateJavascript(code, null) }
 
     private fun resetPage() {
+        live.character?.let { queueAlarms.stopped(it) } // its connection ends here
+        live.lost()
         gameShowing = false
         watchable = false
         pageBar = null
+        pageTheatre = false
         soundOfferUntil = 0L
         updateFloating()
         applyBars()
@@ -426,6 +431,7 @@ class MainActivity : AppCompatActivity() {
             }
             "bar" -> {
                 pageBar = message.optString("color").takeIf { COLOR.matches(it) }?.let(Color::parseColor)
+                pageTheatre = message.optBoolean("theatre")
                 applyBars()
             }
             "watch" -> {
@@ -440,7 +446,7 @@ class MainActivity : AppCompatActivity() {
                 val snapshot = QueueSnapshot.parse(message, System.currentTimeMillis()) ?: return
                 val uri = webView?.url?.let(Uri::parse) ?: return
                 if (uri.path != "/game" || uri.getQueryParameter("characterId")?.toLongOrNull() != snapshot.characterId) return
-                if (queueAlarms.updated(snapshot, message.optBoolean("synced"))) queueCharacter = snapshot.characterId
+                if (queueAlarms.updated(snapshot, message.optBoolean("synced"))) live.heard(snapshot.characterId)
             }
             "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
                 message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
@@ -505,7 +511,7 @@ class MainActivity : AppCompatActivity() {
                 else -> return
             }
             settings.lastGame = url.takeIf { id != null }
-            if (queueCharacter != id) queueCharacter = null
+            if (live.character != id) live.lost()
             queueAlarms.selected(id)
         }
 
@@ -713,8 +719,7 @@ class MainActivity : AppCompatActivity() {
     private fun setFloating(on: Boolean) {
         if (on == overlay.floating) return
         overlay.floating = on
-        (application as McMilkyWayIdle).floating = on
-        if (on) queueAlarms.stopped(queueCharacter) // nobody is looking at the app itself any more
+        if (on) queueAlarms.stopped(live.character) else queueAlarms.refresh() // nobody is looking at the app itself any more, or somebody is again
         floatPage()
         if (on) {
             container.updatePadding(0, 0, 0, 0)
@@ -747,7 +752,7 @@ class MainActivity : AppCompatActivity() {
         root.setBackgroundColor(pageBar ?: settings.theme.bar)
         val screen = resources.configuration
         val isLow = screen.orientation == Configuration.ORIENTATION_LANDSCAPE && screen.smallestScreenWidthDp < 480
-        val hide = isLow && settings.frame && gameShowing && !overlay.floating
+        val hide = isLow && settings.frame && gameShowing && pageTheatre && !overlay.floating
         if (hide == hidesStatusBar) return
         hidesStatusBar = hide
         WindowCompat.getInsetsController(window, root).apply {

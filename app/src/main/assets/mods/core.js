@@ -64,6 +64,7 @@ whenRoot(() => new MutationObserver(soon).observe(document.documentElement, { ch
 // The game's server messages, read as the game reads them. Nothing is ever sent.
 const GAME_SOCKET = /^wss?:\/\/api(-test)?\.milkywayidle(cn)?\.com\/ws/;
 const listeners = {};
+let heardAt = 0; // the last message of any kind, on the clock of Date.now(), which goes on while the phone sleeps
 const onMessage = (type, fn) => { (listeners[type] = listeners[type] || []).push(guard(fn)); };
 (() => {
     const seen = new WeakSet(), desc = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data'), read = desc.get;
@@ -73,7 +74,7 @@ const onMessage = (type, fn) => { (listeners[type] = listeners[type] || []).push
             try {
                 const socket = this.currentTarget || this.target;
                 if (typeof value === 'string' && !seen.has(this) && socket && typeof socket.url === 'string' && GAME_SOCKET.test(socket.url)) {
-                    seen.add(this);
+                    seen.add(this); heardAt = Date.now();
                     const m = /"type"\s*:\s*"([a-z_]+)"/.exec(value.slice(0, 120)), fns = m && listeners[m[1]];
                     if (fns) setTimeout(guard(() => { const msg = JSON.parse(value); for (const fn of fns) fn(msg); }), 0);
                 }
@@ -91,13 +92,13 @@ const onBack = (fn, z = 160) => backHandlers.push({ run: guard(fn), z });
 const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
 /**
  * Presses something of the game's. Whatever the game sends within moments of a scripted click, without a real tap, it marks
- * as automated, and rightly so. Where opening something asks the server, we therefore only press inside a real tap: see
- * isTapped() and QUIET in layout.js. tools/bench/tap.test.mjs keeps watch.
+ * as automated, and rightly so. What asks the server is therefore only pressed in answer to the player's own event for
+ * exactly that, which is passed along: see go() and QUIET in layout.js. docs/what-we-press.md lists every press,
+ * tools/bench/tap.test.mjs keeps watch.
  */
 const press = (e) => { if (typeof e.click === 'function') e.click(); else e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); };
-let tappedAt = -1e4;
-addEventListener('click', (event) => { if (event.isTrusted) tappedAt = performance.now(); }, true);
-const isTapped = () => performance.now() - tappedAt < 90;
+/** New contents. replaceChildren() came with Chrome 86. */
+const refill = (e, ...nodes) => { e.textContent = ''; e.append(...nodes); };
 
 /** The game's dialogs and item menus come from a library that closes the top one on Escape. For a question that means no. */
 const escape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
@@ -106,10 +107,15 @@ const escape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { k
 // The one place that knows. Back, the finger on a sheet, a tap beside it and the sheets themselves all ask here.
 const MENU = '.MuiTooltip-popperInteractive:has(>.MuiTooltip-tooltip>*)'; // choices; plain information is not interactive
 const NOTE = `.MuiTooltip-popper:not(${MENU})`;
+/** The same as NOTE without :has(), which throws in page views older than Chrome 105. Back needs this one. */
+const isInfo = (e) => e.matches('.MuiTooltip-popper') && !(e.matches('.MuiTooltip-popperInteractive') && $(':scope>.MuiTooltip-tooltip>*', e));
 const WINDOWS = ['_modalContainer', '_marketplaceModalContainer', 'QuestModal_open'].map(cls).join();
 const layers = []; // our open sheets: { find, close }, see slider()
 const leaving = new Set(); // still sliding out, but no longer there for anybody who asks
 let slideOut = null; // (layer) => true: dialogs.js lets the game's own slide out before they are closed
+let readsWhispers = () => false; // chat.js: would a click in the game's chat mark whispers as read just now?
+/** A window of the chat passes clicks on to the chat. While that would mark whispers as read, only the player's own tap closes it. */
+const isPlayersOwn = (e) => !!e.closest(cls('Chat_chat')) && readsWhispers();
 
 /** The z-indexes from the outside in: what is nested in a window lies over it, whatever its own number says */
 const heightOf = (e) => { const z = []; for (let n = e; n && n !== document.body; n = n.parentElement) { const s = getComputedStyle(n), i = parseInt(s.zIndex, 10); if (i && s.position !== 'static') z.unshift(i); } return z; };
@@ -119,7 +125,7 @@ function byHeight(a, b) {
 }
 /** What lies over the page, lowest first: { e, z, own, isNote }. own is the entry in layers for a sheet of ours. A note explains something and covers nothing. */
 function openLayers() {
-    const game = $$(`.MuiModal-root,.MuiTooltip-popper,${WINDOWS}`).filter((e) => !leaving.has(e) && shown(e)).map((e) => ({ e, isNote: e.matches(NOTE) }));
+    const game = $$(`.MuiModal-root,.MuiTooltip-popper,${WINDOWS}`).filter((e) => !leaving.has(e) && shown(e)).map((e) => ({ e, isNote: isInfo(e) }));
     const ours = layers.map((own) => ({ e: own.find(), own })).filter(({ e }) => e);
     return [...game, ...ours].map((layer) => Object.assign(layer, { z: heightOf(layer.e) })).sort(byHeight);
 }
@@ -128,6 +134,7 @@ const topLayer = () => openLayers().filter((layer) => !layer.isNote).pop();
 /** Closes this one and nothing under it, the way the game would */
 function closeLayer({ e, own, isNote }) {
     if (own) { own.close(); return true; }
+    if (isPlayersOwn(e)) return true; // and nothing under it either
     if (isNote) { // Escape would take an open menu along
         const about = e.firstElementChild && $(`[aria-describedby="${CSS.escape(e.id)}"]`);
         if (about) about.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); else escape(document);

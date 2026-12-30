@@ -181,7 +181,7 @@ class ScreensLookTest {
         lateinit var overlay: ShellOverlay
         screen.onActivity {
             it.setContentView(R.layout.activity_main)
-            overlay = ShellOverlay(it.findViewById(R.id.shell_overlay))
+            overlay = ShellOverlay(it.findViewById(R.id.root))
             overlay.fit(insets(it.window.decorView))
             overlay.loading(R.string.shell_loading_scripts)
         }

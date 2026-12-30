@@ -8,6 +8,7 @@ const framed = () => config.frame !== false && canFrame;
 /** A phone on its side. Asks for the height of the screen, because the keyboard makes any page low. */
 const SIDEWAYS = matchMedia('(min-width:35rem) and (max-device-height:30rem)');
 const sideways = () => framed() && SIDEWAYS.matches;
+const hasTheatre = () => document.documentElement.classList.contains('mwa-f-theatre'); // the bar stands upright there, see theatre.js
 
 // A sheet belongs to the page it was opened on. Whatever leads to another one, from inside it or from above, closes it.
 // The market also changes its item without a new page; the window it opens over
@@ -22,18 +23,26 @@ addStyle('mwa-frame', `
     .mwa-grip::before{content:"";width:2.25rem;height:.25rem;border-radius:1rem;background:var(--color-midnight-100,#454771)}
 `);
 
-// The phone's own bars run on in the colour of ours, whatever the theme makes of it
-let barColor;
-watch(() => {
-    const ours = $('#mwa-top') || (hasTheatre() ? $('#mwa-bar') : null);
+// The phone's own bars run on in the colour of ours, whatever the theme makes of it, and its status bar goes while the theatre is on
+let barTold;
+function tellBar() {
+    const theatre = hasTheatre(), ours = $('#mwa-top') || (theatre ? $('#mwa-bar') : null);
     const color = ours ? '#' + (getComputedStyle(ours).backgroundColor.match(/\d+/g) || []).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('') : '';
-    if (color !== barColor) { barColor = color; post('bar', { color }); }
-});
+    if (color + theatre !== barTold) { barTold = color + theatre; post('bar', { color, theatre }); }
+}
+watch(tellBar);
+onConfig(() => { if (barTold === undefined) return; barTold = undefined; tellBar(); }); // the app sends its settings when it has forgotten about the page
 
 const VEIL = 0.62; // how dark the page behind an open sheet gets
 const STIFF = 420, DAMP = 2 * Math.sqrt(STIFF); // a spring that never overshoots
 const FLING = 0.9; // sheets a second: faster than this, the direction decides and not the place
 const SLACK = 8; // px a finger may wander before it means something
+const NEARLY = 0.15; // so far open a sheet is as good as gone, and what is behind it can be touched again
+
+/** For what follows a finger: another app, a turned phone or the keyboard cuts that short, and where it began means nothing any more */
+const interrupted = [], onInterrupt = (fn) => interrupted.push(guard(fn)), interrupt = () => { for (const fn of interrupted) fn(); };
+for (const type of ['blur', 'resize']) addEventListener(type, interrupt);
+document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(); });
 
 /**
  * Makes an element a sheet that slides in from a side and follows the finger. Pulling it back closes it; lists inside it
@@ -61,7 +70,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
             e.style.visibility = p > 0 ? 'visible' : 'hidden';
             e.style.willChange = p > 0 && p < 1 ? 'transform' : '';
         }
-        veil.style.opacity = p * VEIL;
+        veil.style.opacity = p * VEIL; veil.style.pointerEvents = goal || p > NEARLY ? '' : 'none';
         if (p > 0 && !veil.isConnected) { veil.style.zIndex = z - 1; document.body.append(veil); } else if (!p) veil.remove();
         if (onMove) onMove(p);
     }
@@ -84,7 +93,6 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         if (to) addEventListener('touchmove', move, { passive: false }); // only now: it makes the page wait before it scrolls
         cancelAnimationFrame(raf); raf = 0;
         if (calm()) rest(); else { last = performance.now(); raf = requestAnimationFrame(step); }
-        veil.style.pointerEvents = to ? '' : 'none'; // what is on its way out is not in the way
         if (isTurn && onTurn) onTurn(goal === 1);
     }
 
@@ -99,9 +107,11 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         }
         return false;
     }
+    /** Back to where it was before the finger came */
+    function giveUp() { const was = drag; drag = null; if (was?.isOurs) { speed = 0; glide(goal); } }
+    onInterrupt(giveUp);
     const begin = guard((event) => {
-        if (drag?.isOurs) glide(goal);
-        drag = null;
+        giveUp();
         if (event.touches.length !== 1) return;
         const sheet = find(), t = event.touches[0], opens = !goal && opener && event.target.closest && event.target.closest(opener);
         if (!sheet || !(opens || (goal && (sheet.contains(event.target) || event.target === veil) && topLayer()?.own === layer))) return;
@@ -125,6 +135,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         paint();
     }
     const end = guard((event) => {
+        if (event.type === 'touchcancel') { giveUp(); return; }
         const was = drag; drag = null;
         if (!was || !was.isOurs) return;
         if (event.timeStamp - was.when > 80) speed = 0; // held still before letting go
@@ -178,7 +189,7 @@ addEventListener('touchend', guard((event) => {
     if (!event.isTrusted) return;
     tapped = null;
     if (!was || !t || event.timeStamp - was.when > 150 || Math.hypot(t.clientX - was.x, t.clientY - was.y) > SLACK) return;
-    if (!was.target.closest || was.target.closest('input,textarea,select,button,a,[role="button"],[role="tab"],[role="option"],[role="menuitem"],[aria-roledescription]') || !topLayer()) return;
+    if (!was.target.closest || was.target.closest('input,textarea,select,button,a,[role="button"],[role="tab"],[role="option"],[role="menuitem"],[aria-roledescription],[class*="_dragHandle__"]') || !topLayer()) return;
     const again = (type) => { if (was.target.isConnected) was.target.dispatchEvent(Object.assign(new TouchEvent(type, { bubbles: true }), { isRepeat: true })); };
     setTimeout(() => { again('touchstart'); setTimeout(again, 20, 'touchend'); });
 }), { passive: true, capture: true });
