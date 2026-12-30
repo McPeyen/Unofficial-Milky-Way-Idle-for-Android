@@ -30,8 +30,8 @@ addStyle('mwa-layout', `
         html.mwa-nav ${cls('GamePage_contentPanel')}{min-width:0!important}
         html.mwa-nav #mwa-bar{display:flex;position:fixed;left:0;right:0;bottom:0;height:var(--mwa-bar);z-index:150;background:var(--color-midnight-700,#20212f);border-top:1px solid var(--color-midnight-400,#323450)}
         html.mwa-nav.mwa-typing #mwa-bar{display:none}
-        #mwa-bar button{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.125rem;position:relative;color:var(--color-neutral-400,#a1a1a1);font-size:.6875rem;line-height:1;transition:color .15s}
-        #mwa-bar button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .125rem}
+        #mwa-bar button{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;position:relative;color:var(--color-neutral-400,#a1a1a1);font-size:.6875rem;line-height:1;transition:color .15s}
+        #mwa-bar button span{max-width:100%;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .125rem}
         #mwa-bar button .mwa-icon{transition:transform .18s cubic-bezier(.3,1.6,.6,1)}
         #mwa-bar button:active .mwa-icon{transform:scale(.86)}
         #mwa-bar button.on{color:#fff}

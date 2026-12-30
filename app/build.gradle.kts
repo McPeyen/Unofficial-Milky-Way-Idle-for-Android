@@ -20,7 +20,8 @@ android {
     buildTypes {
         debug {
             // Installs next to the released app instead of clashing with its signature and data
-            applicationIdSuffix = ".dev"
+            // -PdevName=trial makes a second one, for tests on a phone where the .dev app is in use
+            applicationIdSuffix = "." + (findProperty("devName") ?: "dev")
             versionNameSuffix = "-dev"
         }
         release {

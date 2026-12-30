@@ -45,7 +45,7 @@ async function launch() {
             const gone = new Promise((r) => child.once('exit', r));
             send('Browser.close').catch(() => 0);
             await Promise.race([gone, sleep(3000)]); kill(); process.off('exit', kill);
-            for (let i = 0; i < 10; i++) try { fs.rmSync(dir, { recursive: true, force: true }); break; } catch { await sleep(200); }
+            for (let i = 0; i < 25; i++) try { fs.rmSync(dir, { recursive: true, force: true }); break; } catch { await sleep(200); }
         },
     };
 }
