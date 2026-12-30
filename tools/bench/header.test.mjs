@@ -105,6 +105,21 @@ test('header', { concurrency: 3 }, async (t) => {
             assert.equal((await g.box('GamePage_headerPanel')).h, 44);
             await g.goto('marketplace'); assert.equal((await g.box('#mwa-top')).h, 44);
         }),
+        on('goes with the game, comes back with the next character, and marks news', { view: 'small', page: 'milking' }, async (g) => {
+            const { characterData } = await import('./world.mjs');
+            assert.equal(await g.box('#mwa-top .news'), null);
+            await g.say({ type: 'quests_updated', endCharacterQuests: characterData().characterQuests.map((q) => ({ ...q, status: '/quest_status/completed', currentCount: q.goalCount })) }); await g.settle(300);
+            assert.ok(await g.box('#mwa-top .news'));
+            await g.ev(`document.querySelector('#mwa-top b').textContent='A name much longer than any phone is wide, and then some more'`); // the rest stays in sight
+            assert.ok((await g.box('#mwa-top .purse')).x + (await g.box('#mwa-top .purse')).w <= 360);
+            assert.ok((await g.box('#mwa-top .left')).w > 30);
+            await g.goto('avatar');
+            await g.ev(`[...document.querySelectorAll('[class*="Header_avatarMenu__"] button')].find(b=>b.textContent==='Switch Character').click()`);
+            await g.until(`!!document.querySelector('[class*="CharacterSelectPage_"]')&&!document.getElementById('mwa-top')&&!document.documentElement.classList.contains('mwa-f-head')`);
+            await g.until(`!!document.querySelector('[class*="CharacterSelectPage_"] a[href*="/game"]')`);
+            await g.ev(`document.querySelector('[class*="CharacterSelectPage_"] a[href*="/game"]').click()`);
+            await g.until(`(document.querySelector('#mwa-top b')||{}).textContent==='Holy Cow'`);
+        }),
         ...['fold', 'tablet'].map((view) => on('unchanged: ' + view, { view, page: 'milking' }, async (g) => {
             const boxes = `JSON.stringify([...document.querySelectorAll('[class*="GamePage_headerPanel__"],[class*="GamePage_headerPanel__"] *,[class*="GamePage_mainPanel__"]')].filter(e=>!e.closest('svg')&&!/ProgressBar_innerBar__/.test(e.className)).map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}))`;
             const withFrame = await g.ev(boxes);

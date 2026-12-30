@@ -102,8 +102,8 @@ function avatarPicture(layers) {
     for (const { href, small } of layers) box.append(spriteIcon(href, small ? 'small' : 'whole'));
     return box;
 }
-/** Lets a bar (full width, transform-origin left) run along with status.progress. One animation per turn, no work in between. */
 const barRuns = new WeakMap();
+/** Lets a bar (full width, transform-origin left) run along with status.progress. One animation per turn, no work in between. */
 function runBar(fill, progress) {
     const key = JSON.stringify(progress);
     if (barRuns.get(fill) === key) return;
