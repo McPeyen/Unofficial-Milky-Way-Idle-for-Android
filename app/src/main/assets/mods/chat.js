@@ -12,7 +12,7 @@
         html.mwa-f-chat{--mwa-chat-end:var(--mwa-bar,0rem)}
         html.mwa-f-chat.mwa-f-theatre{--mwa-chat-end:0rem}
         ${on}${cls('GamePage_mainPanel')}{height:100%!important}
-        ${on}${cls('GamePage_middlePanel')}>[class*="gutter-vertical"]{display:none}
+        ${on}${cls('GamePage_middlePanel')}>.gutter{display:none}
         ${on}${PANEL}{--font-size-base:.8125rem;position:fixed;z-index:${Z};left:0;right:0;bottom:var(--mwa-chat-end);width:auto;height:72%!important;min-height:0;max-height:calc(100% - var(--mwa-chat-end) - 3rem);box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;visibility:hidden;touch-action:none;background:var(--color-midnight-700,#20212f);border-radius:1rem 1rem 0 0;box-shadow:0 0 0 1px var(--color-midnight-400,#323450)}
         ${on}${PANEL}::before{content:"";flex:none;width:2.25rem;height:.25rem;margin:.5rem auto .375rem;border-radius:1rem;background:var(--color-midnight-100,#454771)}
         ${on}${cls('Chat_chat')}{flex:1;height:auto;min-height:0;background:none}

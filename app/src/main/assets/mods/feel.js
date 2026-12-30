@@ -10,6 +10,7 @@ function chooseFeel(m, settings, idle = 0) {
             id = m.style === 'magic' ? 'cast' : m.style === 'ranged' ? 'bow' : m.style === 'smash' ? 'swing_heavy' : 'swing_light';
             break;
         case 'hit':
+            if (!m.style && !m.crit) return; // poison, fire and thorns: seen, not heard
             id = m.crit ? 'crit' : m.style === 'ranged' ? 'hit_arrow' : ['stab', 'smash', 'magic'].includes(m.style) ? 'hit_' + m.style : 'hit_slash';
             priority = m.crit ? 3 : 1;
             if (own) haptic = m.crit ? 'crit' : 'hit';

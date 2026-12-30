@@ -172,3 +172,8 @@ test('offer waits for Living Combat and disappears after 20 seconds, Back or a d
         assert.deepEqual(p.posts, [{ type: 'soundOffered' }, { type: 'soundAnswer', yes: action === 'yes' }]);
     }
 });
+
+test('damage over time makes no sound and no vibration', () => {
+    assert.equal(choose({ kind: 'hit', who: 'me', on: 'foe', style: '' }), undefined);
+    assert.equal(choose({ kind: 'hit', who: 'me', on: 'foe', style: '', crit: true }).id, 'crit');
+});
