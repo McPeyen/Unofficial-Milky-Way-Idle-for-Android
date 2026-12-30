@@ -5,6 +5,9 @@
 * See your action, time left and coins in one line. Tap it for the full header.
 * Open chat over the page and see unread whispers and mentions on the Chat button.
 * Hold a page icon in **More** to put it on the bottom bar.
+* Turn the phone sideways for fights and skill scenes over the whole screen.
+* Reach item menus and dialogs with your thumb: they come up from the bottom.
+* Swipe sideways between the pages on the bottom bar.
 * Watch your character fight and work with Living Combat, built in and on by default.
 * Pick a theme and choose effects for levelling up and finding rare items.
 * Turn on sounds for fights, skills and rewards. Fight vibration has its own switch.
