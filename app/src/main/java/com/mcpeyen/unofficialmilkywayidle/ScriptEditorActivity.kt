@@ -84,10 +84,7 @@ class ScriptEditorActivity : AppCompatActivity() {
         keepCursorAboveKeyboard()
         makeRoomForTyping()
 
-        val restored = savedInstanceState?.getString(KEY_NAME)?.let { name ->
-            ScriptEditorViewModel.Form(name, savedInstanceState.getString(KEY_LINK).orEmpty())
-        }
-        viewModel.load(intent.getStringExtra(EXTRA_FILENAME), restored)
+        viewModel.load(intent.getStringExtra(EXTRA_FILENAME))
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -108,18 +105,11 @@ class ScriptEditorActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         readFields()
-        if (!isFinishing && !isChangingConfigurations) viewModel.saveDraft()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        if (!isFilled) return
-        outState.putString(KEY_NAME, viewModel.form.name.take(MAX_SAVED_LENGTH))
-        outState.putString(KEY_LINK, viewModel.form.link.take(MAX_SAVED_LENGTH))
+        if (!isChangingConfigurations) viewModel.saveDraft()
     }
 
     fun discardChanges() {
-        viewModel.deleteDraft()
+        viewModel.close()
         finish()
     }
 
@@ -242,10 +232,7 @@ class ScriptEditorActivity : AppCompatActivity() {
         /** The script to edit. Without it the editor starts a new one. */
         const val EXTRA_FILENAME = "filename"
 
-        private const val KEY_NAME = "name"
-        private const val KEY_LINK = "link"
         private const val MIN_HEIGHT_WITH_BAR = 260
-        private const val MAX_SAVED_LENGTH = 4000
         private const val MAX_SHOWN_LENGTH = 40_000
         private const val MAX_EDITED_LENGTH = 120_000
         private const val MAX_PASTED_LENGTH = 100_000 // less, so that a script never outgrows the editor by typing on

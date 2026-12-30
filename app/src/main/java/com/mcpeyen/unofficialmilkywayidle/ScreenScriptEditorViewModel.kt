@@ -9,17 +9,20 @@ import androidx.core.util.writeText
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONException
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
 /**
- * Holds the text across rotation. If the whole app is killed in the background, the code comes back from a
- * draft file instead, because it can be larger than the saved instance state allows.
+ * Holds the text across rotation. When the screen goes any other way than by saving or discarding, such as with a tap on a
+ * character's widget or with the whole app, the text comes back from a draft file the next time this script is opened.
  */
 class ScriptEditorViewModel(application: Application) : AndroidViewModel(application) {
     enum class Mode(val canSave: Boolean) {
@@ -61,26 +64,32 @@ class ScriptEditorViewModel(application: Application) : AndroidViewModel(applica
     private var savedForm = Form()
     private var filename: String? = null
     private var draft: AtomicFile? = null
+    private var isClosed = false
 
-    /** [restored] is the name and link typed before the app was killed, or null for a fresh start */
-    fun load(filename: String?, restored: Form?) {
+    fun load(filename: String?) {
         if (draft != null) return
         this.filename = filename
         val draftId = filename?.let { Integer.toHexString(it.hashCode()) } ?: "new"
-        draft = AtomicFile(File(getApplication<Application>().cacheDir, "script_draft_$draftId"))
+        draft = AtomicFile(File(File(getApplication<Application>().noBackupFilesDir, "drafts"), draftId)) // Android may empty the cache
 
         viewModelScope.launch {
             val script = filename?.let { id -> repository.all().firstOrNull { it.filename == id } }
             val code = script?.let { repository.content(it.filename) }.orEmpty()
             savedForm = Form(script?.name.orEmpty(), script?.url.orEmpty(), code)
-            form = restored?.copy(code = readDraft() ?: code) ?: savedForm
-            _mode.value = when {
+            val mode = when {
                 filename == null -> Mode.NEW
                 script == null -> Mode.MISSING
                 script.isBundled -> Mode.BUNDLED
                 script.isCustom -> Mode.CODE
                 else -> Mode.LINK
             }
+            val typed = readDraft()
+            form = when {
+                typed == null || !mode.canSave -> savedForm
+                mode == Mode.LINK -> typed.copy(code = code) // which may have been updated since
+                else -> typed
+            }
+            _mode.value = mode
         }
     }
 
@@ -118,7 +127,7 @@ class ScriptEditorViewModel(application: Application) : AndroidViewModel(applica
             }
             _saveState.value = when (result) {
                 is ScriptResult.Ok -> {
-                    deleteDraft()
+                    close()
                     SaveState.Done
                 }
                 is ScriptResult.Failed -> failure(mode, result)
@@ -137,33 +146,52 @@ class ScriptEditorViewModel(application: Application) : AndroidViewModel(applica
         if (_saveState.value is SaveState.Failed) _saveState.value = SaveState.Idle
     }
 
-    /** Called when the screen goes to the background, where the app can be killed without warning */
+    /** Called when the screen is left, whatever happens to it then */
     fun saveDraft() {
         val file = draft ?: return
+        if (isClosed || _mode.value == null) return
         if (!isDirty) {
             deleteDraft() // One left from an earlier visit would otherwise come back as this visit's text
             return
         }
-        val code = form.code
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                synchronized(file) { file.writeText(code) }
-            } catch (e: IOException) {
-                Log.w("ScriptEditor", "Could not keep a draft", e)
+        val text = JSONObject().put("name", form.name).put("link", form.link).put("code", form.code)
+        viewModelScope.launch {
+            withContext(NonCancellable + Dispatchers.IO) { // the screen may be going for good
+                try {
+                    synchronized(DRAFTS) {
+                        file.baseFile.parentFile?.mkdirs()
+                        file.writeText(text.toString())
+                    }
+                } catch (e: IOException) {
+                    Log.w("ScriptEditor", "Could not keep a draft", e)
+                }
             }
         }
     }
 
-    fun deleteDraft() {
-        val file = draft ?: return
-        synchronized(file) { file.delete() }
+    /** The player is done with this text: it was saved or discarded */
+    fun close() {
+        isClosed = true
+        deleteDraft()
     }
 
-    private suspend fun readDraft(): String? = withContext(Dispatchers.IO) {
+    private fun deleteDraft() {
+        val file = draft ?: return
+        synchronized(DRAFTS) { file.delete() }
+    }
+
+    private suspend fun readDraft(): Form? = withContext(Dispatchers.IO) {
         try {
-            draft?.readText()
-        } catch (_: IOException) {
+            val text = synchronized(DRAFTS) { draft?.readText() } ?: return@withContext null
+            JSONObject(text).run { Form(getString("name"), getString("link"), getString("code")) }
+        } catch (_: IOException) { // there is none
+            null
+        } catch (_: JSONException) {
             null
         }
+    }
+
+    private companion object {
+        val DRAFTS = Any()
     }
 }

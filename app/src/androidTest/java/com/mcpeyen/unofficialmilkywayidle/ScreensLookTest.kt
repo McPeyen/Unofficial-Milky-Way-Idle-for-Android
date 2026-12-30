@@ -219,6 +219,31 @@ class ScreensLookTest {
         }
     }
 
+    /** A tap on a character's widget closes the editor without a question */
+    @Test fun whatWasTypedIsThereAgain() {
+        look = looks[0]
+        val editors = listOf(ScriptEditorActivity.intent(context, added[0]), Intent(context, ScriptEditorActivity::class.java))
+        fun <T> edit(which: Intent, action: ScriptEditorActivity.() -> T): T {
+            var value: T? = null
+            on<ScriptEditorActivity>(which) { screen ->
+                until { screen.get { findViewById<View>(R.id.editor_body).isVisible } }
+                value = screen.get { action() }
+            }
+            settle()
+            @Suppress("UNCHECKED_CAST")
+            return value as T
+        }
+        val fields = listOf(R.id.name_field, R.id.code_field)
+        fun ScriptEditorActivity.texts() = fields.map { findViewById<EditText>(it).text.toString() }
+        for (which in editors) {
+            val before = edit(which) { texts() }
+            edit(which) { fields.forEach { findViewById<EditText>(it).append(" and more") }; finish() }
+            assertEquals(before.map { "$it and more" }, edit(which) { texts() })
+            edit(which) { discardChanges() }
+            assertEquals(before, edit(which) { texts() })
+        }
+    }
+
     // ── tools ──
 
     private fun <A : AppCompatActivity> on(intent: Intent, action: (ActivityScenario<A>) -> Unit) =
