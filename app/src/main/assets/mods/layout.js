@@ -10,6 +10,9 @@ const AUTO = 'auto'; // follows the skill you used last
 const LAUNCHERS = ['#mwi-risk-of-ruin-launcher'];
 const SKILLS = ['milking', 'foraging', 'woodcutting', 'cheesesmithing', 'crafting', 'tailoring', 'cooking', 'brewing', 'alchemy', 'enhancing'];
 
+/** Pages that open without asking the server for anything, measured on the bench. Only these may open without a real tap. */
+const QUIET = [...SKILLS, 'combat', 'loot', 'tasks', 'labyrinth', 'shop', 'cowbell_store', 'house', 'achievements', 'settings'];
+
 const readPins = () => { try { const p = JSON.parse(localStorage.getItem(PIN_KEY)); if (Array.isArray(p) && p.length) return p.slice(0, PIN_COUNT); } catch (e) { /* use the default */ } return [AUTO, 'combat', 'loot']; };
 let pins = readPins(), lastSkill = localStorage.getItem(PIN_KEY + '_skill') || 'milking';
 
@@ -112,9 +115,10 @@ const MORE_ICON = 'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z';
 const chatToggle = () => $(`${cls('GamePage_chatPanel')} ${cls('TabsComponent_expandCollapseButton')}`);
 const chatOpen = () => !!chatToggle() && !$(cls('GamePage_chatCollapsed'));
 
-let bar = null, sheet = null, drawn = '';
+let bar = null, sheet = null, drawn = '', hold = 0, held = false; // hold and held outlive a sheet that is drawn again
 
 function go(entry) {
+    if (!isTapped() && !QUIET.includes(entry.key)) return;
     buzz('tap');
     if (SKILLS.includes(entry.key)) { lastSkill = entry.key; localStorage.setItem(PIN_KEY + '_skill', lastSkill); }
     press(entry.link);
@@ -144,6 +148,7 @@ function drawBar(entries) {
 }
 
 function togglePin(key) {
+    if (!pins.includes(key) && pins.includes(AUTO) && key === lastSkill) key = AUTO; // its dot stands for that slot
     const has = pins.includes(key);
     if (has && pins.length === 1) return;
     pins = has ? pins.filter((p) => p !== key) : [...pins, key].slice(-PIN_COUNT);
@@ -167,7 +172,6 @@ function openSheet() {
         b.append(spriteIcon(e.href), el('span', text.length > 12 ? 'long' : '', text));
         if (e.level) b.append(el('small', '', T('Lv ', '等级 ') + e.level));
         if (e.badge) b.append(el('i', 'mwa-badge', e.badge));
-        let hold = 0, held = false;
         const stop = () => clearTimeout(hold);
         b.addEventListener('pointerdown', () => { held = false; hold = setTimeout(() => { held = true; togglePin(e.key); }, 480); });
         for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, stop);

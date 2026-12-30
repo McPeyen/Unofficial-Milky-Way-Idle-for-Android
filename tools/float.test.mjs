@@ -42,7 +42,7 @@ function load(t) {
         MwiNative: { postMessage: (data) => messages.push(JSON.parse(data)) },
         MutationObserver: class { constructor(fn) { changed = fn; } observe() {} },
         MessageEvent: class { get data() { return ''; } }, setTimeout, clearTimeout, setInterval, clearInterval, Date,
-        console: { warn: noop, error: (...args) => errors.push(args) }, navEntries: () => links, layers: [],
+        console: { warn: noop, error: (...args) => errors.push(args) }, navEntries: () => links, layers: [], QUIET: ['milking', 'inventory', 'combat'],
     };
     ctx.window = ctx;
     const app = runInNewContext(`(function(){'use strict'; const config = {};

@@ -88,7 +88,15 @@ const backHandlers = [];
 const onBack = (fn) => backHandlers.push(guard(fn));
 
 const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+/**
+ * Presses something of the game's. Whatever the game sends within moments of a scripted click, without a real tap, it marks
+ * as automated, and rightly so. Where opening something asks the server, we therefore only press inside a real tap: see
+ * isTapped() and QUIET in layout.js. tools/bench/tap.test.mjs keeps watch.
+ */
 const press = (e) => { if (typeof e.click === 'function') e.click(); else e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); };
+let tappedAt = -1e4;
+addEventListener('click', (event) => { if (event.isTrusted) tappedAt = performance.now(); }, true);
+const isTapped = () => performance.now() - tappedAt < 90;
 const layerOf = (e) => { for (let n = e; n && n !== document.body; n = n.parentElement) { const z = parseInt(getComputedStyle(n).zIndex, 10); if (z) return z; } return 0; };
 
 /** The game's dialogs and item menus come from a library that closes the top one on Escape. For a question that means no. */

@@ -31,7 +31,7 @@
         ${on}${PANEL} ${cls('Chat_chatInputContainer')} form{gap:.375rem}
         ${on}${PANEL} ${INPUT}{min-width:0;padding:0 .625rem;border-color:var(--color-midnight-300,#393a5b);border-radius:.5rem}
         ${on}${PANEL} ${cls('Chat_chatInputContainer')} button{border-radius:.5rem}
-        @media (orientation:landscape) and (max-height:30rem) and (min-width:35rem){
+        @media ${SIDEWAYS.media}{
             html.mwa-f-chat #root ${PANEL},html.mwa-f-chat.mwa-typing #root ${PANEL}{left:auto;top:0;width:max(22.5rem,45%);height:auto!important;max-height:none;padding-left:.75rem;border-radius:1rem 0 0 1rem}
             ${on}${PANEL}::before{position:absolute;left:.25rem;top:50%;width:.25rem;height:2.25rem;margin:-1.125rem 0 0}
             ${on}${PANEL} ${FOLD}>*{transform:rotate(-90deg)}
@@ -47,11 +47,13 @@
         #mwa-whisper b,#mwa-whisper span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         #mwa-whisper .mwa-icon{flex:none;width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
         html.mwa-typing #mwa-whisper{display:none}
-        @media (orientation:landscape) and (max-height:30rem) and (min-width:35rem){#mwa-whisper{left:auto;width:20rem}}
+        @media ${SIDEWAYS.media}{#mwa-whisper{left:auto;width:20rem}}
         @media (prefers-reduced-motion:reduce){#mwa-whisper{transition:none}}
     `);
 
     let isOn = false, isOurs = false, isUp = false, draft = '', place = '', wantsField = false;
+    // The game starts with the chat as it was left. Unfolding it later takes a press, and in the whisper tab that marks whispers as read.
+    if (framed() && config.bottomNav && screen.width <= 768 && localStorage.getItem('isChatCollapsed') === 'collapsed') { localStorage.setItem(FOLD_KEY, '1'); localStorage.setItem('isChatCollapsed', 'expanded'); }
     const panel = () => $(PANEL), field = () => $(`${PANEL} ${INPUT}`);
 
     // ── the game's fold ──
@@ -87,7 +89,7 @@
         onMove(p) {
             if (p > 0 === isUp) return;
             isUp = p > 0;
-            if (isUp) { fold(false, true); followList(); toEnd(); }
+            if (isUp) { fold(false, isTapped()); followList(); toEnd(); }
         },
         onTurn(isOpen) {
             const input = field();
@@ -208,6 +210,15 @@
         else if (sheet.isOpen && event.target.closest('#mwa-bar button:not(.mwa-chat)')) sheet.close();
     }), true);
 
+    let heard = null;
+    /** "Whisper to" and "link to chat" end by focusing the field, even when its text stays the same */
+    function hear(input) {
+        if (input === heard) return;
+        if (heard) delete heard.focus;
+        heard = input;
+        if (input) input.focus = function (...args) { if (isOn && !sheet.isOpen) { wantsField = true; sheet.open(); } HTMLElement.prototype.focus.apply(this, args); };
+    }
+
     const check = feature('chat', {
         // On its side only the theatre has a button for it. Without one the game's own chat stays.
         when: () => framed() && !!$(sideways() ? 'html.mwa-nav,html.mwa-f-theatre' : 'html.mwa-nav'),
@@ -223,13 +234,14 @@
             if (isFolded()) fold(false);
             sheet.keep(); followList();
             const input = field(), text = input ? input.value : '';
+            hear(input);
             if (sheet.isOpen) { if (placeNow() !== place) sheet.close(); } // a link in the chat led to another page
             else if (text && text !== draft) { wantsField = true; sheet.open(); } // "whisper to" or "link to chat" somewhere else
             draft = text;
         },
         off() {
             isOn = isUp = false;
-            sheet.free(); follow(null); clearTimeout(peekTimer); peek.remove();
+            sheet.free(); follow(null); hear(null); clearTimeout(peekTimer); peek.remove();
             personal.clear(); hasNew = false; tell(); soon();
             if (chatToggle() && localStorage.getItem(FOLD_KEY)) { fold(true); localStorage.removeItem(FOLD_KEY); }
         },

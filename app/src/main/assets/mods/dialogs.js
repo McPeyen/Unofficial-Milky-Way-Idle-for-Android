@@ -9,7 +9,7 @@
     const PULLED = ':is(input,textarea,select,[draggable="true"],[class*="_dragHandle__"])'; // these have their own use for a finger
     const Z = 1069; // under the game's menus
     const IN = '.24s cubic-bezier(.2,.8,.3,1)', on = 'html.mwa-f-dialogs:not(#m) ';
-    const LOW = '@media (orientation:landscape) and (max-height:30rem) and (min-width:35rem)'; // SIDEWAYS
+    const LOW = '@media ' + SIDEWAYS.media;
 
     // The three shapes a sheet has: what slides, and what scrolls in it
     const BOX = `:is(${MODAL}>${cls('_modal')},${MARKET}>${cls('_marketplaceModal')},${cls('QuestModal_questModal')},.MuiDialog-paper,${MENU}>.MuiTooltip-tooltip)`;

@@ -2,9 +2,11 @@
 // The game draws its chat and dialogs with React, so nothing here moves or wraps an element of the page: a sheet is the
 // element where it always was, pushed off the screen with a transform.
 
-const framed = () => config.frame !== false;
-/** A phone on its side. The keyboard makes an upright screen low as well, but never this wide. */
-const SIDEWAYS = matchMedia('(orientation:landscape) and (max-height:30rem) and (min-width:35rem)');
+/** Needs :has(), which came with Chrome 105. Older page views keep the game's own frame. */
+const canFrame = !!(window.CSS && CSS.supports && CSS.supports('selector(:has(a))'));
+const framed = () => config.frame !== false && canFrame;
+/** A phone on its side. Asks for the height of the screen, because the keyboard makes any page low. */
+const SIDEWAYS = matchMedia('(min-width:35rem) and (max-device-height:30rem)');
 const sideways = () => framed() && SIDEWAYS.matches;
 
 /** What lies over the page, oldest first. Back and a tap beside it close the newest. */
@@ -95,6 +97,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, 
         if (!sheet || !(opens || (goal && (sheet.contains(event.target) || event.target === veil) && !isCovered(layer)))) return;
         const [main, other] = at(t);
         drag = { main, other, target: event.target, opens: !!opens, isOurs: false, from: 0, base: 0, then: main, when: event.timeStamp, isField: /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) };
+        for (const type of ['touchend', 'touchcancel']) event.target.addEventListener(type, end, { passive: true }); // the window never hears of a finger whose element is gone
     });
     function move(event) {
         if (!drag || event.touches.length !== 1) return;

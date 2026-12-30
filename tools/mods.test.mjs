@@ -70,7 +70,7 @@ function load(t) {
 
 test('a second finger returns the sheet to rest and free releases every window listener', (t) => {
     const { slider, emit, element, children, listenerCount } = load(t);
-    const before = listenerCount(), sheet = element(), opener = { closest: () => true };
+    const before = listenerCount(), sheet = element(), heard = {}, opener = { closest: () => true, addEventListener: (type, fn) => { heard[type] = fn; } };
     sheet.offsetHeight = 100;
     const s = slider({ find: () => sheet, opener: '.handle' });
     const touch = (type, y, count = 1) => emit(type, {
@@ -87,6 +87,11 @@ test('a second finger returns the sheet to rest and free releases every window l
     assert.equal(listenerCount(), before);
     touch('touchstart', 100); touch('touchmove', 90); touch('touchmove', 30);
     assert.equal(children.length, 0);
+    // The game drops the element under the finger: only that element still hears the finger leave
+    s.keep(); touch('touchstart', 100); touch('touchmove', 90); touch('touchmove', 25);
+    heard.touchend({ timeStamp: 400, touches: [] });
+    assert.equal(sheet.style.visibility, 'visible');
+    s.free();
     s.open();
     assert.equal(listenerCount(), before + 5);
     s.free();

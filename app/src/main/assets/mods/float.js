@@ -37,7 +37,7 @@
     function showFight() {
         if (previous || tab) return;
         const entries = navEntries(), current = entries.find((e) => e.active), fight = entries.find((e) => e.key === 'combat');
-        if (!current || !fight) return;
+        if (!current || !fight || (!fight.active && !QUIET.includes(current.key))) return; // coming back would ask the server
         if (!fight.active) {
             previous = current.key;
             press(fight.link);

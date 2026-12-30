@@ -24,6 +24,9 @@ function loadRules() {
 
 const levels = new Map(), stock = new Map();
 let loot = null, lootOf = 0, myId = 0;
+/** Names in the game's language, taken from what the page shows; the data only has the English ones */
+const skillName = (hrid) => (navEntries().find((e) => e.key === hrid.split('/').pop()) || {}).label || titled(hrid);
+const itemName = (hrid) => { const use = $$('svg[aria-label] use[href*="items_sprite"]').find((u) => u.getAttribute('href').endsWith('#' + hrid.split('/').pop())); return (use && use.closest('svg').getAttribute('aria-label')) || rules.names[hrid] || titled(hrid); };
 const titled = (hrid) => String(hrid || '').split('/').pop().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 function readSkills(rows, quiet, tell) {
@@ -31,15 +34,15 @@ function readSkills(rows, quiet, tell) {
         const was = levels.get(row.skillHrid);
         levels.set(row.skillHrid, row.level);
         if (quiet || was === undefined || !(row.level > was) || /total_level$/.test(row.skillHrid)) continue;
-        if (tell) alertAway('notifySkillLevelUp', T('Skill Level Up', '技能升级'), titled(row.skillHrid) + ' ' + row.level);
-        celebrate({ kind: 'level', big: row.level % LEVEL_MILESTONE === 0, sprite: 'skills_sprite', icon: row.skillHrid.split('/').pop(), title: T('Level ', '等级 ') + row.level, text: titled(row.skillHrid) });
+        if (tell) alertAway('notifySkillLevelUp', T('Skill Level Up', '技能升级'), skillName(row.skillHrid) + ' ' + row.level);
+        celebrate({ kind: 'level', big: row.level % LEVEL_MILESTONE === 0, sprite: 'skills_sprite', icon: row.skillHrid.split('/').pop(), title: T('Level ', '等级 ') + row.level, text: skillName(row.skillHrid) });
     }
 }
 function found(hrid) {
     const drops = loadRules(), rate = drops && drops[hrid];
     if (!rate) return;
-    alertAway('rareFind', T('Rare find', '稀有掉落'), rules.names[hrid] || titled(hrid));
-    celebrate({ kind: 'drop', big: rate <= HUGE_RATE, sprite: 'items_sprite', icon: hrid.split('/').pop(), title: rules.names[hrid] || titled(hrid), text: T('Rare find', '稀有掉落') });
+    alertAway('rareFind', T('Rare find', '稀有掉落'), itemName(hrid));
+    celebrate({ kind: 'drop', big: rate <= HUGE_RATE, sprite: 'items_sprite', icon: hrid.split('/').pop(), title: itemName(hrid), text: T('Rare find', '稀有掉落') });
 }
 function readItems(rows, quiet) {
     for (const row of rows || []) {
