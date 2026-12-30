@@ -3,22 +3,20 @@
 ## New
 
 * Choose between **Classic View**, the game's own layout with its sidebar, and the new **Mobile View**. The app starts in Classic View and asks you once. You can change this in **Settings**, under **App**.
-* In Mobile View:
+* Mobile View puts the main controls within reach.
   * See your action, time left and coins in one line. Tap it for the full header.
   * Open chat over the page and see unread whispers and mentions on the Chat button.
   * Use the bottom bar in place of the sidebar. Hold a page icon in **More** to put it on the bar.
   * Turn the phone sideways for fights and skill scenes over the whole screen.
-  * Reach item menus and dialogs with your thumb: they come up from the bottom.
+  * Item menus and dialogs slide up from the bottom of the screen.
   * Swipe sideways between the pages on the bottom bar.
-* Watch your character fight and work with Milky Way Animated, built in and on by default.
+* Watch your character fight and work with Milky Way Animated, built in and on by default. To change the animations, open **Settings** and choose the **Milky Way Animated** tab.
 * Find the app's settings on the game's own Settings page, on the **App** tab.
 * Pick a theme and choose effects for levelling up and finding rare items.
 * Turn on sounds for fights, skills and rewards. Fight vibration has its own switch.
-* Choose phone alerts for whispers, sales, party battles and more.
-* Keep live alerts coming with an optional background connection that uses more battery.
-* Get a reminder when your queue ends or your offline time runs out, even with the app closed.
-* See the last known action and time left on the **Action queue** widget.
-* Keep watching in a floating window on phones that support picture in picture.
+* Tap a portrait on the **Characters** widget to open the game on that character. It shows up to three characters. Add it from your phone's widget list or under **Home screen** on the **App** tab.
+* Open a character once to add their shortcut. Visit the game's character page to add them all. Hold the app icon and drag a shortcut to your home screen.
+* Keep watching in a floating window on phones that support picture in picture. Otherwise, the game page stops when you leave the app.
 
 ## Better
 
@@ -31,6 +29,7 @@
 
 ## Repaired
 
+* Fighters stop attacking when the last enemy falls.
 * The game responds again after you leave the app and come back.
 * Fighters stay visible when a new wave starts in a short window.
 * Toolasha panels fit on the screen and the chat box stays above the bar with MWITools.

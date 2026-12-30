@@ -10,19 +10,23 @@ Choose from five themes in either view.
 
 Fights and skills
 
-Milky Way Animated is built in. Watch your character fight with their own weapon or work with their own tools. Tap the gear in a battle to change the animations and cards.
+Milky Way Animated is built in. Watch your character fight with their own weapon or work with their own tools. Fighters stop attacking when the last enemy falls. To change the animations and cards, open Settings and choose the Milky Way Animated tab.
 
 Choose effects for leveling up and finding rare items. Sound and fight vibration are off by default. Set the volume and choose sounds for fights, skills and rewards separately.
 
+Characters on your home screen
+
+Open a character once so the app remembers them. Visit the game's character page to add all your characters at once.
+
+Choose Characters from your phone's widget list. You can also open Settings in the game, choose App and tap Add character widget under Home screen. The widget shows up to three portraits. Tap a portrait to open the game on that character. The widget never refreshes on a timer.
+
+Press and hold the app icon to see the same characters. Tap a shortcut to play or drag it to your home screen.
+
 Away from the game
 
-Get a reminder when your queue should finish or your offline time runs out. Reminders work with the app closed. Times are estimates. Running out of supplies can stop work early.
+The game page stops when you leave the app unless you use the floating window. The app does nothing in the background and sends no notifications.
 
-Add the Action queue widget to see the last known action and time left. It never signs in by itself.
-
-Live alerts for whispers and market sales need a connection. Staying connected in the background uses more battery, shows a persistent notification and pauses both reminders. This option starts off.
-
-On supported phones, turn on Floating window to watch a fight or skill while using another app. The window keeps the game running.
+On supported phones, turn on Floating window to watch a fight or skill while using another app. The window keeps the game running and uses battery.
 
 Scripts
 

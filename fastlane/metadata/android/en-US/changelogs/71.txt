@@ -1,7 +1,7 @@
-Keep the game's own layout, or try the new Mobile View: your action on one line, chat over the page and a bottom bar.
+Try Mobile View with your action on one line, chat over the page and a bottom bar. Or keep the game's layout.
 Choose a theme.
-Watch fights and skills with Milky Way Animated. Sound and fight vibration are optional.
-Get queue and offline reminders with the app closed.
-Check time left on a widget or watch in a floating window.
+Watch fights and skills with Milky Way Animated. Fighters stop after the last kill.
+Tap a portrait on the Characters widget or use a shortcut to open that character.
+Watch in a floating window.
 Install scripts from Greasy Fork or a file.
 Back closes open panels. Script updates keep disabled scripts off.
