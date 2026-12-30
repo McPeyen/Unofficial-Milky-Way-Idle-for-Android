@@ -4,6 +4,8 @@
 for (const [key, value] of Object.entries(STORAGE)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
 
 const sockets = new Set(), sent = [], native = [];
+/** Afterwards, but not with a timer: the app stops those while nobody looks, and a real socket does not mind */
+const soon = (fn) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); fn(); }; port2.postMessage(0); };
 class BenchSocket extends EventTarget {
     constructor(url) {
         super();
@@ -16,7 +18,7 @@ class BenchSocket extends EventTarget {
     fire(event) { const on = this['on' + event.type]; if (typeof on === 'function') this.addEventListener(event.type, on, { once: true }); this.dispatchEvent(event); }
     push(text) { this.fire(new MessageEvent('message', { data: text, origin: 'wss://api.milkywayidle.com' })); }
     send(text) { const message = JSON.parse(text); sent.push(message); const reply = REPLIES[message.type]; if (reply) setTimeout(() => reply(message), 30); }
-    close() { if (this.readyState === 3) return; this.readyState = 3; sockets.delete(this); setTimeout(() => this.fire(new CloseEvent('close'))); }
+    close() { if (this.readyState === 3) return; this.readyState = 3; sockets.delete(this); soon(() => this.fire(new CloseEvent('close'))); }
 }
 for (const [i, name] of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].entries()) BenchSocket[name] = BenchSocket.prototype[name] = i;
 Object.defineProperty(window, 'WebSocket', { value: BenchSocket, writable: true, configurable: true });

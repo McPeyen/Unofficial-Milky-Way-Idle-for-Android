@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.webkit.WebViewCompat
@@ -16,6 +19,7 @@ import androidx.webkit.WebViewFeature
 internal class RunningPages<S, P>(private val run: (pages: Collection<P>, on: Boolean) -> Unit) {
     private val screens = mutableSetOf<S>()
     private val pages = mutableSetOf<P>()
+    val all: Collection<P> get() = pages
 
     fun start(screen: S) { if (screens.add(screen) && screens.size == 1) run(pages, true) }
     fun stop(screen: S) { if (screens.remove(screen) && screens.isEmpty()) run(pages, false) }
@@ -28,13 +32,45 @@ internal class RunningPages<S, P>(private val run: (pages: Collection<P>, on: Bo
     fun remove(page: P) { pages -= page }
 }
 
+/**
+ * Does something once nobody has been here for a minute. Android can freeze the app before that, and wakes it up when the
+ * player comes back: a minute that ends late gives them a moment to arrive.
+ */
+internal class Absence(private val now: () -> Long, private val later: (Runnable, Long) -> Unit, private val forget: (Runnable) -> Unit, private val act: () -> Unit) {
+    private var due = 0L
+    private val end = object : Runnable {
+        override fun run() {
+            val isLate = due > 0 && now() > due + MOMENT
+            due = 0
+            if (isLate) later(this, MOMENT) else act()
+        }
+    }
+
+    fun begin() {
+        due = now() + MINUTE
+        later(end, MINUTE)
+    }
+    fun end() = forget(end)
+
+    companion object {
+        const val MINUTE = 60_000L
+        const val MOMENT = 5_000L
+    }
+}
+
 class McMilkyWayIdle : Application() {
-    internal val pages = RunningPages<Activity, WebView> { pages, on ->
+    internal val pages: RunningPages<Activity, WebView> = RunningPages { pages, on ->
         for (page in pages) {
             if (on) page.onResume() else page.onPause()
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) WebViewCompat.setAudioMuted(page, !on)
         }
         pages.firstOrNull()?.let { if (on) it.resumeTimers() else it.pauseTimers() } // for every page of the app
+        if (on) absence.end() else absence.begin()
+    }
+    private val main = Handler(Looper.getMainLooper())
+    /** The game's messages go on arriving while its page rests, so its connection has to go as well */
+    private val absence: Absence = Absence(SystemClock::elapsedRealtime, { what, ms -> main.postDelayed(what, ms) }, main::removeCallbacks) {
+        for (page in pages.all) page.evaluateJavascript("window.__mwiApp&&window.__mwiApp.rest()", null)
     }
 
     internal val home by lazy { HomeScreen(this) }

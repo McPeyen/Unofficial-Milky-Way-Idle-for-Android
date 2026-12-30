@@ -1,6 +1,7 @@
 package com.mcpeyen.unofficialmilkywayidle
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RunningPagesTest {
@@ -34,5 +35,51 @@ class RunningPagesTest {
         expect("run ", "run next")
         pages.stop("main"); pages.stop("main")
         expect("rest next")
+    }
+
+    /** Time as Android counts it, and one call that waits. It comes late when the app was frozen. */
+    private inner class Phone {
+        var now = 0L
+        var waiting: Pair<Runnable, Long>? = null
+        val absence = Absence({ now }, { what, ms -> waiting = what to now + ms }, { waiting = null }) { said += "rest" }
+
+        fun until(time: Long) {
+            now = time
+            val (what, due) = waiting ?: return
+            if (due > now) return
+            waiting = null
+            what.run()
+        }
+    }
+
+    @Test fun aMinuteAwayEndsTheConnection() {
+        val phone = Phone()
+        phone.absence.begin()
+        phone.until(59_000)
+        phone.absence.end()
+        phone.until(200_000)
+        expect() // a shorter one does not
+        phone.absence.begin()
+        phone.until(259_999)
+        expect()
+        phone.until(260_000)
+        expect("rest")
+        phone.until(900_000)
+        expect()
+    }
+
+    @Test fun whoComesBackToAFrozenAppIsNotCutOff() {
+        val phone = Phone()
+        phone.absence.begin()
+        phone.until(3_600_000) // thawed, and the player is on the way
+        expect()
+        phone.absence.end()
+        phone.until(3_700_000)
+        expect()
+        phone.absence.begin()
+        phone.until(7_300_000) // thawed for something else
+        phone.until(7_305_000)
+        expect("rest")
+        assertNull(phone.waiting)
     }
 }

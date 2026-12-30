@@ -65,6 +65,7 @@ whenRoot(() => new MutationObserver(soon).observe(document.documentElement, { ch
 const GAME_SOCKET = /^wss?:\/\/api(-test)?\.milkywayidle(cn)?\.com\/ws/;
 const listeners = {};
 const onMessage = (type, fn) => { (listeners[type] = listeners[type] || []).push(guard(fn)); };
+let gameSocket = null, isResting = false; // see app.rest()
 (() => {
     const seen = new WeakSet(), desc = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data'), read = desc.get;
     Object.defineProperty(MessageEvent.prototype, 'data', Object.assign({}, desc, {
@@ -74,6 +75,8 @@ const onMessage = (type, fn) => { (listeners[type] = listeners[type] || []).push
                 const socket = this.currentTarget || this.target;
                 if (typeof value === 'string' && !seen.has(this) && socket && typeof socket.url === 'string' && GAME_SOCKET.test(socket.url)) {
                     seen.add(this);
+                    gameSocket = socket;
+                    if (isResting) { isResting = false; socket.close(); } // it was still on its way when the rest began
                     const m = /"type"\s*:\s*"([a-z_]+)"/.exec(value.slice(0, 120)), fns = m && listeners[m[1]];
                     if (fns) setTimeout(guard(() => { const msg = JSON.parse(value); for (const fn of fns) fn(msg); }), 0);
                 }
@@ -214,10 +217,24 @@ const app = window.__mwiApp = {
     back() {
         const event = new CustomEvent('mwi-app-back', { cancelable: true }); // any userscript can claim it
         if (!window.dispatchEvent(event)) return true;
-        const top = guard(openLayers)()?.pop(), height = top ? top.z[0] || 0 : -1;
+        const top = guard(openLayers)()?.pop(), height = top ? top.z[0] || 0 : -1, last = backHandlers.filter(({ z }) => z < 0).sort((a, b) => b.z - a.z);
         for (const { run, z } of backHandlers) if (z > height && run()) return true;
         return [() => closeScriptPanel(true), () => closeTop(top), closeNavigation, () => closeScriptPanel(false)].some((close) => guard(close)() === true) ||
-            backHandlers.some(({ run, z }) => z < 0 && run() === true);
+            last.some(({ run }) => run() === true);
+    },
+    /**
+     * Called when no screen of the app has been up for a minute, with all timers of the page standing still. Closes the game's
+     * connection, so that no more messages come. The game notices, and connects again as soon as its timers go on.
+     */
+    rest() {
+        if (!document.hidden) return;
+        isResting = !gameSocket || gameSocket.readyState > 1;
+        if (!isResting) gameSocket.close();
+    },
+    /** Is there nothing left but to load the page again? While the game connects by itself, its message has no button. */
+    isLost() {
+        const says = $(cls('GamePage_connectionMessage'));
+        return says ? !!$('button', says) : location.pathname === '/game' && !$(cls('GamePage_gamePanel'));
     },
     /** Called when a setting changes in the app, so it applies without a reload */
     configure(next) { Object.assign(config, next); for (const fn of configured) fn(); },
@@ -225,6 +242,7 @@ const app = window.__mwiApp = {
     keyboard(open) { document.documentElement.classList.toggle('mwa-typing', open); },
     onBack,
 };
+addEventListener('visibilitychange', () => { if (!document.hidden) isResting = false; });
 post('start'); // the config above is as old as the last registration, so the app answers with the current one
 const configured = [];
 const onConfig = (fn) => { const safe = guard(fn); configured.push(safe); safe(); };
