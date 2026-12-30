@@ -22,7 +22,7 @@ function element() {
 function load(t) {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 100000 });
     const root = element(), body = element(), nodes = new Map(), events = new Map(), messages = [], clicks = [], errors = [];
-    root.classList.remove = root.classList.delete;
+    root.classList.remove = (...names) => names.forEach((n) => root.classList.delete(n));
     const links = ['inventory', 'combat', 'milking'].map((key) => ({
         key, active: key === 'inventory', link: { click() {
             clicks.push(key);
@@ -52,7 +52,7 @@ function load(t) {
     })()`, ctx);
     const info = { action: 'Cheese', progress: { value: 0.4 }, endsAt: 107000, idle: false };
     app.status = () => info;
-    const round = () => { changed(); t.mock.timers.tick(200); };
+    const round = () => { changed(); t.mock.timers.tick(root.classList.has('mwa-float') ? 500 : 200); };
     round();
     t.after(() => assert.deepEqual(errors, []));
     return { app, layers, info, root, body, events, ctx, nodes, clicks, links, round,
@@ -137,8 +137,8 @@ test('nothing is left or restored once the fight is over and the game has change
 
 test('the skill scene scales with the window, follows replacements and leaves the DOM in place', (t) => {
     const { nodes, app, root, events, ctx, round, clicks } = load(t);
-    const a = element(), b = element(), stage = element();
-    a.append(stage);
+    const a = element(), b = element(), stage = element(), page = element();
+    a.append(stage); page.append(a, b);
     nodes.set('.mlc-stage', stage);
     app.floating(true);
     assert.equal(stage.parentElement, a);
@@ -147,11 +147,13 @@ test('the skill scene scales with the window, follows replacements and leaves th
     assert.equal(root.style['--mwa-zoom'], 0.48);
     ctx.innerWidth = 320; ctx.innerHeight = 180; events.get('resize')();
     assert.equal(root.style['--mwa-zoom'], 0.8);
+    assert.equal(page.getAttribute('data-mwa-way'), ''); // what lies beside the way to the scene is not rendered
     b.append(element()); nodes.set('.mlc-stage', b.children[0]); round();
     assert.equal(a.getAttribute('data-mwa-scene'), undefined);
     assert.equal(b.getAttribute('data-mwa-scene'), '');
     app.floating(false);
     assert.equal(b.getAttribute('data-mwa-scene'), undefined);
+    assert.equal(page.getAttribute('data-mwa-way'), undefined);
     assert.ok(!root.classList.has('mwa-float'));
     assert.ok(!events.has('resize'));
     assert.equal(root.style['--mwa-zoom'], undefined);

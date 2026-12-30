@@ -13,7 +13,7 @@ import { answer, GAME, GAME_PATH, startScripts } from './files.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '../..');
 const ADB = [process.env.BENCH_ADB, path.join(process.env.ANDROID_HOME || path.join(process.env.LOCALAPPDATA || '', 'Android/Sdk'), 'platform-tools/adb.exe')].find((f) => f && fs.existsSync(f)) || 'adb';
-const APK = path.join(ROOT, 'app/build/outputs/apk/debug/app-debug.apk');
+const APK = process.env.BENCH_APK || path.join(ROOT, 'app/build/outputs/apk/debug/app-debug.apk'); // another one to compare: a copy next to its output-metadata.json
 export const NAMES = 'com.mcpeyen.unofficialmilkywayidle', APP = NAMES + '.trial'; // never the .dev app: somebody may be using that one
 const MAIN = `${APP}/${NAMES}.MainActivity`;
 const PORT = Number(process.env.BENCH_PORT) || 4401;

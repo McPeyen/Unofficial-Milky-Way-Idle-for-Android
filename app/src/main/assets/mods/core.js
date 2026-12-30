@@ -55,9 +55,9 @@ function addStyle(id, css) {
 
 // One observer for everyone. Battles change the page many times a second, so watchers run at most 5 times a second.
 const watchers = [];
-let watchTimer = 0;
+let watchTimer = 0, watchEvery = 200; // the floating window makes it slower
 function runWatchers() { watchTimer = 0; for (const fn of watchers) fn(); }
-const soon = () => { if (!watchTimer) watchTimer = setTimeout(runWatchers, 200); };
+const soon = () => { if (!watchTimer) watchTimer = setTimeout(runWatchers, watchEvery); };
 const watch = (fn) => { watchers.push(guard(fn)); soon(); };
 whenRoot(() => new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true }));
 

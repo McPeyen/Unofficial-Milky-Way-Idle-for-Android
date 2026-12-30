@@ -4473,7 +4473,7 @@
         /** All of it, and never over somebody who stands in front */
         FX.aura = (c, now, u, side) => {
             const a = u.actor;
-            if (!a.seat || !a.live) return;
+            if (!a.seat || !a.live || Stage.tiny) return;
             const hid = side && a.before && a.before.length, dusk = side && a.dim > 0.02;
             if (hid || dusk) c.save();
             if (hid) behind(c, a);
@@ -4549,7 +4549,13 @@
         /** Run to a spot on the stage and be back again. hit: when the blow lands, last: how long after it the last one does, hop: how high it leaps on the way, in stage pixels */
         dash(way, hit, hop, home, last = 0) {
             const g = this.go, s = this.seat, to = way(hit) || [0, 0]; if (!s) return;
-            const out = Math.max(90, hit - 22), k = (this.trip = { from: [g[0], g[1]], to, way, t0: this.t, out, free: hit + last + 30, hold: hit + (home || 90), back: clamp(Math.hypot(to[0], to[1]) * 0.5 + 200, 240, 430), hop: 0 }); if (this.bust || !hop || (this.rig && !this.joints)) return; // no joints yet: the figure is only just built
+            // no joints yet: the figure is only just built
+            const out = Math.max(90, hit - 22),
+                k = (this.trip = {
+                    from: [g[0], g[1]], to, way, t0: this.t, out, free: hit + last + 30, hold: hit + (home || 90),
+                    back: clamp(Math.hypot(to[0], to[1]) * 0.5 + 200, 240, 430), hop: 0
+                });
+            if (this.bust || !hop || (this.rig && !this.joints)) return;
             // nobody jumps out of the picture, or into the turn-order bar
             const roof = this.roof + 3 * this.u;
             for (let i = 1; i < 16; i++) {
@@ -5929,6 +5935,9 @@
             }
             put(v, w) { if (Math.abs(v - this.v) > 0.0008) { this.v = v; this.fill.style.clipPath = cutAt(v); } if (w !== undefined && Math.abs(w - this.w) > 0.0008) { this.w = w; this.lag.style.clipPath = cutAt(w); } }
             text(t) { if (t !== this.t) { this.t = t; for (const e of this.says) e.textContent = t; } }
+            up(on) { this.lag.dataset.up = on ? '1' : ''; }
+            /** Done: the full bar runs out to the right, f of the way */
+            run(f) { this.lag.style.clipPath = f < 1 ? `inset(0 0 0 ${(f * 100).toFixed(1)}% round .1875rem)` : 'inset(0 0 0 100%)'; }
         }
         let face = '', ruler = null;
         /** How wide a text runs at so many pixels */
@@ -8180,7 +8189,8 @@
         const PANEL = '[class*="BattlePanel_battleArea"]', PADS = 32; // room beyond the edge for a raised sword, but none on the right: the page would get a scroll bar
         let area = null, root = null, back = null, front = null, over = null, raf = 0, last = 0, queued = false, cost = 0, slow = 16, lite = false,
             flips = 0, calm = 0, fine = 0, working = false, W = 0, H = 0, D = 1, box = null, odd = false, long = [], cut = '', sides = [], laid = '',
-            strip = 'rail';
+            strip = 'rail', zoom = 1, asleep = false, tiny = false, readAt = 0;
+        const places = new Map(); // asked for several times in one picture, read once
 
         const findArea = () => $$(PANEL).find((el) => !el.closest('[class*="GuildPanel"]')) || null;
         const cards = (side) => (area ? $$('[class*="BattlePanel_' + side + '"] [class*="CombatUnit_combatUnit"]', area) : []);
@@ -8190,7 +8200,7 @@
         function build(host) {
             root = document.createElement('div'); root.className = 'mlc-stage'; root.setAttribute('aria-hidden', 'true');
             const flat = (cls) => { const c = document.createElement('canvas'); c.className = cls; root.append(c); return c.getContext('2d'); };
-            back = flat('mlc-back'); const ink = Ink.canvas(); if (ink) root.append(ink); front = flat('mlc-front');
+            back = flat('mlc-back'); const ink = Ink.canvas(); if (ink) root.append(ink); front = flat('mlc-front'); if (PHONE && !working) Bars.build(root);
             over = document.createElement('div'); over.className = 'mlc-stage mlc-over'; over.setAttribute('aria-hidden', 'true'); host.append(root, over); W = H = 0; cut = '';
         }
         function strike() { if (root) { root.remove(); over.remove(); } root = back = front = over = null; }
@@ -8249,12 +8259,12 @@
         }
 
         function sync() {
-            queued = false;
+            queued = false; readAt = 0;
             GameTab.check();
             const fight = findArea(), found = cfg.on ? fight || Work.scene() : null;
-            if (area && area !== found) { fighters().forEach(release); if (!found || fight) Work.leave(); HUD.leave(); FX.wipe(); Controls.detach(); unlay(); strike(); area = null; }
+            zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; if (area && area !== found) { fighters().forEach(release); if (!found || fight) Work.leave(); HUD.leave(); FX.wipe(); Controls.detach(); unlay(); strike(); area = null; }
             if (!found) { Work.leave(); if (!cfg.on && fight) Controls.attach(fight); return; }
-            area = found; working = !fight;
+            area = found; working = !fight; asleep = !!area.checkVisibility && !area.checkVisibility(); // the page is there, but the part with the battle is not shown
             if (!root || root.parentNode !== area) { strike(); build(area); }
             if (working) { Work.mount(); kick(); return; }
             Controls.attach(area);
@@ -8278,13 +8288,14 @@
         function soon() { if (!queued) { queued = true; setTimeout(sync, 30); } }
         const placed = (u) => !!u.actor.seat && (u.actor.live || !u.isPlayer || !!u.card);
         const stuck = () => !!raf && performance.now() - last > 2500; // a covered window can stop getting frames without being called hidden
-        const ready = () => !!area && area.isConnected && !document.hidden && !stuck();
+        const ready = () => !!area && area.isConnected && !asleep && !document.hidden && !stuck();
 
         function measure() {
             const a = area.getBoundingClientRect(), k = area.offsetWidth ? a.width / area.offsetWidth : 1; // the page may be scaled as a whole
-            const w = Math.round(a.width / k) + PADS, h = Math.round(a.height / k) + PADS * 2, d = Math.min((window.devicePixelRatio || 1) * Math.min(k, 1.5), lite ? 1 : 2);
+            const w = Math.round(a.width / k) + PADS, h = Math.round(a.height / k) + PADS * 2, d = Math.min((window.devicePixelRatio || 1) * zoom * Math.min(k, 1.5), lite ? 1 : 2);
             if (w !== W || h !== H || d !== D) { W = w; H = h; D = d; for (const c of [back.canvas, front.canvas]) { c.width = Math.round(W * D); c.height = Math.round(H * D); } }
-            box = { x: a.left - PADS * k, y: a.top - PADS * k, k };
+            tiny = PHONE && a.width * zoom < 300; /* as in the app's floating window: a few centimetres, on the two slowest cores of the phone */
+            box = { x: a.left - PADS * k, y: a.top - PADS * k, k }; if (PHONE && !working) Bars.place(box, W, H, (window.devicePixelRatio || 1) * zoom);
         }
         /** A side that has to scroll is cut off where the page cuts it, wherever there is more of it to come */
         function trim() {
@@ -8294,12 +8305,16 @@
         /** A seat somewhat larger, its ground where it was, then a little lower */
         const seatIn = (r, z, low) => { const g = (GROUND + M) / BOX; r.x -= (r.w * (z - 1)) / 2; r.y += r.h * (low - g * (z - 1)); r.w *= z; r.h *= z; };
         /** Where an element is, in stage pixels */
-        function rect(el) { const r = el.getBoundingClientRect(); return { x: (r.left - box.x) / box.k, y: (r.top - box.y) / box.k, w: r.width / box.k, h: r.height / box.k }; }
+        function rect(el) {
+            if (working) return read(el); let at = places.get(el); if (!at) places.set(el, (at = read(el))); return { ...at };
+        }
+        function read(el) { const r = el.getBoundingClientRect(); return { x: (r.left - box.x) / box.k, y: (r.top - box.y) / box.k, w: r.width / box.k, h: r.height / box.k }; }
 
         const NOBODY = [];
         const rank = (a) => (a.arcs && a.arcs.length ? 2 : a.trip ? 1 : 0); // whoever is striking is in front
         /** Whoever leaves their card, or the ground, passes in front of the bars there, not behind them; and a bystander they stop in front of stands back in the dusk */
         function pass(all, dt, cast, now) {
+            if (tiny) { for (const { actor: a, hud } of all) { a.before = NOBODY; a.hull = null; a.dim = 0; if (hud) hud.lower(false, false); } return; }
             const out = all.filter((u) => u.card && u.actor.live && u.actor.fall < 1 && u.actor.abroad).map((u) => u.actor), at = (a, k) => { const s = a.seat, x = s.x + s.w / 2 + a.go[0], y = s.y + a.go[1] - (a.lift || 0); return [x - s.w * k, x + s.w * k, y, y + s.h]; };
             for (const u of all) {
                 const a = u.actor, under = FX.under_(u, now); let low = a.acting || !!(a.arcs && a.arcs.length) || under, others = under, dim = 0; // a raised sword and the trace of a blade go over the bars of its own card too
@@ -8325,18 +8340,23 @@
         }
         function tick(now) {
             raf = 0;
-            try { draw(now); } catch (e) { units().forEach((u) => veil(u, false)); strike(); throw e; } // the game's own pictures step in until the next try
+            try { draw(now); } catch (e) { units().forEach((u) => veil(u, false)); strike(); if (PHONE) HUD.leave(); throw e; } // the game's own pictures step in until the next try, and its bars where ours are drawn
         }
+        /** The next picture. In between the page may sleep: asking for every one of the screen's own keeps all of it awake. 14 ms early, so that the right one is not missed */
+        function again(now) { const rest = cfg.fps ? 1000 / cfg.fps - 14 - (performance.now() - now) : 0; if (rest < 4) raf = requestAnimationFrame(tick); else { raf = -1; setTimeout(() => { raf = requestAnimationFrame(tick); }, rest); } }
         function draw(now) {
             if (!ready() || !root) { FX.wipe(); return; }
             const gap = now - last; if (cfg.fps && gap < 1000 / cfg.fps - 4) { raf = requestAnimationFrame(tick); return; }
             const pace = cfg.fps ? Math.max(0, 1000 / cfg.fps - 16) : 0; // frames left out on purpose are not a slow device
             if (gap > 2500) FX.wipe(); slow += (Math.min(100, gap) - slow) * 0.02;
-            if (lite ? (slow < 19 + pace || (slow < 35 + pace && cost < 4)) && now > calm : slow > (cfg.fps ? Math.max(36, 1000 / cfg.fps + 8) : 36)) { lite = !lite; if (lite) { flips = now - fine < 3e5 ? Math.min(6, flips + 1) : 1; calm = now + 2e4 * flips; } else fine = now; } // the longer it holds, the sooner it may be tried again
+            // the longer it holds, the sooner it may be tried again
+            if (
+                lite ? (slow < 19 + pace || (slow < 35 + pace && cost < 4)) && now > calm : slow > (cfg.fps ? Math.max(36, 1000 / cfg.fps + 8) : 36)
+            ) { lite = !lite; if (lite) { flips = now - fine < 3e5 ? Math.min(6, flips + 1) : 1; calm = now + 2e4 * flips; } else fine = now; }
             // At the screen's own rate, up to a hundred times a second. Fewer when nobody is at work, and on a device that cannot keep up, between blows
             odd = !odd; if (gap < 9.5 || (!FX.count && (working ? !Work.busy && gap < 24 : cost > 9 && odd && !cfg.fps))) { raf = requestAnimationFrame(tick); return; }
             const dt = Math.min(0.05, gap / 1000 || 0.016), began = performance.now(); last = now;
-            lay(); measure(); if (!working) trim();
+            if (!tiny || working || now - readAt > 250) { readAt = now; places.clear(); lay(); measure(); if (!working) trim(); } /* nobody can scroll in a tiny window */
             const all = units();
             if (working) Work.step(now, dt);
             for (const u of all) {
@@ -8364,16 +8384,104 @@
             if (Ink.begin(back.canvas.width, back.canvas.height)) { for (const u of cast) { if (sx || sy) { u.actor.m = u.actor.m.slice(); u.actor.m[4] += sx; u.actor.m[5] += sy; } u.actor.ink(now, D); } Ink.end(); }
             FX.over(front, now, cast, D); if (working) Work.over(front, now); else { HUD.frame(front, now, dt, all); arrived(now); }
             cost += (performance.now() - began - cost) * 0.05;
-            raf = requestAnimationFrame(tick);
+            again(now);
         }
         function kick() { if (!raf && ready()) { last = performance.now() - 16; raf = requestAnimationFrame(tick); } }
         function refreshLooks() { battle.players.forEach((u) => u.actor.refresh()); if (working) soon(); Controls.update(); Settings.update(); }
         function reset() { units().forEach((u) => { release(u); }); Work.refresh(); sync(); }
         return {
-            sync, soon, kick, ready, placed, refreshLooks, reset, release, rect, get strip() { return strip; }, get lite() { return lite; },
-            get width() { return W - PADS; }, get area() { return area; }, get root() { return root; }, get over() { return over; },
-            get cost() { return cost; }, get pad() { return PADS; }
+            sync, soon, kick, ready, placed, refreshLooks, reset, release, rect, get strip() { return strip; }, get tiny() { return tiny; },
+            get lite() { return lite; }, get width() { return W - PADS; }, get area() { return area; }, get root() { return root; },
+            get over() { return over; }, get cost() { return cost; }, get pad() { return PADS; }
         };
+    })();
+
+    // ───────────────────────── the bars of the cards, drawn ─────────────────────────
+    /**
+     * On the phone the bars are no parts of the page but drawn, on canvases as fine as the screen. As parts of the page every step of one
+     * made the browser paint the card behind it anew. Only a bar that has changed is drawn again. The page still says where a bar is and
+     * what it looks like: its element is there, but empty.
+     */
+    const Bars = (() => {
+        const FADE = 350; // as long as the card itself takes to fade
+        let over = null, under = null, box = null, B = 1, fx = 0, fy = 0, W = 0, H = 0;
+        const flat = (root, first) => { const c = document.createElement('canvas'); c.className = 'mlc-bars'; if (first) root.prepend(c); else root.append(c); c.addEventListener('contextrestored', () => { lost++; }); return c.getContext('2d'); };
+        /** One in front of the figures, one behind them for whoever's card is being passed */
+        function build(root) { under = flat(root, true); over = flat(root, false); W = H = behind = 0; under.canvas.style.display = 'none'; }
+        /** at: the stage on the page, w and h: its size, k: the scale of the page, s: pixels of the screen to one of the page */
+        function place(at, w, h, s) {
+            box = at; const b = s * at.k, x = Math.round(at.x * s) - at.x * s, y = Math.round(at.y * s) - at.y * s, cw = Math.ceil(w * b) + 1, ch = Math.ceil(h * b) + 1;
+            const same = cw === W && ch === H && b === B; if (same && Math.abs(x - fx) < 0.02 && Math.abs(y - fy) < 0.02) return;
+            W = cw; H = ch; B = b; fx = x; fy = y;
+            for (const c of [under, over]) { const e = c.canvas; if (!same) { e.width = W; e.height = H; e.style.width = W / B + 'px'; e.style.height = H / B + 'px'; } e.style.left = fx / B + 'px'; e.style.top = fy / B + 'px'; }
+            if (!same) lost++;
+        }
+        let behind = 0; // bars on the canvas behind the figures: without any it is taken out, and costs nothing
+        const settle = () => { const on = behind > 0 ? '' : 'none'; if (under.canvas.style.display !== on) under.canvas.style.display = on; };
+        let lost = 0; // counts up when everything has to be drawn again
+        if (PHONE && document.fonts) document.fonts.addEventListener('loadingdone', () => { lost++; });
+        document.addEventListener('visibilitychange', () => { lost++; }); // a phone may throw away pictures nobody sees
+
+        /** The same bar as UI.Meter, to be used in the same way */
+        class Drawn {
+            constructor(cls) { this.word = document.createElement('span'); this.el = UI.box('mlc-meter mlc-drawn ' + cls, this.word); this.v = this.w = 0; this.from = 1; this.t = ''; this.rising = false; this.look = this.had = null; this.stale = true; this.step = 0.0008; }
+            put(v, w = 0) { if (Math.abs(v - this.v) > this.step || Math.abs(w - this.w) > this.step || (v !== this.v && (v === 0 || v === 1))) { this.v = v; this.w = w; this.stale = true; } }
+            text(t) { if (t !== this.t) { this.t = t; this.stale = true; this.short = null; } }
+            up(on) { this.rising = on; this.stale = true; }
+            run(f) { this.from = f; this.stale = true; }
+            /** Reads from the page how it is to look */
+            read(card) {
+                const e = this.el, a = card.getBoundingClientRect(), r = e.getBoundingClientRect(), s = getComputedStyle(e),
+                    px = parseFloat(s.fontSize) * B, k = box.k, own = (n, d) => s.getPropertyValue(n).trim() || d, word = getComputedStyle(this.word),
+                    rem = parseFloat(getComputedStyle(document.documentElement).fontSize) * B;
+                const look = {
+                    x: (r.left - a.left) / k, y: (r.top - a.top) / k, w: r.width / k, h: r.height / k,
+                    font: `${s.fontWeight} ${px.toFixed(2)}px ${s.fontFamily}`, line: parseFloat(s.lineHeight) * B,
+                    pad: parseFloat(word.paddingLeft) * B, R: rem * 0.1875, bare: word.display === 'none', base: s.backgroundColor, light: s.color,
+                    col: own('--c', '#a272e4'), ink: own('--ink', '#1c0f33'), hot: own('--hot', '')
+                };
+                const key = JSON.stringify(look) + B; if (key !== this.key) { this.key = key; this.look = look; this.step = (Stage.tiny ? 1 : 0.5) / Math.max(1, look.w * B); /* half a pixel */ this.stale = true; this.short = null; }
+            }
+            /** What of the text there is room for */
+            says(c) {
+                if (this.short === null) {
+                    const { w, pad } = this.look, room = w * B - pad * 2 + 0.5, m = c.measureText(this.t);
+                    let t = this.t;
+                    if (m.width > room) { while (t && c.measureText(t + '…').width > room) t = t.slice(0, -1); t += '…'; }
+                    this.short = t;
+                    const up = Math.round(m.fontBoundingBoxAscent), low = Math.round(m.fontBoundingBoxDescent);
+                    this.base = Math.round((this.look.line - up - low) / 2 + up);
+                }
+                return this.short;
+            }
+            wipe() { const o = this.had; if (!o) return; if (o.c === under) behind--; if (o.c.canvas.isConnected) o.c.clearRect(o.x, o.y, o.w, o.h); this.had = null; }
+            paint(c, x, y, w, h, alpha) {
+                const l = this.look, R = l.R, say = (ink) => { if (l.bare || !this.t) return; c.fillStyle = ink; c.fillText(this.says(c), x + w / 2, y + this.base); };
+                c.font = l.font; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+                const shape = (a, b) => { c.beginPath(); if (c.roundRect) c.roundRect(a, y, b - a, h, Math.min(R, (b - a) / 2)); else c.rect(a, y, b - a, h); };
+                const part = (p, q, col, ink, shade) => { const a = x + p * w, b = x + q * w; if (b - a < 0.3) return; c.save(); shape(a, b); c.fillStyle = col; c.fill(); c.clip(); if (shade) { c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(a, y + h - R, b - a, R); } say(ink); c.restore(); };
+                if (h < 9 && l.bare && alpha > 0.999) { // too thin for round ends and words
+                    const bit = (p, q, col, dark) => { const a = Math.round(p * w), b = Math.round(q * w); if (b <= a) return; c.fillStyle = col; c.fillRect(x + a, y, b - a, h); if (dark) { c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(x + a, y + h - 1, b - a, 1); } };
+                    bit(0, 1, l.base); bit(this.v, this.w, this.rising ? '#d5f3ed' : '#fff'); bit(0, this.v, l.col, true); bit(this.from, 1, l.hot); return;
+                }
+                shape(x, x + w); c.fillStyle = l.base; c.fill(); say(l.light);
+                if (this.w > this.v) part(0, this.w, this.rising ? '#d5f3ed' : '#fff', '#2c2e45');
+                part(0, this.v, l.col, l.ink, true); if (this.from < 1) part(this.from, 1, l.hot, l.ink);
+                if (alpha < 0.999) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.globalCompositeOperation = 'destination-in'; c.fillStyle = `rgba(0,0,0,${alpha.toFixed(3)})`; c.fillRect(x, y, w, h); c.restore(); }
+            }
+            draw(at, low, alpha) {
+                const l = this.look, c = low ? under : over; if (!l || !c) return; const x = Math.round((at.x + l.x) * B - fx), y = Math.round((at.y + l.y) * B - fy), w = Math.round(l.w * B), h = Math.round(l.h * B), o = this.had;
+                if (!this.stale && o && o.c === c && o.x === x && o.y === y && o.alpha === alpha && o.lost === lost) return;
+                this.wipe(); this.stale = false; if (o && o.lost !== lost) this.short = null; if (w < 1 || h < 1) return; this.paint(c, x, y, w, h, alpha); this.had = { c, x, y, w, h, alpha, lost }; if (c === under) behind++;
+            }
+        }
+        /** All bars of one card. low: the ones at the top are behind the figures, shy: the one at the foot */
+        function draw(p, now) {
+            if (p.gone !== p.dim) { p.pale = p.dim === undefined ? (p.gone ? 0.42 : 1) : p.pale; p.was0 = p.pale; p.dimAt = p.dim === undefined ? -1e9 : now; p.dim = p.gone; }
+            const t = clamp((now - p.dimAt) / FADE), to = p.gone ? 0.42 : 1; p.pale = t < 1 ? p.was0 + (to - p.was0) * t * (2 - t) : to;
+            const at = Stage.rect(p.card); p.hp.draw(at, p.low, p.pale); p.mp.draw(at, p.low, p.pale); p.cast.draw(at, p.shy, p.pale);
+        }
+        return { Drawn, build, place, draw, settle };
     })();
 
     // ───────────────────────── combat display ─────────────────────────
@@ -8382,7 +8490,7 @@
      * turn is next. It lies over the game's own card, which stays where it is and can still be clicked. Turned off, the game's bars are back.
      */
     const HUD = (() => {
-        const NS = 'http://www.w3.org/2000/svg', { box, words, near, Meter, figures } = UI;
+        const NS = 'http://www.w3.org/2000/svg', { box, words, near, figures } = UI, DRAWN = PHONE, Meter = DRAWN ? Bars.Drawn : UI.Meter;
         /** Small pictures for what is on somebody: [colour, shape, what it is] */
         const FIVE = Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 0.46 : 1, a = -Math.PI / 2 + (i / 10) * TAU; return (i ? 'L' : 'M') + (Math.cos(a) * r).toFixed(2) + ' ' + (0.08 + Math.sin(a) * r).toFixed(2); }).join('') + 'Z';
         const SIGNS = {
@@ -8435,10 +8543,10 @@
             }
             /** Behind the figures for as long as somebody passes in front of this card, or its own figure reaches over the bars. The row at the foot and the marks in the corners only make way for others: a ring on the ground runs out behind them */
             lower(on, others) { if (on !== this.low) { this.low = on; this.el.firstChild.style.zIndex = on ? 2 : ''; } if (others !== this.shy) { this.shy = others; this.el.lastChild.style.zIndex = this.rank.style.zIndex = others ? 2 : ''; } }
-            leave() { this.el.remove(); this.rank.remove(); delete this.card.dataset.mlc; delete this.card.dataset.mlcGone; delete this.card.dataset.mlcBack; }
+            leave() { if (DRAWN) for (const m of [this.hp, this.mp, this.cast]) m.wipe(); this.el.remove(); this.rank.remove(); delete this.card.dataset.mlc; delete this.card.dataset.mlcGone; delete this.card.dataset.mlcBack; }
             step(u, now, dt) {
                 if (this.el.parentNode !== this.card) this.card.append(this.el, this.rank);
-                const gone = u.hp <= 0, to = clamp(u.hp / u.maxHp); if (gone !== this.gone) { this.gone = gone; if (gone) this.card.dataset.mlcGone = ''; else delete this.card.dataset.mlcGone; this.next = 0; }
+                const gone = u.hp <= 0, to = clamp(u.hp / u.maxHp); if (gone !== this.gone) { this.gone = gone; if (gone) this.card.dataset.mlcGone = ''; else delete this.card.dataset.mlcGone; this.next = this.eye = 0; }
                 const said = calls.has(u) && calls.get(u).up ? 0 : 1; if (said !== this.shown) { this.shown = said; this.name.style.transition = said ? '' : 'none'; this.name.style.opacity = said; }
                 if (this.unit !== u) {
                     this.unit = u;
@@ -8460,16 +8568,18 @@
                 } else
                     this.v = to;
                 if (!this.up && now > this.hold && this.w > this.v) this.w = Math.max(this.v, this.w - dt * (0.25 + (this.w - this.v) * 3)); if (this.up && this.v >= to - 0.0005) { this.up = false; this.w = this.v; }
-                const state = gone ? 'gone' : to < 0.3 ? 'low' : ''; if (state !== this.state) { this.state = state; this.hp.el.dataset.state = state; } if (this.up !== this.was) { this.was = this.up; this.hp.lag.dataset.up = this.up ? '1' : ''; }
+                const state = gone ? 'gone' : to < 0.3 ? 'low' : ''; if (state !== this.state) { this.state = state; this.hp.el.dataset.state = state; this.eye = 0; } if (this.up !== this.was) { this.was = this.up; this.hp.up(this.up); }
                 this.hp.put(this.v, this.w); this.hp.text(whole(u.hp) + '/' + whole(u.maxHp)); this.m = near(this.m, clamp(u.mp / u.maxMp), dt, 14); this.mp.put(this.m); this.mp.text(whole(u.mp) + '/' + whole(u.maxMp));
                 this.casting(u, now, gone);
                 if (now > this.next) {
-                    this.next = now + 90;
+                    this.next = Stage.tiny ? now + 500 : PHONE ? (Math.floor(now / 90) + 1) * 90 : now + 90; /* all cards in the same picture */
                     this.status(u, now, gone);
                     const back = gone && u.isPlayer && !!$(':scope>[class*="CountdownOverlay_"]', this.card);
                     if (back !== this.back) { this.back = back; if (back) this.card.dataset.mlcBack = ''; else delete this.card.dataset.mlcBack; }
                 } /* back: the game counts down to their return */
             }
+            /** Where the bars are drawn: their places are read now and then, and when something about them has changed */
+            draw(now) { if (now > (this.eye || 0)) { this.eye = now + (Stage.tiny ? 1500 : 400); for (const m of [this.hp, this.mp, this.cast]) m.read(this.card); } Bars.draw(this, now); }
             /** The name on the game's own card, which may be redrawn a little after the message has got here */
             called(u) { const n = $('[class*="CombatUnit_name"]', this.card), t = (n && n.textContent.trim()) || u.name; if (t !== this.name.textContent) this.name.textContent = t; }
             /** A long name is set a little smaller and, where that is not enough, runs to the edges of the card: what the game shows in full is never cut here. row: the width of the bars */
@@ -8482,12 +8592,13 @@
             casting(u, now, gone) {
                 const busy = !gone && !u.stunned && u.interval > 0 && (u.auto || u.next), key = busy ? u.next || 'auto' : '', held = key === 'auto' && u.actor.rig ? u.actor.rig.icon : '', p = busy ? clamp((now - u.prepAt) / u.interval) : 0;
                 if (key !== this.key || held !== this.held) {
-                    this.key = key; this.held = held; this.kind = !key ? '' : u.auto || !u.next ? 'auto' : 'ability'; this.cast.el.dataset.kind = this.kind; this.pic.replaceChildren(); this.label = 0;
+                    this.key = key; this.held = held; this.kind = !key ? '' : u.auto || !u.next ? 'auto' : 'ability'; this.cast.el.dataset.kind = this.kind; this.pic.replaceChildren(); this.label = this.eye = 0;
                     if (this.kind === 'ability') this.pic.append(Sprites.icon('abilities', key)); else if (this.kind) this.pic.append(weaponPic(u));
                 }
                 // a long name on a small card takes the place of its picture
                 if (!this.label || now > this.label) {
-                    this.label = now + 400;
+                    this.label = now + (Stage.tiny ? 1500 : 400);
+                    this.eye = 0;
                     this.called(u);
                     if (busy) learn(this.card, key);
                     const say = busy ? names[key] || (key === 'auto' ? T('Auto Attack', '自动攻击') : words(key)) : '';
@@ -8500,12 +8611,7 @@
                     }
                     UI.fit(this.cast.el, say, row - (bare ? 3 : 30.5) * em);
                 }
-                // done: the full bar runs out to the right and the next one fills behind it
-                if (u.prepAt !== this.act) { if (this.act !== null) this.flash = now; this.act = u.prepAt; }
-                const f = outCubic(clamp((now - this.flash) / 240));
-                if (f !== this.lit) {
-                    this.lit = f; this.cast.lag.style.clipPath = f < 1 ? `inset(0 0 0 ${(f * 100).toFixed(1)}% round .1875rem)` : 'inset(0 0 0 100%)';
-                }
+                if (u.prepAt !== this.act) { if (this.act !== null) this.flash = now; this.act = u.prepAt; } const f = outCubic(clamp((now - this.flash) / 240)); if (f !== this.lit) { this.lit = f; this.cast.run(f); } // done: the full bar runs out to the right and the next one fills behind it
                 this.cast.put(p);
             }
             status(u, now, gone) {
@@ -8530,7 +8636,7 @@
                     this.chips.replaceChildren(...this.marks.map((m) => m.e), ...(more ? [box('mlc-more', '+' + more)] : []));
                     this.word = null;
                 }
-                show.forEach(([, v], i) => { this.marks[i].bar.style.transform = `scaleX(${v.toFixed(3)})`; });
+                show.forEach(([, v], i) => { const m = this.marks[i], x = PHONE ? Math.ceil(v * 50) / 50 : +v.toFixed(3); if (x !== m.x) { m.x = x; m.bar.style.transform = `scaleX(${x})`; } }); // on the phone a step is about one pixel
                 const n = $('[class*="CombatUnit_status"]', this.card), held = show.find((x) => HELD.test(x[0])),
                     only = show.length === 1 && !show[0][2] ? SIGNS[show[0][0]][2] : '',
                     word = u.marked && cfg.chips ? (held ? SIGNS[held[0]][2] : only) : (n && n.textContent.trim()) || only;
@@ -8554,7 +8660,7 @@
         const WINDOW = 4200, NARROW = 560; // ms shown on either side of the middle; no room for it on anything narrower than this
         const panels = new Map(), tokens = new Map(), calls = new Map(); let em = 1, root = null, rail = null, gem = null, plaque = null, nums = [], burst = { t: -1e9, col: '#98a7e9' }, wave = '';
         /** The size of the cards has changed: everything on them is measured afresh */
-        function fresh() { for (const p of panels.values()) p.label = p.next = 0; }
+        function fresh() { for (const p of panels.values()) p.label = p.next = p.eye = 0; }
         function railStep(all, now, dt, W) {
             const on = cfg.rail && W > NARROW && Stage.strip === 'rail'; if (!on) { if (rail) dropRail(); return; }
             // not on the stage itself, which is cut off where a side scrolls
@@ -8575,6 +8681,8 @@
                 if (!t) {
                     t = { x: reach + 40 * em, s: 0, el: box('mlc-token'), ab: box('mlc-with') };
                     t.el.dataset.side = u.isPlayer ? 'us' : 'them';
+                    if (PHONE)
+                        t.el.style.willChange = 'transform,opacity'; /* they slide all the time: moved by the graphics chip, not painted anew */
                     if (u.actor.about) t.el.dataset.about = '';
                     t.el.append(box(
                         'mlc-face',
@@ -8594,7 +8702,8 @@
                 if (!out) { if (t.leap) { t.leap = 0; t.x = t.to; t.born = now; } t.x = t.to > t.x ? near(t.x, t.to, dt, 9) : near(t.x, t.to, dt, 22); } const fresh = t.born ? clamp((now - t.born) / 170) : 1; t.s = near(t.s, t.gone || over ? 0 : 0.86 + 0.18 * (1 - ramp(t.left, 0, 420)), dt, 12);
                 t.el.style.opacity = (out ? 1 - q / 0.4 : fresh).toFixed(2);
                 t.el.style.transform = `translate(${((u.isPlayer ? -1 : 1) * t.x).toFixed(1)}px,0) scale(${(t.s * (out ? 1 + q : 0.6 + 0.4 * outCubic(fresh))).toFixed(3)})`;
-                t.el.style.zIndex = String(1000 - Math.round(t.x));
+                const deep = String(100 - due.filter((d) => d[1].x < t.x).length);
+                if (deep !== t.deep) { t.deep = deep; t.el.style.zIndex = deep; }
                 const st = u.stunned ? 'held' : '';
                 if (st !== t.st) { t.st = st; t.el.dataset.held = st; }
                 const ab = busy && !u.auto && u.next ? u.next : ''; if (ab !== t.id) { t.id = ab; t.ab.replaceChildren(...(ab ? [Sprites.icon('abilities', ab)] : [])); t.ab.style.display = ab ? '' : 'none'; }
@@ -8663,7 +8772,7 @@
         // ── what has just been used: its name takes the place of its user's for a moment ──
         const LAST = 980;
         function call(u, id, e, wait) {
-            const col = (COLORS[e] || COLORS.steel)[e === 'steel' || !e ? 1 : 2]; burst = { t: performance.now() + wait - 60, col }; if (!cfg.callouts || !root || !u.card || !Stage.placed(u) || $('[data-mlc-fit="2"]', Stage.area)) return; const was = calls.get(u); if (was) unsay(was);
+            const col = (COLORS[e] || COLORS.steel)[e === 'steel' || !e ? 1 : 2]; burst = { t: performance.now() + wait - 60, col }; if (!cfg.callouts || Stage.tiny || !root || !u.card || !Stage.placed(u) || $('[data-mlc-fit="2"]', Stage.area)) return; const was = calls.get(u); if (was) unsay(was);
             const text = document.createElement('span'), tag = box('mlc-call', box('mlc-pic', Sprites.icon('abilities', id)), text), n = parseInt(col.slice(1), 16), lum = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; text.textContent = names[id] || words(id);
             tag.style.setProperty('--c', col);
             tag.style.setProperty('--ink', lum > 0.42 ? '#191a24' : '#fff');
@@ -8718,19 +8827,29 @@
         function sync(area, all) {
             root = Stage.root; em = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16; const live = new Set(cfg.hud ? all.map((u) => u.card).filter(Boolean) : []);
             for (const [card, p] of panels) if (!live.has(card) || !card.isConnected) { p.leave(); panels.delete(card); }
-            for (const u of all) { u.hud = null; if (!u.card || !cfg.hud) continue; let p = panels.get(u.card); if (!p) panels.set(u.card, (p = new Panel(u.card))); u.hud = p; p.label = 0; p.step(u, performance.now(), 0); }
+            for (const u of all) { u.hud = null; if (!u.card || !cfg.hud) continue; let p = panels.get(u.card); if (!p) panels.set(u.card, (p = new Panel(u.card))); u.hud = p; p.label = p.eye = 0; p.step(u, performance.now(), 0); }
             if (panels.size) area.dataset.mlcHud = ''; else delete area.dataset.mlcHud; if (cfg.numbers) area.dataset.mlcNums = ''; else delete area.dataset.mlcNums; if (!cfg.rail) dropRail(); // the game's own numbers step aside for ours
             wave = battle.no > 0 ? T('Wave ', '第 ') + battle.no + T('', ' 波') : '';
         }
         function leave() { for (const p of panels.values()) p.leave(); panels.clear(); for (const k of calls.values()) unsay(k); calls.clear(); nums = []; dropRail(); if (Stage.area) { delete Stage.area.dataset.mlcNums; delete Stage.area.dataset.mlcHud; } }
         function frame(c, now, dt, all) {
             if (!root) return; const W = Stage.width;
-            callsStep(now); for (const u of all) if (u.hud) u.hud.step(u, now, dt); else if (u.card && u.next && !u.auto && u.hp > 0 && !u.stunned && now > (u.heard || 0)) { u.heard = now + 400; learn(u.card, u.next); } // a name steps aside in the same moment its banner opens
-            railStep(all, now, dt, W); numbers(c, now, dt);
+            // a name steps aside in the same moment its banner opens
+            callsStep(now);
+            for (const u of all)
+                if (u.hud) { u.hud.step(u, now, dt); if (DRAWN) u.hud.draw(now); } else if (
+                    u.card && u.next && !u.auto && u.hp > 0 && !u.stunned && now > (u.heard || 0)
+                ) { u.heard = now + 400; learn(u.card, u.next); }
+            if (DRAWN) Bars.settle(); railStep(all, now, dt, W); numbers(c, now, dt);
         }
         return { sync, leave, frame, fresh, pop, taken, call, find, SIGNS, NARROW };
     })();
-    const HUD_CSS = `
+    // The game's own bars stand still behind ours: unseen, they would keep the phone's screen redrawing. On the desktop it would change how the browser smooths the text on the cards
+    const STILL = PHONE ? `
+        [data-mlc="on"]>:not(.mlc-hud):not(.mlc-rank) :is([class*="ProgressBar_innerBar__"],[class*="HitpointsBar_currentHp"],[class*="ManapointsBar_currentMp"]){animation:none!important;transition:none!important}
+        [data-mlc-nums] [class*="CombatUnit_splatsContainer"]{display:none!important}
+    ` : '';
+    const HUD_CSS = STILL + `
         [data-mlc="on"]>:not([class*="CombatUnit_model"]):not(.mlc-hud):not(.mlc-rank),[data-mlc-nums] [class*="CombatUnit_splatsContainer"],[data-mlc="on"] [class*="CombatUnit_difficultyTier"],[data-mlc="on"] [class*="CombatUnit_enragedIcon"],[data-mlc-call] [class*="CombatUnit_name"]{opacity:0}
         [data-mlc="on"][class*="CombatUnit_combatUnit"]{opacity:1;transition:opacity .35s ease-out}
         [data-mlc="on"][data-mlc-gone]:not([data-mlc-back]){opacity:.42}
@@ -8762,6 +8881,7 @@
         .mlc-fill{background:var(--c);box-shadow:inset 0 -.1875rem 0 rgba(0,0,0,.14);color:var(--ink);clip-path:inset(0 100% 0 0)}
         .mlc-lag{background:#fff;color:#2c2e45;clip-path:inset(0 100% 0 0)}
         .mlc-lag[data-up="1"]{background:var(--color-jade-100,#d5f3ed)}
+        .mlc-drawn{visibility:hidden}
         .mlc-hp{height:1.0625rem;font-size:.8125rem;line-height:1.0625rem;--c:var(--color-hitpoints,#2fc4a7);--ink:#06281f}
         .mlc-hp[data-state="low"]{--c:var(--color-scarlet-400,#d95c64);--ink:#2b0508}
         .mlc-mp{height:.875rem;margin-top:.125rem;font-size:max(.71875rem,9px);line-height:.9375rem;--c:var(--color-manapoints,#4aa3e6);--ink:#06203a}
@@ -9168,7 +9288,8 @@
     const CSS_TEXT = `
         .mlc-stage{position:absolute;inset:-32px 0 -32px -32px;pointer-events:none;z-index:3;overflow:visible}
         .mlc-over{z-index:5}
-        .mlc-stage > canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+        .mlc-stage > canvas:not(.mlc-bars){position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+        .mlc-bars{position:absolute}
         svg.mlc-hide,img.mlc-hide,.mlc-hide > [class*="FullAvatar_avatar__"],.mlc-hide > [class*="FullAvatar_avatarOutfit"]{visibility:hidden}
     `;
     function start() {

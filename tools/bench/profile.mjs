@@ -1,5 +1,5 @@
 // Where the time goes on a real phone. Like phone.mjs, see README.md.
-//   node tools/bench/profile.mjs --scene=fight --view=phone [--effects=off] [--script=<file>,<file>] [--seconds=20] [--rounds=1] [--deep]
+//   node tools/bench/profile.mjs --scene=fight --view=phone [--effects=off] [--script=<file>,<file>] [--seconds=20] [--rounds=1] [--deep] [--prepare=@<file with code for the page>]
 // Without --deep only the threads' processor time and the page's own counters, which cost nothing themselves. With several
 // scripts, or 'off' for none, each round measures them in turn, so that a phone that gets warmer does not favour one.
 import fs from 'node:fs';
@@ -29,12 +29,16 @@ const kind = ({ which, name }) => (KINDS.find(([w, re]) => w === which && re.tes
 const COUNTERS = ['ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration', 'TaskDuration', 'LayoutCount', 'RecalcStyleCount'];
 const counters = async (g) => Object.fromEntries((await g.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
 
+// Living Combat clears its drawing once for every picture of its own
+const COUNT = `(()=>{const p=window.__own={n:0,slow:0,stuck:0,worst:0,last:0},P=WebGL2RenderingContext.prototype,was=P.clear;P.clear=function(){const t=performance.now(),d=t-p.last;p.last=t;p.n++;if(d>50)p.slow++;if(d>100)p.stuck++;p.worst=Math.max(p.worst,d);return was.apply(this,arguments)}})()`;
+const own = (g) => g.ev('(()=>{const p=window.__own,r={...p,at:performance.now()};Object.assign(p,{n:0,slow:0,stuck:0,worst:0,last:performance.now()});return r})()');
+
 /** ms per second for each kind of thread, and what the page did. Frames are counted afterwards: counting them keeps the page busy. */
 export async function quick(g, pids, seconds) {
     await shell(`dumpsys gfxinfo ${APP} reset > /dev/null`);
-    const a = await counters(g), from = await threads(pids);
+    const a = await counters(g), from = await threads(pids), began = (await own(g)).at;
     await sleep(seconds * 1000);
-    const to = await threads(pids), b = await counters(g), s = to.at - from.at, load = {}, names = {};
+    const to = await threads(pids), b = await counters(g), mine = await own(g), long = (mine.at - began) / 1e3, s = to.at - from.at, load = {}, names = {};
     const drawn = Number((/Total frames rendered: (\d+)/.exec(await shell(`dumpsys gfxinfo ${APP}`)) || [])[1]) / s;
     await g.ev(`(()=>{const p=window.__gaps={n:0,slow:0,stuck:0,worst:0,off:false,from:performance.now()};let last=0;const f=(t)=>{if(p.off)return;if(last){const d=t-last;p.n++;if(d>34)p.slow++;if(d>100)p.stuck++;p.worst=Math.max(p.worst,d)}last=t;requestAnimationFrame(f)};requestAnimationFrame(f)})()`);
     const gpu = [];
@@ -42,7 +46,7 @@ export async function quick(g, pids, seconds) {
     const gaps = await g.ev('(()=>{const p=__gaps,s=(performance.now()-p.from)/1e3;p.off=true;return{fps:p.n/s,slow:p.slow/s*60,stuck:p.stuck/s*60,worst:p.worst}})()');
     for (const [id, t] of to.out) { const was = from.out.get(id), ms = (t.ms - (was ? was.ms : 0)) / s, k = kind(t); load[k] = (load[k] || 0) + ms; if (ms > 4) names[`${t.which ? 'page' : 'app'}/${t.name}`] = (names[`${t.which ? 'page' : 'app'}/${t.name}`] || 0) + ms; }
     const time = to.clocks.map(([khz, t], i) => [khz, t - from.clocks[i][1]]);
-    return { load, names, page: Object.fromEntries(COUNTERS.map((k) => [k, ((b[k] - a[k]) / s) * (k.endsWith('Count') ? 1 : 1000)])), gaps, drawn, gpu: (sum(gpu) / Math.max(1, gpu.length)) * 100, mhz: sum(time.map(([k, t]) => k * t)) / Math.max(1, sum(time.map(([, t]) => t))) / 1000 };
+    return { load, names, page: Object.fromEntries(COUNTERS.map((k) => [k, ((b[k] - a[k]) / s) * (k.endsWith('Count') ? 1 : 1000)])), gaps, own: { fps: mine.n / long, slow: (mine.slow / long) * 60, stuck: (mine.stuck / long) * 60, worst: mine.worst }, drawn, gpu: (sum(gpu) / Math.max(1, gpu.length)) * 100, mhz: sum(time.map(([k, t]) => k * t)) / Math.max(1, sum(time.map(([, t]) => t))) / 1000 };
 }
 
 /** Functions by their own time, in ms per second */
@@ -87,9 +91,10 @@ export async function open(script, { scene = 'fight', view = 'phone', prepare = 
     try {
         if (view !== 'phone') await g.turn(view);
         await SCENES[scene](g);
-        if (prepare) await g.ev(prepare);
+        if (prepare) console.log('prepared:', await g.ev(prepare.startsWith('@') ? fs.readFileSync(prepare.slice(1), 'utf8') : prepare));
         await sleep(6000);
         await g.send('Performance.enable');
+        await g.ev(COUNT);
         g.pids = [g.pid, await g.renderer()];
     } catch (e) { await g.close(); throw e; }
     return g;
@@ -107,7 +112,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
             const q = await quick(g, g.pids, seconds);
             if (!all.has(name)) all.set(name, []);
             all.get(name).push(q);
-            console.log(`${name}: page ${r(total(q.load, 'page'))} + app ${r(total(q.load, 'app'))} ms/s | ${show(q.load)}\n   main thread: ${Object.entries(q.page).map(([k, v]) => k.replace('Duration', '') + ' ' + r(v)).join(', ')} | frames ${q.gaps.fps.toFixed(1)}/s, >33 ms ${r(q.gaps.slow)}/min, >100 ms ${r(q.gaps.stuck)}/min, worst ${r(q.gaps.worst)} | drawn ${q.drawn.toFixed(1)}/s | ${r(q.mhz)} MHz, graphics chip ${r(q.gpu)} % | errors ${g.errors.length}`);
+            console.log(`${name}: page ${r(total(q.load, 'page'))} + app ${r(total(q.load, 'app'))} ms/s | ${show(q.load)}\n   main thread: ${Object.entries(q.page).map(([k, v]) => k.replace('Duration', '') + ' ' + r(v)).join(', ')} | frames ${q.gaps.fps.toFixed(1)}/s, >33 ms ${r(q.gaps.slow)}/min, >100 ms ${r(q.gaps.stuck)}/min, worst ${r(q.gaps.worst)} | Living Combat ${q.own.fps.toFixed(1)}/s, >50 ms ${r(q.own.slow)}/min, >100 ms ${r(q.own.stuck)}/min, worst ${r(q.own.worst)} | drawn ${q.drawn.toFixed(1)}/s | ${r(q.mhz)} MHz, graphics chip ${r(q.gpu)} % | errors ${g.errors.length}`);
             if ('deep' in o && !round) {
                 console.log('   threads', Object.entries(q.names).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${r(v)}`).join(', '));
                 const f = await functions(g, 10), t = await trace(g, 5);
@@ -117,6 +122,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
             }
         } finally { await g.close(); }
     }
-    if (scripts.length > 1 || all.values().next().value.length > 1) for (const [name, list] of all) { const mean = (f) => sum(list.map(f)) / list.length; console.log(`mean ${name}: page ${r(mean((q) => total(q.load, 'page')))} + app ${r(mean((q) => total(q.load, 'app')))} = ${r(mean((q) => total(q.load, 'page') + total(q.load, 'app')))} ms/s, frames ${mean((q) => q.gaps.fps).toFixed(1)}, >100 ms ${mean((q) => q.gaps.stuck).toFixed(1)}, ${r(mean((q) => q.mhz))} MHz, graphics chip ${r(mean((q) => q.gpu))} %, main ${r(mean((q) => q.load['page: main'] || 0))}, drawn ${mean((q) => q.drawn).toFixed(0)} (${list.map((q) => r(total(q.load, 'page') + total(q.load, 'app'))).join(' ')})`); }
+    if (scripts.length > 1 || all.values().next().value.length > 1) for (const [name, list] of all) { const mean = (f) => sum(list.map(f)) / list.length; console.log(`mean ${name}: page ${r(mean((q) => total(q.load, 'page')))} + app ${r(mean((q) => total(q.load, 'app')))} = ${r(mean((q) => total(q.load, 'page') + total(q.load, 'app')))} ms/s, Living Combat ${mean((q) => q.own.fps).toFixed(1)}/s with >100 ms ${mean((q) => q.own.stuck).toFixed(1)}/min, frames ${mean((q) => q.gaps.fps).toFixed(1)}, >100 ms ${mean((q) => q.gaps.stuck).toFixed(1)}, ${r(mean((q) => q.mhz))} MHz, graphics chip ${r(mean((q) => q.gpu))} %, main ${r(mean((q) => q.load['page: main'] || 0))}, drawn ${mean((q) => q.drawn).toFixed(0)} (${list.map((q) => r(total(q.load, 'page') + total(q.load, 'app'))).join(' ')})`); }
     fs.writeFileSync(path.join(OUT, 'last.json'), JSON.stringify(Object.fromEntries(all), null, 1));
 }
