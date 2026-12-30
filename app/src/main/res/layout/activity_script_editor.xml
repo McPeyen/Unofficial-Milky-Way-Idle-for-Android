@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.mcpeyen.unofficialmilkywayidle.ScreenColumn xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/root"
+    android:id="@+id/editor_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -9,19 +9,31 @@
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
+        android:layout_height="wrap_content"
+        android:minHeight="56dp"
         android:background="@android:color/transparent"
         app:navigationContentDescription="@string/back"
         app:navigationIcon="@drawable/ic_back">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/save_button"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="16dp"
-            android:text="@string/save"
-            android:visibility="gone" />
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/editor_title"
+                style="@style/Widget.App.Heading"
+                android:layout_width="0dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/save_button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:text="@string/save"
+                android:visibility="gone" />
+        </LinearLayout>
     </com.google.android.material.appbar.MaterialToolbar>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
@@ -59,7 +71,7 @@
                     android:id="@+id/name_field"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:imeOptions="actionNext"
+                    android:imeOptions="actionNext|flagNoExtractUi"
                     android:importantForAutofill="no"
                     android:inputType="textCapSentences"
                     android:saveEnabled="false" />
@@ -79,7 +91,7 @@
                     android:id="@+id/link_field"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:imeOptions="actionDone"
+                    android:imeOptions="actionDone|flagNoExtractUi"
                     android:importantForAutofill="no"
                     android:inputType="textUri"
                     android:saveEnabled="false" />
@@ -117,7 +129,9 @@
                 android:fontFamily="monospace"
                 android:gravity="top|start"
                 android:hint="@string/editor_code_hint"
+                android:accessibilityLiveRegion="none"
                 android:importantForAutofill="no"
+                android:imeOptions="flagNoExtractUi"
                 android:inputType="textMultiLine|textNoSuggestions"
                 android:minHeight="160dp"
                 android:padding="16dp"
@@ -128,4 +142,4 @@
                 android:textSize="13sp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-</LinearLayout>
+</com.mcpeyen.unofficialmilkywayidle.ScreenColumn>

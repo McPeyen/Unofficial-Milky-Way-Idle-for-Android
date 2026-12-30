@@ -74,11 +74,6 @@ abstract class ScriptSheet(@LayoutRes private val layout: Int) : BottomSheetDial
         savedInstanceState: Bundle?
     ): View = inflater.inflate(layout, container, false)
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        view.applySafeArea(bottom = true, sides = false)
-    }
-
     /** Opens the phone's file picker. Any type is allowed, because apps label .js files in many ways. */
     protected fun ActivityResultLauncher<Array<String>>.chooseFile() {
         try {

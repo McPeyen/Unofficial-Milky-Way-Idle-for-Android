@@ -64,7 +64,6 @@ class SiteActivity : AppCompatActivity() {
         enableDarkEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_site)
-        findViewById<View>(R.id.root).applySafeArea(top = true, bottom = true)
         toolbar = findViewById(R.id.toolbar)
         progress = findViewById(R.id.site_progress)
         container = findViewById(R.id.site_container)
@@ -112,7 +111,7 @@ class SiteActivity : AppCompatActivity() {
 
     private fun open(url: String) {
         val view = createWebView()
-        toolbar.subtitle = Uri.parse(url).host
+        findViewById<android.widget.TextView>(R.id.site_host).text = Uri.parse(url).host
         lifecycleScope.launch {
             val greasyFork = PageScript(GREASY_FORK_SCRIPT, setOf(GREASY_FORK))
             val saving = PageScript(PageMods.saving(this@SiteActivity), emptySet())
@@ -223,7 +222,7 @@ class SiteActivity : AppCompatActivity() {
             request.isForMainFrame && intercept(request.url)
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            toolbar.subtitle = Uri.parse(url).host
+            findViewById<android.widget.TextView>(R.id.site_host).text = Uri.parse(url).host
             lateScripts.forEach { view.evaluateJavascript(it, null) }
         }
 
@@ -250,7 +249,7 @@ class SiteActivity : AppCompatActivity() {
         }
 
         override fun onReceivedTitle(view: WebView, title: String?) {
-            toolbar.title = title
+            findViewById<android.widget.TextView>(R.id.site_title).text = title?.lineSequence()?.joinToString(" ")
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {

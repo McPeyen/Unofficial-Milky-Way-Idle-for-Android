@@ -1,7 +1,10 @@
 package com.mcpeyen.unofficialmilkywayidle
 
+import android.content.Context
 import android.graphics.Color
+import android.util.AttributeSet
 import android.view.View
+import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -19,17 +22,33 @@ fun ComponentActivity.enableDarkEdgeToEdge() {
     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
 }
 
-/** Adds the system bars, cutout and keyboard to the view's own padding on the chosen edges */
-fun View.applySafeArea(top: Boolean = false, bottom: Boolean = false, sides: Boolean = true) {
-    val own = Insets.of(paddingLeft, paddingTop, paddingRight, paddingBottom)
-    ViewCompat.setOnApplyWindowInsetsListener(this) { view, windowInsets ->
-        val safe = windowInsets.getInsets(SAFE_AREA)
-        view.setPadding(
-            if (sides) own.left + safe.left else view.paddingLeft,
-            if (top) own.top + safe.top else view.paddingTop,
-            if (sides) own.right + safe.right else view.paddingRight,
-            if (bottom) own.bottom + safe.bottom else view.paddingBottom,
-        )
-        windowInsets
+/** Keep the native controls centred in the usable width, including after a resize without recreation. */
+class ScreenColumn(context: Context, attrs: AttributeSet) : LinearLayout(context, attrs) {
+    var safe = Insets.NONE
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    init {
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            safe = insets.getInsets(SAFE_AREA)
+            insets
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec) - safe.left - safe.right
+        val height = MeasureSpec.getSize(heightMeasureSpec) - safe.top - safe.bottom
+        val density = resources.displayMetrics.density
+        val gutter = (width - (640 * density).toInt()).coerceAtLeast(0) / 2
+        setPadding(safe.left + gutter, safe.top, safe.right + gutter, safe.bottom)
+
+        // Leave room for typing when a landscape keyboard takes most of the display.
+        if (id == R.id.editor_root) {
+            findViewById<View>(R.id.toolbar).visibility = if (height < 200 * density) GONE else VISIBLE
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }

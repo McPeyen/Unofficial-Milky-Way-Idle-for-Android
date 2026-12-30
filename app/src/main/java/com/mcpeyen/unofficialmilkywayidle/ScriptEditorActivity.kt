@@ -61,7 +61,6 @@ class ScriptEditorActivity : AppCompatActivity() {
         enableDarkEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_script_editor)
-        findViewById<View>(R.id.root).applySafeArea(top = true, bottom = true)
 
         toolbar = findViewById(R.id.toolbar)
         saveButton = findViewById(R.id.save_button)
@@ -122,7 +121,7 @@ class ScriptEditorActivity : AppCompatActivity() {
     }
 
     private fun fill(mode: Mode) {
-        toolbar.setTitle(
+        findViewById<TextView>(R.id.editor_title).setText(
             when (mode) {
                 Mode.NEW -> R.string.editor_new
                 Mode.CODE, Mode.LINK -> R.string.editor_edit

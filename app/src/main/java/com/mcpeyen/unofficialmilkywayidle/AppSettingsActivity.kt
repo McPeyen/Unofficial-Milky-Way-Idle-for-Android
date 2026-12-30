@@ -56,8 +56,6 @@ class AppSettingsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_app_settings)
         settings = AppSettings(this)
 
-        findViewById<View>(R.id.top_bar).applySafeArea(top = true)
-        findViewById<View>(R.id.settings_scroll).applySafeArea(bottom = true)
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
 
         setUpThemePicker(findViewById(R.id.theme_picker))
