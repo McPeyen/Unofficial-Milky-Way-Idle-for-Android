@@ -86,14 +86,10 @@ class MainActivity : AppCompatActivity() {
     private var pageFailed = false
     private var waitingForNetwork = false
     private var lastCrash = 0L
-    private var pendingFiles: ValueCallback<Array<Uri>>? = null
+    private val files = PageFilePicker(this)
     private var pendingSave: ByteArray? = null
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { reportPermission() }
-    private val openFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        pendingFiles?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
-        pendingFiles = null
-    }
     private val createFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val bytes = pendingSave
         val target = result.data?.data
@@ -181,7 +177,7 @@ class MainActivity : AppCompatActivity() {
         settings.prefs.unregisterOnSharedPreferenceChangeListener(onSetting)
         getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(onNetwork)
         if (isFinishing) ConnectionService.sync(this, false)
-        pendingFiles?.onReceiveValue(null)
+        files.answer(null)
         destroyWebView()
         super.onDestroy()
     }
@@ -206,7 +202,7 @@ class MainActivity : AppCompatActivity() {
     private suspend fun registerScripts() {
         val revision = scripts.revision.value
         val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, settings, alerts.permission()) }
-        val own = if (withoutScripts) emptyList() else engine?.documentStartScripts().orEmpty()
+        val own = if (withoutScripts) emptyList() else engine?.documentStartScripts().orEmpty().map { it.source }
         val view = webView ?: return
         handlers.forEach { it.remove() }
         handlers.clear()
@@ -287,7 +283,10 @@ class MainActivity : AppCompatActivity() {
                 if (mainFrame) message.data?.let(::onPageMessage)
             }
         }
-        engine = ScriptEngine.create(this).also { it.attach(view) }
+        engine = ScriptEngine.create(this).also {
+            it.attach(view)
+            it.onOpenTab = { url -> openSite(Uri.parse(url)) }
+        }
         applyRendererPriority()
     }
 
@@ -329,7 +328,7 @@ class MainActivity : AppCompatActivity() {
     private inner class PageClient : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (!request.isForMainFrame || GameSite.isGame(request.url)) return false
-            openOutside(request.url)
+            openSite(request.url)
             return true
         }
 
@@ -386,30 +385,12 @@ class MainActivity : AppCompatActivity() {
         /** Everything the game opens in a new window lives elsewhere: wiki, Discord, checkout */
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
             if (!isUserGesture) return false
-            val catcher = WebView(this@MainActivity)
-            catcher.webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(popup: WebView, request: WebResourceRequest): Boolean {
-                    openOutside(request.url)
-                    popup.post { popup.destroy() }
-                    return true
-                }
-            }
-            (resultMsg.obj as WebView.WebViewTransport).webView = catcher
-            resultMsg.sendToTarget()
+            catchNewWindow(view, resultMsg, ::openSite)
             return true
         }
 
-        override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-            pendingFiles?.onReceiveValue(null)
-            pendingFiles = callback
-            return try {
-                openFiles.launch(params.createIntent())
-                true
-            } catch (e: ActivityNotFoundException) {
-                pendingFiles = null
-                false
-            }
-        }
+        override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams) =
+            files.choose(callback, params)
     }
 
     // ── back ──
@@ -454,13 +435,20 @@ class MainActivity : AppCompatActivity() {
         getSystemService<Vibrator>()?.takeIf { it.hasVibrator() }?.vibrate(VibrationEffect.createWaveform(pattern, -1))
     }
 
-    private fun openOutside(uri: Uri) {
-        if (uri.scheme !in OUTSIDE_SCHEMES) return
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-        } catch (e: ActivityNotFoundException) {
-            toast(R.string.shell_no_app)
+    /** Sites that the user's scripts also run on open inside the app, because the scripts only exist here */
+    private fun openSite(uri: Uri) {
+        lifecycleScope.launch {
+            val address = uri.toString()
+            if (uri.scheme == "https" && engine?.matches(address) == true) {
+                startActivity(SiteActivity.intent(this@MainActivity, address))
+            } else {
+                openOutside(uri)
+            }
         }
+    }
+
+    private fun openOutside(uri: Uri) {
+        if (!openLink(uri)) toast(R.string.error_no_browser)
     }
 
     private fun saveFile(name: String, mime: String, data: String) {
@@ -535,6 +523,5 @@ class MainActivity : AppCompatActivity() {
         const val CRASH_WINDOW = 90_000L
         const val BACK_TIMEOUT = 400L
         val MAIN_PATHS = setOf("", "/", "/game", "/characterSelect")
-        val OUTSIDE_SCHEMES = setOf("https", "http", "mailto", "discord", "steam")
     }
 }

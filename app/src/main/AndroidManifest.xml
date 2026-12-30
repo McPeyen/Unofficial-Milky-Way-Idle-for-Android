@@ -39,9 +39,21 @@
 
         <activity
             android:name=".ScriptManagerActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/scripts_title"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity">
+            <!-- Open a .js file with the app, or share one to it -->
+            <intent-filter android:label="@string/shell_add_script">
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/javascript" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/x-javascript" />
+                <data android:mimeType="application/ecmascript" />
+                <data android:mimeType="text/ecmascript" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".ScriptEditorActivity"
             android:exported="false"
@@ -53,6 +65,13 @@
             android:exported="false"
             android:label="@string/settings_title"
             android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".SiteActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|locale|layoutDirection|touchscreen"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".ConnectionService"

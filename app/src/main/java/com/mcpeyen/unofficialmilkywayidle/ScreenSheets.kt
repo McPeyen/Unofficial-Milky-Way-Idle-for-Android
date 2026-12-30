@@ -38,7 +38,6 @@ import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
-private const val FIND_SCRIPTS_URL = "https://greasyfork.org/scripts/by-site/milkywayidle.com"
 private const val MAX_LINK_LENGTH = 4000
 
 /** The phone's file picker, opened in Downloads because that is where browsers put scripts */
@@ -121,7 +120,7 @@ class ScriptActionsSheet : ScriptSheet(R.layout.sheet_script_actions) {
 
     private fun render(view: View, script: ScriptInfo, canMoveUp: Boolean, canMoveDown: Boolean) {
         view.findViewById<TextView>(R.id.sheet_title).text = script.name
-        view.findViewById<TextView>(R.id.sheet_status).text = script.statusLine(view.context)
+        view.findViewById<TextView>(R.id.sheet_status).text = script.statusLine(view.context, viewModel.runErrors.value[script.filename])
 
         view.findViewById<MaterialButton>(R.id.action_edit)
             .setText(if (script.isBundled) R.string.action_view_code else R.string.action_edit)
@@ -206,9 +205,7 @@ class AddScriptSheet : ScriptSheet(R.layout.sheet_add_script) {
             close()
         }
         view.findViewById<View>(R.id.add_find).setOnClickListener {
-            if (!requireContext().openLink(FIND_SCRIPTS_URL)) {
-                viewModel.showMessage(getString(R.string.error_no_browser))
-            }
+            startActivity(SiteActivity.intent(requireContext(), SiteActivity.FIND_SCRIPTS_URL))
             close()
         }
 

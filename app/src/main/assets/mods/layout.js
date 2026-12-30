@@ -147,13 +147,20 @@ function openSheet() {
         minor.append(b);
     }
     // What scripts register with GM_registerMenuCommand has no other place to show up in the app.
-    for (const command of window.__mwiMenuCommands || []) {
-        const b = el('button', '', command.caption); b.type = 'button'; b.title = command.script;
-        b.addEventListener('click', (event) => { closeSheet(); command.run(event); });
-        minor.append(b);
+    const scripts = el('div');
+    for (const [name, commands] of scriptCommands()) {
+        const row = el('div', 'row');
+        for (const command of commands) {
+            const b = el('button', '', command.caption); b.type = 'button';
+            if (command.title) b.title = command.title;
+            b.addEventListener('click', (event) => { if (command.autoClose !== false) closeSheet(); command.run(event); });
+            row.append(b);
+        }
+        scripts.append(el('div', 'hint', name), row);
     }
     panel.append(el('div', 'grip'), grid, el('div', 'hint', T('Hold an icon to add it to the bar or take it off', '长按图标可固定到底栏或取消')), appRow);
     if (minor.childElementCount) { minor.style.marginTop = '.375rem'; panel.append(minor); }
+    if (scripts.childElementCount) panel.append(scripts);
     veil.addEventListener('click', closeSheet);
     sheet.replaceChildren(veil, panel);
     sheet.classList.add('open');
@@ -161,6 +168,7 @@ function openSheet() {
 }
 function closeSheet() { if (sheet && sheet.classList.contains('open')) { sheet.classList.remove('open'); sheet.replaceChildren(); return true; } return false; }
 onBack(closeSheet);
+addEventListener('mwi-menu-commands', guard(() => { if (sheet && sheet.classList.contains('open')) openSheet(); }));
 
 const layout = () => {
     const entries = config.bottomNav && NARROW.matches ? navEntries() : [];

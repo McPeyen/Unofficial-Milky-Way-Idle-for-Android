@@ -2,6 +2,16 @@
 // so they are added whenever they are missing.
 
 const ENTRIES = [['scripts', T('Scripts', '脚本')], ['settings', T('App settings', '应用设置')], ['reload', T('Reload game', '重新加载游戏')]];
+/** What scripts registered with GM_registerMenuCommand, by script. The app has no toolbar icon to list them under. */
+function scriptCommands() {
+    const groups = new Map();
+    for (const command of window.__mwiMenuCommands || []) {
+        if (!groups.has(command.script)) groups.set(command.script, []);
+        groups.get(command.script).push(command);
+    }
+    return groups;
+}
+
 const gameButton = () => { const b = $(`button${cls('Button_button')}`); return b ? [...b.classList].filter((c) => /^Button_(button|fullWidth)__/.test(c)).join(' ') : ''; };
 
 watch(() => {
@@ -13,6 +23,15 @@ watch(() => {
             b.type = 'button'; b.dataset.mwa = type;
             b.addEventListener('click', () => post(type));
             if (title) title.after(b); else menu.prepend(b);
+        }
+        // The bottom bar's own sheet lists these when it is showing
+        if (!document.documentElement.classList.contains('mwa-nav')) {
+            for (const commands of scriptCommands().values()) for (const command of commands) {
+                const b = el('button', like ? like.className : gameButton(), command.caption);
+                b.type = 'button'; b.dataset.mwa = 'command';
+                b.addEventListener('click', (event) => command.run(event));
+                menu.append(b);
+            }
         }
     }
     const tab = $(cls('SettingsPanel_gameTab'));

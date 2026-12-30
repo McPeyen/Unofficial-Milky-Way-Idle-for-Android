@@ -23,7 +23,7 @@
     <string name="shell_show_page">Show the page anyway</string>
     <string name="shell_without_scripts">Start without scripts</string>
     <string name="shell_scripts">Scripts</string>
-    <string name="shell_no_app">No app on this phone can open that link.</string>
+    <string name="shell_add_script">Add as a game script</string>
     <string name="shell_saved">File saved</string>
     <string name="shell_save_failed">The file couldn\'t be saved.</string>
     <string name="shell_channel_alerts">Game alerts</string>

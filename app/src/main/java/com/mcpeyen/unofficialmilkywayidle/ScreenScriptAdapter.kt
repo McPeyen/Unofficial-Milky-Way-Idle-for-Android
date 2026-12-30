@@ -17,6 +17,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 data class ScriptRow(
     val script: ScriptInfo,
     val isUpdating: Boolean,
+    val runError: String?,
     val canMoveUp: Boolean,
     val canMoveDown: Boolean,
 )
@@ -72,11 +73,11 @@ class ScriptAdapter(private val listener: Listener) : RecyclerView.Adapter<Scrip
         fun bind(row: ScriptRow) {
             val script = row.script
             val context = itemView.context
-            val hasError = !row.isUpdating && !script.lastError.isNullOrBlank()
+            val hasError = !row.isUpdating && (!script.lastError.isNullOrBlank() || row.runError != null)
 
             nameText.text = script.name
             statusText.text =
-                if (row.isUpdating) context.getString(R.string.status_updating) else script.statusLine(context)
+                if (row.isUpdating) context.getString(R.string.status_updating) else script.statusLine(context, row.runError)
             statusText.setTextColor(
                 ContextCompat.getColor(context, if (hasError) R.color.warning else R.color.text_secondary)
             )

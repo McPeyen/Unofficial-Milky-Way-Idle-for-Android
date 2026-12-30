@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -86,7 +87,7 @@ class AppSettingsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.about_version).text =
             getString(R.string.about_version, BuildConfig.VERSION_NAME)
         findViewById<View>(R.id.about_project).setOnClickListener { view ->
-            if (!openLink(PROJECT_URL)) Snackbar.make(view, R.string.error_no_browser, Snackbar.LENGTH_LONG).show()
+            if (!openLink(Uri.parse(PROJECT_URL))) Snackbar.make(view, R.string.error_no_browser, Snackbar.LENGTH_LONG).show()
         }
     }
 

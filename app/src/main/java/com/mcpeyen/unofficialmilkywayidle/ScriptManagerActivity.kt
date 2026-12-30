@@ -1,20 +1,28 @@
 package com.mcpeyen.unofficialmilkywayidle
 
+import android.app.Dialog
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.IntentCompat
+import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -60,6 +68,21 @@ class ScriptManagerActivity : AppCompatActivity(), ScriptAdapter.Listener {
 
         setUpInsets()
         observe()
+        if (savedInstanceState == null) offerFile(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        offerFile(intent)
+    }
+
+    /** A .js file opened with or shared to the app. Any app can send one, so nothing happens without a yes. */
+    private fun offerFile(intent: Intent) {
+        val uri = when (intent.action) {
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> intent.data
+        }
+        if (uri?.scheme == ContentResolver.SCHEME_CONTENT) AddFileDialog.create(uri).show(supportFragmentManager, null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -100,11 +123,12 @@ class ScriptManagerActivity : AppCompatActivity(), ScriptAdapter.Listener {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    combine(viewModel.scripts, viewModel.updating) { scripts, updating ->
+                    combine(viewModel.scripts, viewModel.updating, viewModel.runErrors) { scripts, updating, runErrors ->
                         scripts?.mapIndexed { index, script ->
                             ScriptRow(
                                 script,
                                 isUpdating = script.filename in updating,
+                                runError = runErrors[script.filename].takeIf { script.isEnabled },
                                 canMoveUp = index > 0,
                                 canMoveDown = index < scripts.lastIndex
                             )
@@ -225,5 +249,28 @@ class ScriptManagerActivity : AppCompatActivity(), ScriptAdapter.Listener {
 
         private const val KEY_REVISION = "opened_revision"
         private const val UNDO_DURATION_MS = 8000
+    }
+}
+
+class AddFileDialog : DialogFragment() {
+    private val viewModel by lazy { ViewModelProvider(requireActivity())[ScriptManagerViewModel::class.java] }
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val uri = Uri.parse(requireArguments().getString(ARG_URI))
+        return MaterialAlertDialogBuilder(requireContext())
+            .setTitle(
+                requireContext().displayName(uri)?.let { getString(R.string.install_title, it) }
+                    ?: getString(R.string.install_title_unnamed)
+            )
+            .setMessage(R.string.install_warning)
+            .setPositiveButton(R.string.add_script) { _, _ -> viewModel.useFile(uri) }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+    }
+
+    companion object {
+        private const val ARG_URI = "uri"
+
+        fun create(uri: Uri) = AddFileDialog().apply { arguments = bundleOf(ARG_URI to uri.toString()) }
     }
 }

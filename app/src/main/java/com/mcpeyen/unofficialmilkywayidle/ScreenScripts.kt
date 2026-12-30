@@ -1,8 +1,6 @@
 package com.mcpeyen.unofficialmilkywayidle
 
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.text.format.DateFormat
@@ -49,9 +47,11 @@ private fun ScriptResult.Reason.explanation(): Int = when (this) {
     ScriptResult.Reason.STORAGE -> R.string.error_storage
 }
 
-fun ScriptInfo.statusLine(context: Context): String = when {
+/** [runError] is what went wrong when the script last ran in the game, which matters less than not being able to run */
+fun ScriptInfo.statusLine(context: Context, runError: String? = null): String = when {
     !lastError.isNullOrBlank() -> ScriptResult.Reason.entries.find { it.name == lastError }
         ?.let { context.getString(it.explanation()) } ?: lastError
+    runError != null -> context.getString(R.string.status_run_error, runError)
     isBundled -> context.getString(R.string.status_bundled)
     version.isNotEmpty() && lastUpdated > 0 ->
         context.getString(R.string.status_version_updated, version, context.timeSince(lastUpdated))
@@ -96,19 +96,12 @@ fun Context.readScriptFile(uri: Uri): ScriptFile? {
     return ScriptFile(fileName(uri).removeSuffix(".js").removeSuffix(".user"), bytes.toString(Charsets.UTF_8))
 }
 
-fun Context.fileName(uri: Uri): String {
-    val name = runCatching {
+fun Context.fileName(uri: Uri): String = displayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+
+/** Null when the app holding the file does not say what it is called */
+fun Context.displayName(uri: Uri): String? =
+    runCatching {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { row ->
             if (row.moveToFirst()) row.getString(0) else null
         }
     }.getOrNull()
-    return name ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
-}
-
-/** False when nothing on the phone can open the link */
-fun Context.openLink(url: String): Boolean = try {
-    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    true
-} catch (_: ActivityNotFoundException) {
-    false
-}

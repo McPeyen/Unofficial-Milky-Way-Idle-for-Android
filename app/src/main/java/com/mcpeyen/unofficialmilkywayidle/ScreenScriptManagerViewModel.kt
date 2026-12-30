@@ -41,6 +41,7 @@ class ScriptManagerViewModel(application: Application) : AndroidViewModel(applic
     val message: StateFlow<Message?> = _message.asStateFlow()
     val addState: StateFlow<AddState> = _addState.asStateFlow()
     val revision: StateFlow<Int> get() = repository.revision
+    val runErrors: StateFlow<Map<String, String>> get() = repository.runErrors
 
     private var refreshJob: Job? = null
     private var addJob: Job? = null
