@@ -64,7 +64,7 @@ class CharacterWidget : AppWidgetProvider() {
 /** How the room in a widget is shared out, in dp. [text] is the size of the names, or null when they have to go. */
 internal data class TileFit(val portrait: Float, val text: Float?, val side: Float, val above: Float) {
     companion object {
-        const val BESIDE = 3f // on both sides of a tile, as in character_widget_tile.xml
+        const val BESIDE = 3f // on both sides of a tile
         private const val SMALL = 40f // a name may not press a portrait below this
         private const val READABLE = 9f
         private const val LINE = 1.4f // the height of a line to the size of its text
@@ -99,9 +99,14 @@ internal class CharacterTiles(private val context: Context, store: CharacterStor
         val fit = TileFit.of(width, height, characters.list.size, widest, context.resources.configuration.fontScale)
         val density = context.resources.displayMetrics.density
         val side = (fit.side * density).toInt()
+        setViewPadding(R.id.widget_tiles, side, 0, side, 0)
+        val beside = (TileFit.BESIDE * density).toInt()
         val above = (fit.above * density).toInt()
-        setViewPadding(R.id.widget_tiles, side, above, side, above)
-        for ((n, one) in characters.list.withIndex()) addView(R.id.widget_tiles, tile(one, pictures[n], fit.text))
+        for ((n, one) in characters.list.withIndex()) {
+            val tile = tile(one, pictures[n], fit.text)
+            tile.setViewPadding(R.id.tile, beside, above, beside, above) // in the tile, so a finger may miss the portrait
+            addView(R.id.widget_tiles, tile)
+        }
     }
 
     private fun tile(one: GameCharacter, picture: Bitmap, text: Float?) = RemoteViews(context.packageName, R.layout.character_widget_tile).apply {
