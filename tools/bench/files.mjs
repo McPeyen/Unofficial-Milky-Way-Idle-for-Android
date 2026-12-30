@@ -91,7 +91,7 @@ function api(p) {
     if (p === '/users/me') return json({ user, email, characters: [character] });
     if (p === '/characters') return json({ user, characters: [character] });
     if (p === '/gameInfo/activePlayerCount') return json({ activePlayerCount: 12345 });
-    if (p === '/gameInfo/gameModelDetailMap') return json(clientData().gameModeDetailMap);
+    if (p === '/gameInfo/gameModelDetailMap') return json({ gameModeDetailMap: clientData().gameModeDetailMap });
     return file('x.json', '{}', 404);
 }
 export const GAME_PATH = '/game?characterId=' + ME;
