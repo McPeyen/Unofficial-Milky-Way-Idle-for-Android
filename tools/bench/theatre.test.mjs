@@ -88,7 +88,7 @@ describe('theatre mode', { concurrency: 3 }, () => {
             assert.equal(buttons.filter((b) => b[2]).length, 1);
             assert.equal(await g.box('#mwi-risk-of-ruin-launcher'), null);
 
-            await g.tap('#mwa-bar button:last-child'); await g.settle(300);
+            await g.tap('#mwa-bar button:last-child'); await g.until(`document.getElementById('mwa-sheet').style.transform==='none'`);
             const sheet = await g.box('#mwa-sheet .panel');
             assert.ok(sheet.x === 0 && sheet.w < 0.6 * 851 + 0.1 && sheet.h === 360, JSON.stringify(sheet));
             assert.equal(await g.back(), true);
