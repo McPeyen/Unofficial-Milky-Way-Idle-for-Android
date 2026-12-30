@@ -2,6 +2,22 @@
 
 Written on 30 December 2026, after an audit of the app, Living Combat and landscape mode.
 
+## State on 30 December 2026, afternoon
+
+Everything below is on the local branch `mobile-overhaul`; nothing is pushed.
+
+| Milestone | State |
+|---|---|
+| 1. Safe ground | Done. `tools/check-game.mjs`, self-defence, Living Combat in its own local repo (`Projects/Living-Combat`) |
+| 2. Living Combat finished | The ten repairs, the last review round (7.5 to 8.5) and the repair pass are done. Two builds from one command. Open: measurements over an hour, a look in the live game |
+| 3. The new frame | Done, and tried on the Mi 9T Pro with a made-up character. Open: the user's test in the real game, the real Toolasha and MWITools |
+| 4. Feel | Motion, sound (27 effects) and vibration are in. Open: the user's ears, an hour of fighting |
+| 5. Beyond the window | Reminders and widget are done and tested on the phone. The floating window works, but fights were too slow in it (15 pictures a second) |
+| 6. Beta and release | README, store text, changelog and tester checklist are written. Open: the user's yes, push, pre-release |
+
+Learnt on the way: the game marks messages that follow a scripted click as automated. Nothing of ours may press anything
+that asks the server outside a real tap; `tools/bench/tap.test.mjs` keeps watch.
+
 ## Decided
 
 | Question | Decision |

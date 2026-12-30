@@ -21,19 +21,16 @@ The features below describe the next release. Check the notes on GitHub to see w
 Open **App settings** from **More** or your avatar. Choose Game, Black, Nebula, Ember or Jade. Switch off **New layout** for the game's own header and chat. **Bottom navigation** has a separate switch for restoring the side menu.
 
 ### Landscape mode
-<!-- check before release -->
 
-The planned theatre view puts a strip of icons on the left when you turn a phone sideways. Chat opens from the right so the fight or skill scene can use the height of a short screen.
+Turn the phone sideways and the fight or skill scene fills the height of the screen. Your pinned pages sit in a strip on the left. Chat opens from the right. A small line in the corner shows the current action. Tap it for the full header.
 
 ### Pop-ups from the bottom
-<!-- check before release -->
 
-Item menus and dialogs are being moved to the bottom of the phone screen. Back should close the top one first.
+Item menus and dialogs come up from the bottom, within reach of your thumb. Pull one down, tap beside it or press Back to close it. Back closes the top one first. For a question that means no.
 
 ### Page motion
-<!-- check before release -->
 
-Short transitions between pages are in progress. The plan is to skip them when Android's **Remove animations** setting is on.
+Pages slide in from the side of the icon you tapped. Swipe sideways to move between your pinned pages. New items fly into the bag. Android's **Remove animations** setting switches all of this off. A swipe skips pages that ask the game's server for something, such as the guild. Tap those.
 
 ## Living Combat, sound and vibration
 
