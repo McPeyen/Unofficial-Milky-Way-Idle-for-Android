@@ -118,6 +118,7 @@ class MainActivity : AppCompatActivity() {
         prompting = false
         updateFloating()
         reportPermission()
+        offerView()
     }
     private val openScripts = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.data?.getBooleanExtra(ScriptManagerActivity.EXTRA_RELOAD, false) == true) load(reload = true)

@@ -74,6 +74,10 @@ bench('only on a screen on which there is a difference', { view: 'tablet', page:
     await g.tap('#mwa-view button:last-child'); assert.deepEqual(answers(g), [true]);
 });
 
+bench('not on an old page view, where Mobile View is only the bar', { view: 'phone', page: 'milking', config: ASK, first: `{const says=CSS.supports.bind(CSS);CSS.supports=(...a)=>!/:has/.test(a[0])&&says(...a)}` }, async (g) => {
+    await g.ev('__mwiApp.offerView()'); await stays(g);
+});
+
 bench('not in the floating window, and the app does not float while it asks', { view: 'phone', action: 'combat', config: { ...ASK, floating: true } }, async (g) => {
     const canFloat = () => g.native.filter((m) => m.type === 'watch').at(-1)?.ok;
     await g.settle(400); assert.equal(canFloat(), true);
