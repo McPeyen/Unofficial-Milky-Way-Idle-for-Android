@@ -1,21 +1,31 @@
-This is an unofficial Android client for Milky Way Idle with an inbuilt script manager!
+Open Milky Way Idle on Android with your usual game account. This unofficial app adds phone controls to the browser game. It never plays for you.
 
-Made for phones: a menu bar within reach of your thumb, a Back button that works, animated fights and skills, effects for level-ups and rare finds, themes, and notifications when you go idle or get a whisper.
+On your phone
 
-Script manager: add userscripts from Greasy Fork, a link, a file or your own code, and switch them on and off.
+See your action, progress and coins on one line. Tap it for the full header. Open chat over the page and check the Chat button for whispers and mentions. Hold an icon in More to pin a page to the bottom bar.
 
-Step into Milky Way Idle, a multiplayer idle game that combines classic RPG elements with automated progression and an active community. Level up skills, manage resources, craft equipment, and battle monsters - all while progressing effortlessly, even when offline.
+Choose from five themes. Switch off New layout to bring back the game's header and chat. You can turn off the bottom bar separately.
 
-Automated Progression: Queue up a sequence of actions with offline progress of 10+ hours (or days!). No manual grinding - plan smart and play at your own pace.
+Fights and skills
 
-Level Up Skills: Level up 10 non-combat skills and 7 combat skills. Choose how to allocate your time and resources to optimize your growth.
+Living Combat is built in. Watch your character fight with their own weapon or work with their own tools. Tap the gear in a battle to change the animations and cards.
 
-Gather And Craft: Gather resources and craft them into consumables, equipment, and more.
+Choose effects for leveling up and finding rare items. Sound and fight vibration are off by default. Set the volume and choose sounds for fights, skills and rewards separately.
 
-AFK Combat: Battle monsters, bosses, and dungeons with diverse combat styles while fully AFK. Auto-activate consumables and abilities with configurable conditions.
+Away from the game
 
-Multiplayer: Trade valuable items, party up for dungeons, socialize in guilds, and climb the leaderboards.
+Get a reminder when your queue should finish or your offline time runs out. Reminders work with the app closed. Times are estimates. Running out of supplies can stop work early.
 
-Long-Term Depth: Unlock hundreds of items, hunt rare drops, enhance your equipment. Enjoy content designed to last months or even years.
+Add the Action queue widget to see the last known action and time left. It never signs in by itself.
 
-Active Development: New features and updates arrive every 1-2 months to expand your journey.
+Live alerts for whispers and market sales need a connection. Staying connected in the background uses more battery, shows a persistent notification and pauses both reminders. This option starts off.
+
+On supported phones, turn on Floating window to watch a fight or skill while using another app. The window keeps the game running.
+
+Scripts
+
+Install scripts from Greasy Fork, a link, a file or your own code. Turn them on or off, reorder them and check for updates. Toolasha starts off on a fresh install and downloads when you enable it.
+
+Only install scripts you trust. They can read and change the game page and make network requests.
+
+Requires Android 9 or newer. This fan project is independent of the developers of Milky Way Idle.
