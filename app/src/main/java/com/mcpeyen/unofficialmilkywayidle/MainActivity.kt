@@ -443,6 +443,7 @@ class MainActivity : AppCompatActivity() {
         pageBar = null
         pageTheatre = false
         soundOfferUntil = 0L
+        sounds.forget()
         updateFloating()
         applyBars()
     }

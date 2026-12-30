@@ -33,6 +33,15 @@ class GameSoundsTest {
     }
 
     @Test
+    fun aNewPageHearsNothingOfTheOldOne() {
+        queue.play("rare", keep = true) { heard.add(it) }
+        queue.forget()
+        queue.register(samples)
+        queue.ready(3)
+        assertTrue(heard.isEmpty())
+    }
+
+    @Test
     fun aSlowLoadStillPreviewsOnceWithoutReplayingOldHits() {
         queue.play("done", keep = true) { heard.add(-1) }
         queue.play("done", keep = true) { heard.add(it) }

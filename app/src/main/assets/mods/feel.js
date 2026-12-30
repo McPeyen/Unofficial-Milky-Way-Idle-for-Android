@@ -54,7 +54,7 @@ function limitFeel(batch, history, now) {
         const reward = e.priority === 6, saveHit = !e.ownHit && !played.some((r) => r.ownHit);
         if (!important && ordinary >= (saveHit ? 3 : 4)) continue;
         if (!reward && played.length >= 5 && !played.some((r) => r.reward)) continue;
-        if (!reward && saveHit && played.length >= 4) continue;
+        if (!reward && saveHit && played.length >= (played.some((r) => r.reward) ? 5 : 4)) continue;
         // The same find can arrive through both Living Combat and a celebration.
         if (recent.some((r) => r.id === e.id && (e.id === 'rare' || now - r.at < 80))) continue;
         sounds.push(e);

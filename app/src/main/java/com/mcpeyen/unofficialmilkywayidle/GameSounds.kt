@@ -109,6 +109,9 @@ class GameSounds(
         }
     }
 
+    /** The page that asked is gone. A reward still being decoded must not sound over the next one. */
+    fun forget() { queue?.forget() }
+
     fun play(id: String, gain: Double, pan: Double, rate: Double) {
         if (!gain.isFinite() || !pan.isFinite() || !rate.isFinite() || !enabled(id)) return
         queue?.play(id, keep = id in REWARDS) { sample ->
@@ -170,6 +173,8 @@ internal class SoundQueue(private val now: () -> Long) {
         samples = ids
         for (sample in decoded) flush(sample)
     }
+
+    fun forget() = waiting.clear()
 
     fun ready(sample: Int) {
         decoded.add(sample)

@@ -101,6 +101,13 @@ test('a crowd in earlier frames leaves room for my hit and a reward', () => {
     assert.deepEqual(ids(batch([{ kind: 'level' }], mine.history, 300)), ['level']);
 });
 
+test('a reward that has sounded leaves room for the player going down', () => {
+    const foes = ['slash', 'stab', 'magic'].map((style) => ({ ...hit, style, who: 'foe' }));
+    const rare = batch([{ kind: 'rare' }], batch(foes).history, 100), fallen = batch([down], rare.history, 200);
+    assert.deepEqual(ids(fallen), ['down']);
+    assert.equal(batch([hit], fallen.history, 300).sounds.length, 1);
+});
+
 test('rolling limits leave room for later highlights and expire exactly on the boundary', () => {
     let history = [];
     for (const ms of [660, 740, 820, 900, 980, 1060]) {
