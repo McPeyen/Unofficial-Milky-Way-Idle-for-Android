@@ -29,8 +29,10 @@ The packer decodes the finished 44.1 kHz mono file for verification only. It fai
 ## Alchemy and enhancing
 
 These two are not strokes but one endless stream of magic, which fades in when the work starts and out when it ends.
-`magic.py` lays a stream of tiny glass chimes, which it computes, over generated textures: a simmering potion, a
-singing crystal glass and glittering dust. Everything in it goes round in a circle of exactly 10 seconds, so the loop
+They are deep and soft and go gently "wob wob": `magic.py` computes a warm low tone that gets brighter and darker,
+about once a second for alchemy and twice for enhancing, over a little of a simmering potion or a humming glass.
+No chimes and nothing that glitters: that gets on the nerves when it never ends. Half of the sound lies between 200 and
+800 Hz, because a phone hardly plays what is lower. Everything in it goes round in a circle of exactly 10 seconds, so the loop
 has no seam. Keep it under 11 seconds: SoundPool holds 1 MB of decoded sound. The seeds of the generated layers are in
 `magic.json`, so all of it can be made again:
 
@@ -70,8 +72,8 @@ RMS is K-weighted dBFS over the loudest 100 ms. Peak is dBTP measured at 192 kHz
 | tailoring | -24.4 | -9.4 | -15.9 | -2.7 |
 | cooking | -24.2 | -16.3 | -15.5 | -7.5 |
 | brewing | -28.0 | -10.8 | -15.8 | -2.7 |
-| alchemy | | | -21.0 | -11.0 |
-| enhancing | | | -20.9 | -11.9 |
+| alchemy | | | -21.0 | -12.8 |
+| enhancing | | | -21.0 | -11.7 |
 | done | -27.5 | -9.3 | -13.6 | -2.8 |
 | rare | -17.1 | -8.7 | -10.3 | -3.1 |
 | level | -16.3 | -8.9 | -10.1 | -2.7 |
