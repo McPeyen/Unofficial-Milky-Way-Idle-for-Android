@@ -30,8 +30,14 @@ internal object GmScriptInjector {
                 ", info, JSON.parse(" + JSONObject.quote(data.toString()) + "))"
         } else "{unsafeWindow:window, GM_info:info, GM:{info}}"
         val execute = if (meta.unwrap) global(!meta.raw) else """
-            const fn = new Function(...Object.keys(api), body);
-            fn.call(window, ...Object.values(api));
+            let fn;
+            try { fn = make(make0, scope(body)); }
+            catch (e) {
+                // A script may declare a GM name itself, which only works one function further in
+                try { fn = call(make(make0, scope('return function(){' + body + '\n}')), window, given); }
+                catch (_) { throw e; }
+            }
+            call(fn, window, given);
         """
         val timing = when (meta.runAt) {
             "document-start" -> "run();"
@@ -106,6 +112,15 @@ internal object GmScriptInjector {
                     const info = $info;
                     const api = $api;
                     $globals
+                    // The script may run after the page's own code, which must not get to see any of this
+                    const {construct:make, apply:call} = Reflect, make0 = Function;
+                    const names = Object.keys(api), given = Object.values(api);
+                    function scope(code) {
+                        const all = [];
+                        for (let i = 0; i < names.length; ++i) all[i] = names[i];
+                        all[names.length] = code;
+                        return all;
+                    }
                     function failed(e) {
                         report(e);
                         if (runError) runError(String(e).slice(0, 300));

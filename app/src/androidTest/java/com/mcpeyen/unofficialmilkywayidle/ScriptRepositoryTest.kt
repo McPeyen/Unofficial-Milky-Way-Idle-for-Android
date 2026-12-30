@@ -242,6 +242,100 @@ class ScriptRepositoryTest {
     }
 
     @Test
+    fun hugeOldValuesAndLibrariesAreImported() = runBlocking {
+        val library = "https://scripts.test/lib"
+        val size = 3 * 1024 * 1024
+        existingInstall()
+        File(root, "scripts/old.js").writeText(
+            "// ==UserScript==\n// @name Old\n// @namespace ns\n// @require $library\n// ==/UserScript==\n1"
+        )
+        SQLiteDatabase.openOrCreateDatabase(legacy, null).use {
+            it.execSQL("CREATE TABLE script_has_value(name TEXT, namespace TEXT, valuename TEXT, value TEXT)")
+            it.execSQL("INSERT INTO script_has_value VALUES ('Old','ns','huge',?)", arrayOf("é".repeat(size)))
+            it.execSQL("INSERT INTO script_has_value VALUES ('Old','ns','small','x')")
+            it.execSQL("CREATE TABLE script_has_require(downloadurl TEXT, content TEXT)")
+            it.execSQL("INSERT INTO script_has_require VALUES (?,?)", arrayOf(library, "/*" + "é".repeat(size) + "*/"))
+        }
+        repo.all()
+        assertEquals(size + 2, repo.values.get("old.js", "huge")?.length)
+        assertEquals("\"x\"", repo.values.get("old.js", "small"))
+        repo.setEnabled("old.js", true)
+        assertEquals(size + 4, repo.sources().single { it.info.filename == "old.js" }.libraries.single().length)
+    }
+
+    @Test
+    fun damagedValuesAreSetAsideAndOldOnesDoNotReturn() = runBlocking {
+        existingInstall()
+        SQLiteDatabase.openOrCreateDatabase(legacy, null).use {
+            it.execSQL("CREATE TABLE script_has_value(name TEXT, namespace TEXT, valuename TEXT, value TEXT)")
+            it.execSQL("INSERT INTO script_has_value VALUES ('Old','ns','first','before')")
+        }
+        repo.all()
+        repo.values.put("old.js", "first", "2")
+        repo.values.close()
+        File(root, "gm-values.db").writeText("not a database ".repeat(400))
+        repo = open()
+        assertEquals(3, repo.all().size)
+        assertNull(repo.values.get("old.js", "first"))
+        assertTrue(File(root, "gm-values.db.damaged").exists())
+        repo.values.put("old.js", "first", "3")
+        restart()
+        repo.all()
+        assertEquals("3", repo.values.get("old.js", "first"))
+    }
+
+    @Test
+    fun installingAgainUpdatesTheScriptThatIsThere() = runBlocking {
+        val page = "https://greasyfork.org/en/scripts/12-tool/code/script.user.js"
+        val served = "https://update.greasyfork.org/scripts/12/A%20Tool.user.js"
+        val elsewhere = "https://scripts.test/copy"
+        val header = "// ==UserScript==\n// @name Tool\n// @namespace me\n// ==/UserScript=="
+        responses[page] = "$header\n1"
+        responses[served] = "$header\n2"
+        responses[elsewhere] = "$header\n3"
+        val id = (repo.addFromUrl(page, "My name") as ScriptResult.Ok).script.filename
+        repo.values.put(id, "key", "1")
+        for ((address, code) in listOf(served to "2", elsewhere to "3")) {
+            val again = (repo.addFromUrl(address) as ScriptResult.Ok).script
+            assertEquals(id, again.filename)
+            assertEquals("My name", again.name)
+            assertEquals("$header\n$code", repo.content(id))
+        }
+        assertEquals("1", repo.values.get(id, "key"))
+        responses["https://scripts.test/other"] = "$header\n4".replace("@name Tool", "@name Another")
+        assertNotEquals(id, (repo.addFromUrl("https://scripts.test/other") as ScriptResult.Ok).script.filename)
+    }
+
+    @Test
+    fun missingLibrariesOfUpgradedScriptsAreFetchedByTheNextCheck() = runBlocking {
+        val library = "https://scripts.test/lib"
+        File(root, "scripts").mkdirs()
+        File(root, "scripts/own.js").writeText("// ==UserScript==\n// @require $library\n// ==/UserScript==\nfoo()")
+        File(root, "scripts_config.json").writeText("""
+            {"scripts":[{"filename":"own.js","name":"Own","custom":true,"enabled":true,"lastUpdated":22}]}
+        """.trimIndent())
+        repo.setEnabled("bundled-living-combat.js", false)
+        assertTrue(repo.sources().isEmpty())
+        val revision = repo.revision.value
+        assertTrue(repo.updateAll(false).values.single() is ScriptResult.Failed)
+        assertEquals(revision, repo.revision.value)
+        responses[library] = "function foo() {}"
+        assertTrue((repo.updateAll(false).values.single() as ScriptResult.Ok).changed)
+        assertEquals(revision + 1, repo.revision.value)
+        assertEquals(listOf("function foo() {}"), repo.sources().single().libraries)
+        assertTrue(repo.updateAll(false).isEmpty())
+    }
+
+    @Test
+    fun beingOfflineDoesNotPostponeTheNextCheck() = runBlocking {
+        existingInstall()
+        assertTrue(repo.updateAll(false).getValue("toolasha.js") is ScriptResult.Failed)
+        responses[url] = "window.tool = 2"
+        assertTrue((repo.updateAll(false).getValue("toolasha.js") as ScriptResult.Ok).changed)
+        assertTrue(repo.updateAll(false).isEmpty())
+    }
+
+    @Test
     fun failuresLeaveInstalledSourceAndRevisionAlone() = runBlocking {
         val body = "window.ok = true"
         responses[url] = body

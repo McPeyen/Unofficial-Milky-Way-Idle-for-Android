@@ -40,6 +40,7 @@ class UserScriptManager internal constructor(
     }
 
     private val mutex = Mutex()
+    private val updates = Mutex() // held during downloads, so that two rounds never fetch the same script
     private val config = ScriptConfig(root)
     private val files = ScriptFiles(root, downloader)
     internal val values = GmValues(File(root, "gm-values.db"))
@@ -105,9 +106,13 @@ class UserScriptManager internal constructor(
         )
         val seeded = if (old == null) initial + bundle else initial.map { if (it === old) bundle else it }
         val imported = mutableMapOf<String, String>()
-        values.initialize(seeded.map { it.info }, legacy, ::read) { url, bytes ->
-            val clean = url.substringBefore('#')
-            if (bytes.isNotEmpty()) imported[clean] = files.cache(clean, bytes)
+        try {
+            values.initialize(seeded.map { it.info }, legacy, ::read) { url, bytes ->
+                val clean = url.substringBefore('#')
+                if (bytes.isNotEmpty()) imported[clean] = files.cache(clean, bytes)
+            }
+        } catch (e: Exception) { // scripts without their old values are better than no scripts, and it is tried again
+            Log.e("Scripts", "Could not import the old values", e)
         }
         val migrated = seeded.map { it.copy(pins = files.migratePins(it.pins)) }
         val ready = if (imported.isEmpty()) migrated else migrated.map { entry ->
@@ -198,16 +203,20 @@ class UserScriptManager internal constructor(
 
     override suspend fun update(filename: String) = install(filename, updating = true)
 
-    override suspend fun updateAll(force: Boolean): Map<String, ScriptResult> {
+    override suspend fun updateAll(force: Boolean): Map<String, ScriptResult> = updates.withLock {
         val now = System.currentTimeMillis()
         val due = locked {
             entries.filter {
-                it.remote && !it.awaitingEnable() &&
+                it.lacksLibrary() || it.remote && !it.awaitingEnable() &&
                     (force || it.checked == 0L || now < it.checked || now - it.checked >= interval)
-            }.map { it.id }
+            }.map { it.id to it.remote }
         }
-        return due.associateWith { update(it) }
+        // Your own scripts have no newer version, but switching one on again fetches its libraries
+        due.associate { (id, remote) -> id to if (remote) update(id) else install(id, enabled = true) }
     }
+
+    private fun ScriptEntry.lacksLibrary() =
+        info.isEnabled && info.lastError == ScriptResult.Reason.DEPENDENCY.name
 
     override suspend fun setEnabled(filename: String, enabled: Boolean) {
         if (enabled) {
@@ -272,6 +281,8 @@ class UserScriptManager internal constructor(
             val meta = ScriptMetadata.parse(body)
             val pins = files.fetchDependencies(meta, base, before.available)
             val now = System.currentTimeMillis()
+            val twin = if (filename == null && url != null) locked { entries.find { sameScript(it, base, meta) } } else null
+            if (twin != null) return@withContext install(twin.id, name ?: twin.info.name, url = url, enabled = enabled)
             val id = filename ?: UUID.randomUUID().toString() + ".js"
             val info = ScriptInfo(
                 id, name?.trim().orEmpty().ifBlank { old?.name ?: meta.name.ifBlank { "Untitled script" } },
@@ -308,7 +319,7 @@ class UserScriptManager internal constructor(
                         if (find(entry.id) === entry) {
                             val failed = entry.copy(
                                 info = entry.info.copy(lastError = reason.name),
-                                checked = if (updating) System.currentTimeMillis() else entry.checked
+                                checked = if (updating && reason != ScriptResult.Reason.OFFLINE) System.currentTimeMillis() else entry.checked
                             )
                             save(entries.map { if (it === entry) failed else it })
                         }
@@ -319,6 +330,17 @@ class UserScriptManager internal constructor(
         } finally {
             pending?.delete()
         }
+    }
+
+    /** Installing something again brings the script up to date, and it keeps its place and saved values */
+    private fun sameScript(entry: ScriptEntry, url: String, meta: ScriptMetadata): Boolean {
+        if (!entry.remote) return false
+        if (entry.info.url == url) return true
+        val number = ScriptUrls.greasyForkNumber(url)
+        if (number != null && number == ScriptUrls.greasyForkNumber(entry.info.url)) return true
+        if (meta.name.isBlank() || meta.namespace.isBlank()) return false
+        val own = runCatching { read(entry.info)?.let(ScriptMetadata::parse) }.getOrNull() ?: return false
+        return own.name == meta.name && own.namespace == meta.namespace
     }
 
     private fun replace(temp: File, target: File, commit: () -> Unit) {

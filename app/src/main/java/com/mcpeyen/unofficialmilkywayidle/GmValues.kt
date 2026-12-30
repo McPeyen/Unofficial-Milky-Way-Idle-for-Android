@@ -4,14 +4,34 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDoneException
 import android.util.Log
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.net.URI
 
 internal class GmValues(private val file: File) : Closeable {
     private var connection: SQLiteDatabase? = null
-    private val db get() = connection ?: SQLiteDatabase.openOrCreateDatabase(file, null).also { connection = it }
+    private val db get() = connection ?: open().also { connection = it }
+    /** Kept apart from the values, so that a new store after damage is not filled with values from before the upgrade */
+    private val imported = File(file.path + ".imported")
     private val observers = mutableMapOf<GmBridge, (String, List<Change>) -> Unit>()
+
+    private fun open(): SQLiteDatabase {
+        // Android's own answer to damage is to delete the file
+        val opened = SQLiteDatabase.openOrCreateDatabase(file.path, null) { damaged ->
+            Log.e("GmValues", "The saved values are damaged, starting a new store")
+            connection = null
+            if (damaged.isOpen) damaged.close()
+            file.renameTo(File(file.path + ".damaged"))
+            for (leftover in listOf("-journal", "-wal", "-shm")) File(file.path + leftover).delete()
+        }
+        opened.execSQL(
+            """CREATE TABLE IF NOT EXISTS gm_values (
+               filename TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL,
+               PRIMARY KEY(filename, key))"""
+        )
+        return opened
+    }
 
     data class Change(val key: String, val old: String?, val new: String?)
 
@@ -35,20 +55,15 @@ internal class GmValues(private val file: File) : Closeable {
     ) {
         db.beginTransaction()
         try {
-            db.execSQL(
-                """CREATE TABLE IF NOT EXISTS gm_values (
-                   filename TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL,
-                   PRIMARY KEY(filename, key))"""
-            )
-            if (db.version == 0) {
+            if (db.version == 0 && !imported.exists()) {
                 if (legacy.isFile) {
                     SQLiteDatabase.openDatabase(legacy.path, null, SQLiteDatabase.OPEN_READONLY).use { old ->
                         migrate(old, scripts, source)
                         importDependencies(old, cache)
                     }
                 }
-                db.version = 1
             }
+            db.version = 1
             // Removal stays undoable for the lifetime of this process.
             val installed = scripts.mapTo(hashSetOf()) { it.filename }
             val stale = mutableListOf<String>()
@@ -64,6 +79,7 @@ internal class GmValues(private val file: File) : Closeable {
             db.endTransaction()
             if (observers.isEmpty()) close()
         }
+        imported.createNewFile()
     }
 
     private fun migrate(old: SQLiteDatabase, scripts: List<ScriptInfo>, source: (ScriptInfo) -> String?) {
@@ -80,11 +96,20 @@ internal class GmValues(private val file: File) : Closeable {
             identities[info.name to "com.mcpeyen.unofficialmilkywayidle"] = info.filename
             if (namespace.isNotEmpty()) identities[info.name to namespace] = info.filename
         }
-        old.rawQuery("SELECT name, namespace, valuename, value FROM script_has_value", null).use { rows ->
+        // A value may be too large for a cursor, so the cursor only finds the rows
+        old.rawQuery("SELECT rowid, name, namespace, valuename FROM script_has_value", null).use { rows ->
             while (rows.moveToNext()) {
-                val filename = identities[rows.getString(0) to rows.getString(1)] ?: continue
-                // The old bridge stored strings, even when they happened to look like JSON.
-                put(filename, rows.getString(2), JSONObject.quote(rows.getString(3)))
+                val filename = identities[rows.getString(1) to rows.getString(2)] ?: continue
+                try {
+                    val value = old.compileStatement("SELECT value FROM script_has_value WHERE rowid=?").use {
+                        it.bindLong(1, rows.getLong(0))
+                        it.simpleQueryForString()
+                    }
+                    // The old bridge stored strings, even when they happened to look like JSON.
+                    if (value != null) put(filename, rows.getString(3), JSONObject.quote(value))
+                } catch (e: Exception) {
+                    Log.w("GmValues", "Could not import a value of $filename", e)
+                }
             }
         }
     }
@@ -92,14 +117,25 @@ internal class GmValues(private val file: File) : Closeable {
     private fun importDependencies(old: SQLiteDatabase, cache: (String, ByteArray) -> Unit) {
         for ((table, column) in listOf("script_has_require" to "content", "script_has_resource" to "data")) {
             try {
-                old.rawQuery("SELECT downloadurl, CAST($column AS BLOB) FROM $table", null).use { rows ->
-                    while (rows.moveToNext()) cache(rows.getString(0), rows.getBlob(1))
+                old.rawQuery("SELECT rowid, downloadurl FROM $table", null).use { rows ->
+                    while (rows.moveToNext()) cache(rows.getString(1), blob(old, table, column, rows.getLong(0)))
                 }
             } catch (e: Exception) {
                 // Version 1 did not have these tables.
                 Log.w("GmValues", "Could not import $table", e)
             }
         }
+    }
+
+    private fun blob(old: SQLiteDatabase, table: String, column: String, row: Long): ByteArray {
+        val result = ByteArrayOutputStream()
+        do {
+            val part = old.rawQuery(
+                "SELECT substr(CAST($column AS BLOB), ${result.size() + 1}, $BLOB_PART) FROM $table WHERE rowid=$row", null
+            ).use { if (it.moveToFirst()) it.getBlob(0) ?: ByteArray(0) else ByteArray(0) }
+            result.write(part)
+        } while (part.size == BLOB_PART)
+        return result.toByteArray()
     }
 
     // A single large string (e.g. game data) may not fit in a CursorWindow.
@@ -158,5 +194,9 @@ internal class GmValues(private val file: File) : Closeable {
     override fun close() {
         connection?.close()
         connection = null
+    }
+
+    private companion object {
+        const val BLOB_PART = 512 * 1024
     }
 }

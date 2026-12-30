@@ -50,6 +50,28 @@ class ScriptLogicTest {
     }
 
     @Test
+    fun loginsGoOnlyToDeclaredSites() {
+        val script = metadata("match https://www.milkywayidle.com/*", "connect api.example.com", "connect *")
+        assertTrue(script.declares("www.milkywayidle.com"))
+        assertTrue(script.declares("API.example.com"))
+        assertTrue(script.declares("eu.api.example.com"))
+        assertFalse(script.declares("example.com"))
+        assertFalse(script.declares("greasyfork.org"))
+        val everywhere = metadata("match *://*/*")
+        assertTrue(everywhere.declares("www.milkywayidle.com"))
+        assertFalse(everywhere.declares("greasyfork.org"))
+    }
+
+    @Test
+    fun linksWithCharactersThatBrowsersAcceptAreAccepted() {
+        assertEquals("https://sim.test/?data=%7B%22a%22:1%7D%7C%25", ScriptUrls.http("https://sim.test/?data={\"a\":1}|%").toString())
+        assertNull(ScriptUrls.http("javascript:alert(1)"))
+        assertNull(ScriptUrls.http("https://user:pass@sim.test/"))
+        assertEquals("562662", ScriptUrls.greasyForkNumber("https://update.greasyfork.org/scripts/562662/Toolasha.user.js"))
+        assertNull(ScriptUrls.greasyForkNumber("https://example.test/scripts/1"))
+    }
+
+    @Test
     fun verifyHashesAndReuseOnlyVerifiedContent() = runBlocking {
         val root = Files.createTempDirectory("pins").toFile()
         val url = "https://example.test/lib?v=1"
@@ -264,7 +286,7 @@ class ScriptLogicTest {
         assertTrue(js.contains(JSONObject.quote("$lib\n;\n$code\n")))
         assertTrue(js.contains("window !== window.top && true"))
         assertTrue(js.contains("location.href"))
-        assertTrue(js.contains("new Function("))
+        assertTrue(js.contains("make(make0, scope(body))"))
         assertTrue(js.contains("2.5-test"))
         assertTrue(js.contains("console.error"))
         assertTrue(js.indexOf("Object.defineProperty(document") in 1 until js.indexOf("DOMContentLoaded"))
@@ -277,7 +299,7 @@ class ScriptLogicTest {
         val start = script("// @run-at document-start\n// @grant none")
         assertFalse(start.contains("DOMContentLoaded"))
         assertFalse(start.contains("privateToken"))
-        assertTrue(start.contains("fn.call(window"))
+        assertTrue(start.contains("call(fn, window, given)"))
         val idle = script("// @run-at document-idle")
         assertTrue(script("// @run-at context-menu").contains("readyState === 'complete'"))
         assertTrue(script("// @run-at document-body").contains("if (!document.body || started) return"))
@@ -285,6 +307,6 @@ class ScriptLogicTest {
         assertTrue(idle.contains("readyState === 'complete'"))
         assertTrue(idle.contains("setTimeout(start, 1500)"))
         assertTrue(script("// @unwrap").contains("el.textContent = body"))
-        assertFalse(wrapper("var Library = 1").contains("new Function("))
+        assertFalse(wrapper("var Library = 1").contains("make(make0"))
     }
 }

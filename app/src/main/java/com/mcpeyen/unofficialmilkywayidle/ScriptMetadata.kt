@@ -3,10 +3,15 @@ package com.mcpeyen.unofficialmilkywayidle
 import java.net.URI
 
 internal object ScriptUrls {
+    private val unusual = Regex("""[\s{}|\\^`<>"]|%(?![0-9a-fA-F]{2})""")
+    private fun encoded(match: MatchResult) = "%%%02X".format(match.value.first().code)
+
     private val page = Regex("""^/((?:[\w-]+/)?scripts/\d+(?:-[^/]+)?)(?:/code)?/?$""", RegexOption.IGNORE_CASE)
 
     fun http(value: String): URI? {
-        val uri = runCatching { URI(value.trim()) }.getOrNull() ?: return null
+        val text = value.trim()
+        // Browsers put up with characters that java.net.URI refuses
+        val uri = runCatching { URI(text) }.recoverCatching { URI(unusual.replace(text, ::encoded)) }.getOrNull() ?: return null
         return uri.takeIf {
             (it.scheme.equals("https", true) || it.scheme.equals("http", true)) &&
                 !it.host.isNullOrBlank() && it.port <= 65535 && it.rawUserInfo == null
@@ -30,6 +35,11 @@ internal object ScriptUrls {
         return uri.toString()
     }
 
+    /** The part of a Greasy Fork address that stays the same whatever the script is called and wherever it is served from */
+    fun greasyForkNumber(value: String): String? =
+        http(value)?.takeIf { it.host.lowercase().endsWith("greasyfork.org") }
+            ?.let { Regex("""/scripts/(\d+)""").find(it.rawPath)?.groupValues?.get(1) }
+
     fun secure(value: String): String? =
         http(value)?.takeIf { it.scheme.equals("https", true) }?.toString()
 }
@@ -44,7 +54,7 @@ internal class ScriptMetadata private constructor(
     }
     val version get() = first("version")
     val namespace get() = first("namespace")
-    val runAt get() = first("run-at").ifEmpty { "document-end" }
+    val runAt get() = first("run-at").ifEmpty { "document-idle" }
     val unwrap get() = raw || "unwrap" in fields
     val noFrames get() = "noframes" in fields
     val updateUrl get() = ScriptUrls.secure(first("updateurl"))
@@ -77,6 +87,16 @@ internal class ScriptMetadata private constructor(
     val negatives by lazy { all("exclude-match").map(ScriptPatterns::match) + all("exclude").map(ScriptPatterns::glob) }
 
     fun origins() = (all("match") + all("include")).flatMapTo(linkedSetOf(), ScriptPatterns::origins)
+
+    private val declared by lazy {
+        val connects = all("connect").map { it.trim().lowercase().removePrefix("*.") }.filter { it.isNotEmpty() && it != "*" }
+        val pages = origins().map { it.substringAfter("://").removePrefix("*.").substringBefore(':') }
+        val game = listOf("www.milkywayidle.com", "www.milkywayidlecn.com").filter { matches("https://$it/") }
+        (connects + pages + game).toSet()
+    }
+
+    /** True for the sites in @connect and the ones it runs on by name, with everything below them */
+    fun declares(host: String): Boolean = host.lowercase().let { name -> declared.any { name == it || name.endsWith(".$it") } }
 
     private val named by lazy {
         fun specific(key: String) = all(key).filter { ScriptPatterns.origins(it).isNotEmpty() }

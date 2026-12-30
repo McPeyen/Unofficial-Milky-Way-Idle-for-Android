@@ -9,7 +9,7 @@ internal object GmApi {
                 bridge[name] = native[name].bind(native, token);
             }
             const listeners = new Map(), callbacks = new Map();
-            const parse = JSON.parse;
+            const {parse, stringify} = JSON;
             const topFrame = window === window.top;
             if (topFrame) {
                 let hook;
@@ -38,7 +38,7 @@ internal object GmApi {
             function getValue(key, fallback) {
                 const json = bridge.getValue(String(key));
                 if (json == null) return fallback;
-                try { return JSON.parse(json); } catch (_) { return json; }
+                try { return parse(json); } catch (_) { return json; }
             }
             function getValues(keys = null) {
                 const defaults = keys != null && !Array.isArray(keys);
@@ -70,7 +70,10 @@ internal object GmApi {
             }
             function setValues(values) {
                 const batch = Object.create(null);
-                for (const [key, value] of Object.entries(values)) batch[key] = JSON.stringify(value);
+                for (const [key, value] of Object.entries(values)) {
+                    const json = stringify(value);
+                    batch[key] = json === undefined ? null : json;
+                }
                 change(batch);
             }
             function deleteValues(keys) {
@@ -171,6 +174,8 @@ internal object GmApi {
                     invoke(d.onerror, error);
                     throw error;
                 }
+                setTimeout(() => invoke(d.onload, {url}), 0);
+                return {abort() {}};
             }
 
             async function requestBody(d, request) {
@@ -294,7 +299,7 @@ internal object GmApi {
                     const request = {
                         url:d.url, method:d.method || 'GET', headers:{...d.headers},
                         user:d.user, password:d.password, redirect:d.redirect, cookie:d.cookie,
-                        nocache:!!d.nocache, timeout:d.timeout || 30000, anonymous:!!d.anonymous
+                        nocache:!!d.nocache, timeout:d.timeout || 0, anonymous:!!d.anonymous
                     };
                     await requestBody(d, request);
                     if (!callbacks.has(id)) return;

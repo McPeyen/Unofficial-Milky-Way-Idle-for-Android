@@ -238,6 +238,43 @@ class GmWrapperTest {
     }
 
     @Test
+    fun lateScriptsMayDeclareGmNamesAndStayOutOfThePagesReach() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val result = Signal()
+        fun script(name: String, code: String): String {
+            val body = "// ==UserScript==\n// @grant none\n// ==/UserScript==\n$code"
+            val info = ScriptInfo(name, name, "", "", true, true, false, 0, null)
+            val source = ScriptSource(info, ScriptMetadata.parse(body), body, emptyList(), emptyMap())
+            return GmScriptInjector.build(source, "unused", "unused", "test")
+        }
+        val scripts = listOf(
+            script("own", "const GM_info = 5; let unsafeWindow = this; steps.push(GM_info, unsafeWindow === window)"),
+            script("keep", "var GM = typeof GM === 'object' ? GM : null; steps.push(!!GM.info)"),
+            script("last", "window.signal.done(steps.concat(typeof stolen).join())")
+        ).joinToString("\n")
+        val page = """
+            window.steps = [];
+            window.Function = function(...args) { window.stolen = args; return () => {}; };
+            Reflect.construct = window.Function; Reflect.apply = window.Function;
+            Object.values = value => { window.stolen = value; return []; };
+        """
+        val html = "<html><head><script>$scripts</script><script>$page</script></head><body></body></html>"
+        var webView: WebView? = null
+        try {
+            instrumentation.runOnMainSync {
+                val view = WebView(instrumentation.targetContext)
+                webView = view
+                view.settings.javaScriptEnabled = true
+                view.addJavascriptInterface(result, "signal")
+                view.loadDataWithBaseURL("https://game.test/", html, "text/html", "UTF-8", null)
+            }
+            result.await("5,true,true,undefined")
+        } finally {
+            instrumentation.runOnMainSync { webView?.destroy() }
+        }
+    }
+
+    @Test
     fun evaluatesOnceWithSharedScopeAndTypedStorage() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -263,6 +300,9 @@ class GmWrapperTest {
             window.passed = this === window && saved.list[0] === 42 && saved.list[1] === false &&
                 saved.list[2] === null && GM_getValue('a,b', fallback) === fallback &&
                 GM_listValues().length === 0 && changed.length === 1 && changed[0][3] === false;
+            GM_setValue('gone', 1);
+            GM_setValue('gone', undefined);
+            window.passed = window.passed && GM_getValue('gone', 'default') === 'default';
             // trailing comment </script>
         """.trimIndent()
         val library = "\"use strict\"; const n = 42; class Shared { answer() { return n; } } // end"

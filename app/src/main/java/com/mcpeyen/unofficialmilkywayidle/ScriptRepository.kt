@@ -54,7 +54,7 @@ interface ScriptRepository {
     suspend fun restore(removed: RemovedScript)
 
     suspend fun update(filename: String): ScriptResult
-    /** Unless [force], only scripts not checked in the last 12 hours */
+    /** Unless [force], only scripts not checked in the last 12 hours. Also fetches libraries that enabled scripts lack. */
     suspend fun updateAll(force: Boolean): Map<String, ScriptResult>
 
     companion object {

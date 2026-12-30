@@ -61,7 +61,7 @@ class GmScriptEngine internal constructor(context: Context, private val manager:
             if (session.revision == revision) session.cached?.get()?.let { return@withLock it }
             val result = manager.mapSources { source ->
                 val code = GmScriptInjector.build(
-                    source, bridgeName, session.token(source.info.filename), BuildConfig.VERSION_NAME,
+                    source, bridgeName, session.token(source.info.filename, source.metadata), BuildConfig.VERSION_NAME,
                     session.errorToken(source.info.filename)
                 )
                 PageScript(code, source.metadata.origins())
@@ -85,6 +85,7 @@ internal class GmBridge(
     private val requests = GmRequests()
     private val tokens = ConcurrentHashMap<String, String>()
     private val reporters = ConcurrentHashMap<String, String>()
+    private val headers = ConcurrentHashMap<String, ScriptMetadata>()
     @Volatile private var closed = false
     private var view: WebView? = null
 
@@ -119,6 +120,7 @@ internal class GmBridge(
 
     @JavascriptInterface
     fun begin(token: String?): String? = authorized(token) { filename ->
+        requests.abortAll(token!!)
         val sub = Subscription()
         subscriptions[filename] = sub
         sub.hook
@@ -157,7 +159,8 @@ internal class GmBridge(
     }
 
     @Synchronized
-    fun token(filename: String): String {
+    fun token(filename: String, metadata: ScriptMetadata? = null): String {
+        if (metadata != null && !closed) headers[filename] = metadata
         tokens.entries.firstOrNull { it.value == filename }?.let { return it.key }
         return UUID.randomUUID().toString().also { if (!closed) tokens[it] = filename }
     }
@@ -170,6 +173,7 @@ internal class GmBridge(
         cached = null
         subscriptions.clear()
         reporters.clear()
+        headers.clear()
         tokens.clear()
         requests.close()
     }
@@ -259,7 +263,9 @@ internal class GmBridge(
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         if (Build.VERSION.SDK_INT >= 29) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
         else request.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, filename)
-        CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+        if (mayUseLogin(it, uri.host)) {
+            CookieManager.getInstance().getCookie(url)?.let { cookie -> request.addRequestHeader("Cookie", cookie) }
+        }
         requests.userAgent?.let { request.addRequestHeader("User-Agent", it) }
         checkNotNull(app.getSystemService(DownloadManager::class.java)).enqueue(request) >= 0
     } ?: false
@@ -272,9 +278,13 @@ internal class GmBridge(
 
     @JavascriptInterface
     fun request(token: String?, id: String?, json: String?): Boolean =
-        authorized(token) {
-            token != null && id != null && json != null && requests.start(token, id, JSONObject(json))
+        authorized(token) { filename ->
+            token != null && id != null && json != null &&
+                requests.start(token, id, JSONObject(json)) { host -> mayUseLogin(filename, host) }
         } ?: false
+
+    /** Any script may ask any site, but only as the signed-in user where its header names that site */
+    private fun mayUseLogin(filename: String, host: String) = headers[filename]?.declares(host) == true
 
     @JavascriptInterface
     fun poll(token: String?, id: String?): String? {

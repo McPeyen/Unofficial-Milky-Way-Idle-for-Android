@@ -26,9 +26,9 @@ internal class GmRequests(
     private val active = ConcurrentHashMap<Pair<String, String>, Request>()
 
     @Synchronized
-    fun start(token: String, id: String, details: JSONObject): Boolean {
+    fun start(token: String, id: String, details: JSONObject, mayUseLogin: (String) -> Boolean = { true }): Boolean {
         val key = token to id
-        val request = Request(key, details)
+        val request = Request(key, details, mayUseLogin)
         if (workers.isShutdown || active.size >= 36 || active.putIfAbsent(key, request) != null) return false
         return try {
             request.start()
@@ -48,6 +48,11 @@ internal class GmRequests(
         active.remove(token to id)?.cancel()
     }
 
+    /** A page that is gone will never fetch the rest of its answers, and they would keep the workers busy */
+    fun abortAll(token: String) {
+        for (key in active.keys) if (key.first == token) abort(token, key.second)
+    }
+
     @Synchronized
     override fun close() {
         active.values.forEach { it.cancel() }
@@ -56,12 +61,14 @@ internal class GmRequests(
         timer.shutdownNow()
     }
 
-    private inner class Request(val key: Pair<String, String>, val details: JSONObject) {
+    private inner class Request(
+        val key: Pair<String, String>, val details: JSONObject, val mayUseLogin: (String) -> Boolean
+    ) {
         // Apply backpressure if the renderer is paused or cannot keep up.
         private val events = ArrayBlockingQueue<String>(8)
         private var terminal: String? = null
-        private val timeout = details.optLong("timeout").takeIf { it > 0 }
-            ?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 30000
+        /** 0 when the script set none */
+        private val timeout = details.optLong("timeout").coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
         @Volatile private var done = false
         @Volatile private var connection: HttpURLConnection? = null
         private var worker: Future<*>? = null
@@ -70,7 +77,7 @@ internal class GmRequests(
 
         @Synchronized
         fun start() {
-            deadline = timer.schedule(Runnable {
+            if (timeout > 0) deadline = timer.schedule(Runnable {
                 if (finish("timeout")) disconnect()
             }, timeout.toLong(), TimeUnit.MILLISECONDS)
             worker = workers.submit(Runnable {
@@ -121,7 +128,6 @@ internal class GmRequests(
         private fun runRequest() {
             var url = URL(details.getString("url"))
             var method = details.optString("method").ifBlank { "GET" }.uppercase()
-            val cookies = if (details.optBoolean("anonymous")) null else CookieManager.getInstance()
             val redirect = details.optString("redirect")
             val data = if (details.isNull("data")) null else {
                 val raw = details.getString("data")
@@ -132,13 +138,14 @@ internal class GmRequests(
                 if (done) return
                 // Browsers allow characters such as | and {} that java.net.URI refuses, so check the parts instead.
                 require(url.protocol in setOf("http", "https") && url.host.isNotEmpty() && url.userInfo == null)
+                val cookies = if (details.optBoolean("anonymous") || !mayUseLogin(url.host)) null else CookieManager.getInstance()
                 val http = open(url)
                 connection = http
                 try {
                     if (done) return
                     http.instanceFollowRedirects = false
-                    http.connectTimeout = timeout
-                    http.readTimeout = timeout
+                    http.connectTimeout = if (timeout > 0) timeout else 30_000
+                    http.readTimeout = if (timeout > 0) timeout else 300_000
                     http.useCaches = false
                     http.requestMethod = method
                     applyHeaders(http, details, sendAuth, cookies?.getCookie(url.toString()), userAgent)
