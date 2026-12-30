@@ -10,6 +10,9 @@ const cls = (stem) => `[class*="${stem}__"]`;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const guard = (fn) => (...args) => { try { return fn(...args); } catch (e) { console.error('[MWI app]', e); return undefined; } };
 
+// Tells the game it is installed already, so that it does not offer to install itself
+try { Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); } catch (e) { /* the offer can be dismissed */ }
+
 function el(tag, className, text) {
     const e = document.createElement(tag);
     if (className) e.className = className;
@@ -126,6 +129,7 @@ const app = window.__mwiApp = {
     keyboard(open) { document.documentElement.classList.toggle('mwa-typing', open); },
     onBack,
 };
+post('start'); // the config above is as old as the last registration, so the app answers with the current one
 const configured = [];
 const onConfig = (fn) => { const safe = guard(fn); configured.push(safe); safe(); };
 
@@ -137,15 +141,3 @@ watch(() => {
         : $('[class*="HomePage_"],[class*="AuthComponent_"]') ? 'login' : '';
     if (now && now !== stage) { stage = now; post('stage', { stage }); }
 });
-
-// Files a script offers for download live in this page's memory, out of the app's reach: read them here
-document.addEventListener('click', guard((event) => {
-    const link = event.target.closest && event.target.closest('a[download]');
-    if (!link || !/^(blob|data):/.test(link.href)) return;
-    event.preventDefault();
-    fetch(link.href).then((r) => r.blob()).then((blob) => {
-        const reader = new FileReader();
-        reader.onload = () => post('save', { name: link.download || 'milky-way-idle.txt', mime: blob.type || 'application/octet-stream', data: String(reader.result).split(',')[1] || '' });
-        reader.readAsDataURL(blob);
-    }).catch((e) => console.error('[MWI app] could not read the file', e));
-}), true);

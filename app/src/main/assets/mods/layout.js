@@ -19,6 +19,8 @@ addStyle('mwa-layout', `
     .mwa-icon{width:1.5rem;height:1.5rem;display:block}
     #mwa-bar,#mwa-sheet{display:none;font-family:Roboto,sans-serif}
     @media (max-width:48rem){
+        html ${cls('Chat_chatInputContainer')}{height:2.25rem}
+        html ${cls('Chat_chatInputContainer')} form ${cls('Chat_chatInput')},html ${cls('Chat_chatInputContainer')} ${cls('Chat_buttonContainer')},html ${cls('Chat_chatInputContainer')} ${cls('Chat_buttonContainer')} button{height:2.25rem}
         html.mwa-nav{--mwa-bar:3.5rem}
         html.mwa-nav.mwa-typing{--mwa-bar:0rem}
         html.mwa-nav #root{height:calc(100% - var(--mwa-bar))}

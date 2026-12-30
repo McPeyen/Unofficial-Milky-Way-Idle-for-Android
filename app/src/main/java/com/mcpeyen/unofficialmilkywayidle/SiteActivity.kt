@@ -25,6 +25,7 @@ import androidx.core.view.isInvisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.google.android.material.appbar.MaterialToolbar
@@ -32,6 +33,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * A browser for the few sites that belong with the game: the ones the user's scripts also run on, such as the combat
@@ -40,6 +43,7 @@ import kotlinx.coroutines.launch
 class SiteActivity : AppCompatActivity() {
     private val viewModel: ScriptManagerViewModel by viewModels()
     private val files = PageFilePicker(this)
+    private val saver = PageFileSaver(this) { show(getString(it)) }
 
     private lateinit var toolbar: MaterialToolbar
     private lateinit var progress: LinearProgressIndicator
@@ -109,10 +113,16 @@ class SiteActivity : AppCompatActivity() {
         toolbar.subtitle = Uri.parse(url).host
         lifecycleScope.launch {
             val greasyFork = PageScript(GREASY_FORK_SCRIPT, setOf(GREASY_FORK))
-            val scripts = engine.documentStartScripts() + greasyFork
+            val saving = PageScript(PageMods.saving(this@SiteActivity), emptySet())
+            val scripts = listOf(saving) + engine.documentStartScripts() + greasyFork
+            val everywhere = scripts.flatMapTo(mutableSetOf()) { it.origins }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                WebViewCompat.addWebMessageListener(view, "MwiNative", everywhere) { _, message, _, mainFrame, _ ->
+                    if (mainFrame && message.type == WebMessageCompat.TYPE_STRING) onPageMessage(message.data.orEmpty())
+                }
+            }
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 // A script that runs everywhere still only gets the sites the others are for
-                val everywhere = scripts.flatMapTo(mutableSetOf()) { it.origins }
                 for (script in scripts) {
                     WebViewCompat.addDocumentStartJavaScript(view, script.source, script.origins.ifEmpty { everywhere })
                 }
@@ -150,6 +160,12 @@ class SiteActivity : AppCompatActivity() {
             it.onOpenTab = { url -> follow(Uri.parse(url)) }
         }
         return view
+    }
+
+    /** These pages can only save files, which the user has to agree to in the file picker */
+    private fun onPageMessage(raw: String) {
+        val message = try { JSONObject(raw) } catch (_: JSONException) { return }
+        if (message.optString("type") == "save") saver.save(message)
     }
 
     private fun closeWebView() {

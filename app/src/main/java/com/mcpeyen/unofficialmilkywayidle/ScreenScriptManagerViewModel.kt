@@ -2,6 +2,7 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.app.Application
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -46,19 +49,29 @@ class ScriptManagerViewModel(application: Application) : AndroidViewModel(applic
     private var refreshJob: Job? = null
     private var addJob: Job? = null
     private var pendingChanges = 0
+    private val switches = mutableMapOf<String, Mutex>()
 
     fun refresh() {
         // The last pending change refreshes; reading earlier would briefly show the old state again
         if (pendingChanges > 0) return
         refreshJob?.cancel()
-        refreshJob = viewModelScope.launch { _scripts.value = repository.all() }
+        refreshJob = viewModelScope.launch {
+            try {
+                _scripts.value = repository.all()
+            } catch (e: IOException) {
+                Log.w("Scripts", "Could not read the scripts", e)
+                showMessage(text(R.string.error_storage))
+            }
+        }
     }
 
     fun setEnabled(filename: String, enabled: Boolean) {
         _scripts.update { list ->
             list?.map { if (it.filename == filename) it.copy(isEnabled = enabled) else it }
         }
-        commit { repository.setEnabled(filename, enabled) }
+        // Switching on may download for a while, and switching off again has to wait its turn to have an effect
+        val turn = switches.getOrPut(filename) { Mutex() }
+        commit { turn.withLock { repository.setEnabled(filename, enabled) } }
     }
 
     fun move(filename: String, offset: Int) {
@@ -164,14 +177,16 @@ class ScriptManagerViewModel(application: Application) : AndroidViewModel(applic
     }
 
     /** Adds the file as a new script, or puts its code in place of [replacing] and keeps that script's name and settings */
-    fun useFile(uri: Uri, replacing: ScriptInfo? = null) {
+    fun useFile(uri: Uri, replacing: String? = null) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             val outcome = withContext(Dispatchers.IO + NonCancellable) {
                 try {
                     val file = app.readScriptFile(uri) ?: return@withContext R.string.error_file_not_a_script
                     val result = if (replacing != null) {
-                        repository.replaceWithContent(replacing.filename, replacing.name, file.code)
+                        val script = repository.all().find { it.filename == replacing }
+                            ?: return@withContext R.string.editor_note_missing
+                        repository.replaceWithContent(script.filename, script.name, file.code)
                     } else {
                         val ownName = runCatching { ScriptMetadata.parse(file.code).name }.getOrNull()
                         repository.addCustom(file.name.takeIf { ownName.isNullOrBlank() }, file.code)
@@ -220,9 +235,15 @@ class ScriptManagerViewModel(application: Application) : AndroidViewModel(applic
         refreshJob?.cancel()
         pendingChanges++
         viewModelScope.launch {
-            withContext(NonCancellable) { change() }
-            pendingChanges--
-            refresh()
+            try {
+                withContext(NonCancellable) { change() }
+            } catch (e: IOException) {
+                Log.w("Scripts", "Could not save a change", e)
+                showMessage(text(R.string.error_storage))
+            } finally {
+                pendingChanges--
+                refresh()
+            }
         }
     }
 

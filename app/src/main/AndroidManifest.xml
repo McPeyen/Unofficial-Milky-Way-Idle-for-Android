@@ -67,6 +67,11 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".AlertActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <activity
             android:name=".SiteActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|locale|layoutDirection|touchscreen"
             android:exported="false"

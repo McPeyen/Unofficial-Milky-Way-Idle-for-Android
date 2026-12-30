@@ -5,29 +5,30 @@ import android.net.Uri
 
 /** The app's own in-page code: assets/mods joined into one document-start script. Works with every userscript off. */
 object PageMods {
-    private val FILES = listOf("core.js", "theme.js", "notify.js", "layout.js", "celebrate.js", "menu.js")
+    private val FILES = listOf("core.js", "theme.js", "notify.js", "layout.js", "celebrate.js", "menu.js", "save.js")
 
     fun source(context: Context, settings: AppSettings, notifications: String): String {
-        val body = FILES.joinToString("\n") { name ->
-            context.assets.open("mods/$name").bufferedReader().use { it.readText() }
-        }
+        val body = FILES.joinToString("\n") { read(context, it) }
         val config = settings.toPageConfig().put("notifications", notifications)
         return "(function(){'use strict';if(window.top!==window||window.__mwiApp)return;" +
             "const config=$config;\n$body\n})();"
     }
+
+    /** For other sites: only lets them save files */
+    fun saving(context: Context): String = "(function(){'use strict';if(window.top!==window)return;\n${read(context, "save.js")}\n})();"
+
+    private fun read(context: Context, name: String) = context.assets.open("mods/$name").bufferedReader().use { it.readText() }
 }
 
 object GameSite {
     const val HOME = "https://www.milkywayidle.com/"
-    private val DOMAINS = listOf("milkywayidle.com", "milkywayidlecn.com")
+    /** The game itself. Its wiki shares the domain but belongs in a browser. */
+    private val HOSTS = listOf("milkywayidle.com", "milkywayidlecn.com").flatMap { listOf(it, "www.$it", "test.$it") }
 
     /** Where page modules and userscripts may run, in the form androidx.webkit expects */
-    val ORIGINS: Set<String> = DOMAINS.flatMap { listOf("https://$it", "https://*.$it") }.toSet()
+    val ORIGINS: Set<String> = HOSTS.map { "https://$it" }.toSet()
 
-    /** The game itself. Its wiki shares the domain but belongs in a browser. */
     fun isGame(uri: Uri?): Boolean {
-        val host = uri?.host?.lowercase() ?: return false
-        if (uri.scheme != "https" || host.startsWith("wiki.")) return false
-        return DOMAINS.any { host == it || host.endsWith(".$it") }
+        return uri?.scheme == "https" && uri.host?.lowercase() in HOSTS
     }
 }

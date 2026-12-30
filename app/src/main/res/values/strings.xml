@@ -19,6 +19,8 @@
     <string name="add_script">Add script</string>
     <string name="reload_message">Reload the game to apply changes</string>
     <string name="reload">Reload</string>
+    <string name="scripts_failed">Your scripts couldn\'t be read, so the game starts without them.</string>
+    <string name="scripts_updated">Scripts updated. Reload to use them.</string>
     <string name="switch_description">Run %1$s</string>
     <string name="show_options">show options</string>
 

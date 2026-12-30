@@ -2,11 +2,15 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -15,6 +19,7 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 
+private const val NEW_WINDOW_TIMEOUT = 15_000L
 private val OUTSIDE_SCHEMES = setOf("https", "http", "mailto", "discord", "steam")
 
 /** Opens a link in the app it belongs to, or in a browser tab in our colours. False when nothing can open it. */
@@ -38,10 +43,21 @@ fun Context.openLink(uri: Uri): Boolean {
 /** For onCreateWindow: a new window only tells its address once it loads, so a throwaway WebView catches that */
 fun catchNewWindow(opener: WebView, transport: Message, onLink: (Uri) -> Unit) {
     val catcher = WebView(opener.context)
+    val main = Handler(Looper.getMainLooper()) // View.post would wait for a window that this view never gets
+    val destroy = Runnable { catcher.destroy() }
+    main.postDelayed(destroy, NEW_WINDOW_TIMEOUT)
     catcher.webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(popup: WebView, request: WebResourceRequest): Boolean {
             onLink(request.url)
-            popup.post { popup.destroy() }
+            main.removeCallbacks(destroy)
+            main.post(destroy)
+            return true
+        }
+
+        /** It shares a process with the page that opened it. Without this answer the app dies along with it. */
+        override fun onRenderProcessGone(popup: WebView, detail: RenderProcessGoneDetail): Boolean {
+            main.removeCallbacks(destroy)
+            popup.destroy()
             return true
         }
     }
@@ -56,7 +72,8 @@ class PageFilePicker(activity: ComponentActivity) {
         val files = if (result.resultCode == Activity.RESULT_OK) {
             WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
         } else null
-        answer(files)
+        // Another app may have picked these. A path would be opened with our own rights, so only shared files count.
+        answer(files?.filter { it.scheme == ContentResolver.SCHEME_CONTENT }?.toTypedArray())
     }
 
     fun choose(callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {

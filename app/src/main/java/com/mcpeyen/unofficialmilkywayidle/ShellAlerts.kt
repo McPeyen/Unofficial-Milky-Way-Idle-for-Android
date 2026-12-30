@@ -39,9 +39,6 @@ class ShellAlerts(private val context: Context) {
 
     fun show(id: Int, title: String, body: String, tag: String) {
         if (!manager.areNotificationsEnabled()) return
-        val open = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(EXTRA_NOTE, id)
         val notification = NotificationCompat.Builder(context, ALERTS)
             .setSmallIcon(R.drawable.shell_ic_alert)
             .setColor(ACCENT)
@@ -49,21 +46,23 @@ class ShellAlerts(private val context: Context) {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setContentIntent(open(id))
             .build()
         try {
-            manager.notify(tag.ifEmpty { null }, if (tag.isEmpty()) id else 0, notification)
+            manager.notify(PAGE + tag, if (tag.isEmpty()) id else 0, notification)
         } catch (_: SecurityException) {
             // Permission was withdrawn between the check and the call
         }
     }
 
-    fun cancel(id: Int) = manager.cancel(id)
+    fun cancel(id: Int, tag: String) = manager.cancel(PAGE + tag, if (tag.isEmpty()) id else 0)
+
+    private fun open(id: Int) = PendingIntent.getActivity(
+        context, id, Intent(context, AlertActivity::class.java).putExtra(AlertActivity.EXTRA_NOTE, id),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 
     fun connection(): Notification {
-        val open = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE
-        )
         val stop = PendingIntent.getService(
             context, 0, Intent(context, ConnectionService::class.java).setAction(ConnectionService.STOP), PendingIntent.FLAG_IMMUTABLE
         )
@@ -73,13 +72,14 @@ class ShellAlerts(private val context: Context) {
             .setContentTitle(context.getString(R.string.shell_connected_title))
             .setContentText(context.getString(R.string.shell_connected_text))
             .setOngoing(true)
-            .setContentIntent(open)
+            .setContentIntent(open(0))
             .addAction(0, context.getString(R.string.shell_connected_stop), stop)
             .build()
     }
 
     companion object {
-        const val EXTRA_NOTE = "note"
+        /** Sets what the page sends apart from the app's own notification */
+        private const val PAGE = "page:"
         const val CONNECTION_ID = 1_000_000
         private const val ALERTS = "alerts"
         private const val CONNECTION = "connection"

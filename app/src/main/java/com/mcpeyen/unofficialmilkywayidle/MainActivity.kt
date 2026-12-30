@@ -2,7 +2,6 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
@@ -17,7 +16,6 @@ import android.os.Message
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.util.Base64
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -52,8 +50,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
 import androidx.webkit.ScriptHandler
+import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -79,6 +80,7 @@ class MainActivity : AppCompatActivity() {
 
     private var loadJob: Job? = null
     private var slowJob: Job? = null
+    private var updateJob: Job? = null
     private var retryJob: Job? = null
     private var retries = 0
     private var loadedRevision = -1
@@ -87,15 +89,9 @@ class MainActivity : AppCompatActivity() {
     private var waitingForNetwork = false
     private var lastCrash = 0L
     private val files = PageFilePicker(this)
-    private var pendingSave: ByteArray? = null
+    private val saver = PageFileSaver(this, ::toast)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { reportPermission() }
-    private val createFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val bytes = pendingSave
-        val target = result.data?.data
-        pendingSave = null
-        if (result.resultCode == Activity.RESULT_OK && bytes != null && target != null) writeFile(target, bytes)
-    }
     private val openScripts = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.data?.getBooleanExtra(ScriptManagerActivity.EXTRA_RELOAD, false) == true) load(reload = true)
     }
@@ -149,8 +145,6 @@ class MainActivity : AppCompatActivity() {
             withoutScripts = true
             load(reload = true)
         }
-        val note = intent.getIntExtra(ShellAlerts.EXTRA_NOTE, 0)
-        if (note != 0) js("window.__mwiApp&&window.__mwiApp.notifyClicked($note)")
     }
 
     override fun onStart() {
@@ -162,6 +156,7 @@ class MainActivity : AppCompatActivity() {
         } else if (loadedRevision >= 0 && scripts.revision.value != loadedRevision) {
             lifecycleScope.launch { registerScripts() } // ready for the next reload, whoever starts it
         }
+        if (loadedRevision >= 0 && !overlay.isShowing) updateScripts()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -177,6 +172,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         reportPermission() // it may have changed in the system's settings
+        val note = AlertActivity.takeTapped()
+        if (note != 0) js("window.__mwiApp&&window.__mwiApp.notifyClicked($note)")
     }
 
     override fun onDestroy() {
@@ -208,7 +205,15 @@ class MainActivity : AppCompatActivity() {
     private suspend fun registerScripts() {
         val revision = scripts.revision.value
         val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, settings, alerts.permission()) }
-        val own = if (withoutScripts) emptyList() else engine?.documentStartScripts().orEmpty().map { it.source }
+        val own = try {
+            if (withoutScripts) emptyList() else engine?.documentStartScripts().orEmpty().map { it.source }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) { // the game matters more than its scripts
+            Log.e(TAG, "Could not prepare the scripts", e)
+            toast(R.string.scripts_failed)
+            emptyList()
+        }
         val view = webView ?: return
         handlers.forEach { it.remove() }
         handlers.clear()
@@ -219,6 +224,20 @@ class MainActivity : AppCompatActivity() {
             lateSources = sources
         }
         loadedRevision = revision
+    }
+
+    /** Once the game is up, so that looking for updates never delays it. Does nothing if that happened recently. */
+    private fun updateScripts() {
+        if (withoutScripts || updateJob?.isActive == true || !isOnline()) return
+        updateJob = lifecycleScope.launch {
+            val results = scripts.updateAll(force = false).values
+            if (results.none { it is ScriptResult.Ok && it.changed && it.script.isEnabled }) return@launch
+            registerScripts()
+            lifecycle.withStarted { }
+            Snackbar.make(root, R.string.scripts_updated, SNACKBAR_TIME)
+                .setAction(R.string.reload) { load(reload = true) }
+                .show()
+        }
     }
 
     private fun watchForSlowness() {
@@ -246,7 +265,7 @@ class MainActivity : AppCompatActivity() {
         retryJob?.cancel()
         retryJob = lifecycleScope.launch {
             delay((RETRY_AFTER shl retries).coerceAtMost(RETRY_AT_MOST))
-            lifecycle.withStarted { }
+            if (!settings.backgroundMode) lifecycle.withStarted { }
             retries = (retries + 1).coerceAtMost(4)
             load(reload = true)
         }
@@ -286,7 +305,7 @@ class MainActivity : AppCompatActivity() {
         view.setDownloadListener { url, _, _, _, _ -> openOutside(Uri.parse(url)) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(view, "MwiNative", GameSite.ORIGINS) { _, message, _, mainFrame, _ ->
-                if (mainFrame) message.data?.let(::onPageMessage)
+                if (mainFrame && message.type == WebMessageCompat.TYPE_STRING) message.data?.let(::onPageMessage)
             }
         }
         engine = ScriptEngine.create(this).also {
@@ -314,19 +333,26 @@ class MainActivity : AppCompatActivity() {
     private fun onPageMessage(raw: String) {
         val message = try { JSONObject(raw) } catch (e: JSONException) { return }
         when (message.optString("type")) {
+            "start" -> {
+                js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
+                reportPermission()
+            }
             "stage" -> {
                 slowJob?.cancel()
                 if (!pageFailed) { retries = 0; overlay.hide(); focusPage() }
-                if (message.optString("stage") == "game") offerNotifications()
+                if (message.optString("stage") == "game") {
+                    offerNotifications()
+                    updateScripts()
+                }
             }
             "scripts" -> showScripts()
             "settings" -> openScripts.launch(Intent(this, AppSettingsActivity::class.java))
             "reload" -> { withoutScripts = false; load(reload = true) }
             "haptic" -> haptic(message.optString("kind"))
             "notify" -> alerts.show(message.optInt("id"), message.optString("title"), message.optString("body"), message.optString("tag"))
-            "unnotify" -> alerts.cancel(message.optInt("id"))
+            "unnotify" -> alerts.cancel(message.optInt("id"), message.optString("tag"))
             "askNotify" -> if (alerts.needsPrompt()) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else reportPermission()
-            "save" -> saveFile(message.optString("name"), message.optString("mime"), message.optString("data"))
+            "save" -> saver.save(message)
         }
     }
 
@@ -385,9 +411,13 @@ class MainActivity : AppCompatActivity() {
             if (view !== webView) return true
             Log.w(TAG, "Page process gone, crashed: ${detail.didCrash()}")
             destroyWebView()
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return true
             val now = SystemClock.elapsedRealtime()
             val again = lastCrash != 0L && now - lastCrash < CRASH_WINDOW
+            val isAway = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (isAway && (again || !settings.backgroundMode)) { // onStart brings both back
+                ConnectionService.sync(this@MainActivity, false)
+                return true
+            }
             lastCrash = now
             createWebView()
             if (again) {
@@ -474,24 +504,6 @@ class MainActivity : AppCompatActivity() {
         if (!openLink(uri)) toast(R.string.error_no_browser)
     }
 
-    private fun saveFile(name: String, mime: String, data: String) {
-        pendingSave = try { Base64.decode(data, Base64.DEFAULT) } catch (e: IllegalArgumentException) { return }
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(mime.substringBefore(';').ifBlank { "application/octet-stream" })
-            .putExtra(Intent.EXTRA_TITLE, name)
-        try { createFile.launch(intent) } catch (e: ActivityNotFoundException) { toast(R.string.shell_save_failed) }
-    }
-
-    private fun writeFile(target: Uri, bytes: ByteArray) {
-        lifecycleScope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching { contentResolver.openOutputStream(target, "wt")!!.use { it.write(bytes) } }.isSuccess
-            }
-            toast(if (saved) R.string.shell_saved else R.string.shell_save_failed)
-        }
-    }
-
     private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     private fun showScripts() = openScripts.launch(Intent(this, ScriptManagerActivity::class.java))
@@ -541,6 +553,7 @@ class MainActivity : AppCompatActivity() {
         const val TAG = "MainActivity"
         const val ACTION_WITHOUT_SCRIPTS = "com.mcpeyen.unofficialmilkywayidle.WITHOUT_SCRIPTS"
         const val SLOW_AFTER = 15_000L
+        const val SNACKBAR_TIME = 10_000
         const val RETRY_AFTER = 4_000L
         const val RETRY_AT_MOST = 60_000L
         const val CRASH_WINDOW = 90_000L

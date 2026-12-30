@@ -100,10 +100,8 @@ abstract class ScriptSheet(@LayoutRes private val layout: Int) : BottomSheetDial
 /** What can be done with one script */
 class ScriptActionsSheet : ScriptSheet(R.layout.sheet_script_actions) {
     private val pickReplacement = registerForActivityResult(PickScriptFile()) { uri ->
-        val filename = requireArguments().getString(ARG_FILENAME)
-        val script = viewModel.scripts.value.orEmpty().find { it.filename == filename }
-        if (uri != null && script != null) {
-            viewModel.useFile(uri, replacing = script)
+        if (uri != null) {
+            viewModel.useFile(uri, replacing = requireArguments().getString(ARG_FILENAME))
             dismiss()
         }
     }

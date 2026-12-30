@@ -19,7 +19,7 @@ class AppNotification extends EventTarget {
         post('notify', { id: this.id, title: this.title, body: this.body, tag: this.tag });
     }
     /** The game closes its own after 5 seconds, which nobody would see with the phone in a pocket */
-    close() { if (!document.hidden) { notes.delete(this.id); post('unnotify', { id: this.id }); } }
+    close() { if (!document.hidden) { notes.delete(this.id); post('unnotify', { id: this.id, tag: this.tag }); } }
     static get permission() { return permission; }
     static requestPermission(callback) {
         const answer = permission === 'granted' ? Promise.resolve(permission) : new Promise((resolve) => { asked.push(resolve); post('askNotify'); });
