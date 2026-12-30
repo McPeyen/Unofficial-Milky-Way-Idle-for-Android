@@ -165,6 +165,37 @@ describe('theatre mode', { concurrency: 3 }, () => {
         } finally { await g.close(); }
     });
 
+    test('the filter in the title of a skill can be typed into, and the title makes room for what scripts add', async () => {
+        for (const [page, lang, view] of [['milking', 'en', 'land'], ['cheesesmithing', 'zh', [640, 360]]]) {
+            const g = await enter({ view, page, lang, scripts: ['stand-in', 'living-combat'] });
+            try {
+                const field = '#mwi-action-filter', isFocused = `document.activeElement.id==='mwi-action-filter'`;
+                const title = await g.ev(`(()=>{const f=document.querySelector('${field}'),t=f.parentElement,r=t.getBoundingClientRect(),n=document.getElementById('mwa-now').getBoundingClientRect(),out=[...t.children].map(e=>e.getBoundingClientRect()).filter(c=>c.width&&(c.right>r.right+1||c.bottom>r.bottom+1));return{out:out.length,clear:r.right<=n.left||r.top>=n.bottom,h:r.height}})()`);
+                assert.ok(!title.out && title.clear, `${page} ${view}: ${JSON.stringify(title)}`);
+                await g.tap(field); await g.keyboard(true); await g.settle(200);
+                const at = await g.box(field), height = await g.ev('innerHeight');
+                assert.ok(at && at.y >= 0 && at.y + at.h <= height && await g.ev(isFocused), `${page}: ${JSON.stringify([at, height])}`);
+                assert.equal(await g.ev(`getComputedStyle(document.querySelector('.mlc-scene')).display`), 'none', 'the rest still makes room');
+                await g.keyboard(false); await g.ev('document.activeElement.blur()'); await g.keyboard(true);
+                assert.equal(await g.box(field), null); await g.keyboard(false);
+                assert.deepEqual(texts(g), []);
+            } finally { await g.close(); }
+        }
+    });
+
+    test('the app hears whether the page has this layout, and its colour', async () => {
+        const g = await open({ view: 'land', page: 'milking' });
+        try {
+            const bar = () => g.native.filter((m) => m.type === 'bar').at(-1), soon = async (want) => { for (let i = 0; i < 25 && bar().theatre !== want; i++) await g.settle(60); assert.equal(bar().theatre, want); };
+            await soon(true); assert.match(bar().color, /^#[0-9a-f]{6}$/);
+            const color = bar().color; await g.configure({ theme: 'nebula' }); assert.notEqual(bar().color, color);
+            // The app forgets it with every page and asks for it with its settings
+            const told = g.native.length; await g.configure({}); assert.ok(g.native.slice(told).some((m) => m.type === 'bar' && m.theatre));
+            await g.turn('phone'); await soon(false); await g.turn('land'); await soon(true);
+            await g.configure({ frame: false }); await soon(false); assert.equal(bar().color, '');
+        } finally { await g.close(); }
+    });
+
     test('foldables and tablets stay as they were, also with the keyboard', async () => {
         for (const view of ['fold', 'tablet', 'phone', 'small']) {
             const g = await open({ view, page: 'marketplace' });

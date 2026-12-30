@@ -104,16 +104,35 @@ test('a fight borrows Combat once and goes back by key even when the game replac
     assert.equal(area.getAttribute('data-mwa-scene'), undefined);
 });
 
-test('on Combat itself only switch tabs, leaving the party controls alone', (t) => {
-    const { nodes, app, clicks, links } = load(t);
+for (const [chosen, expected] of [['Zones', ['Battle #178', 'Zones']], ['Find party', []], ['My party', []], ['Battle #178', []]]) test(`on Combat itself only the zones make room for the fight: ${chosen}`, (t) => {
+    const { nodes, app, body, clicks, links, round } = load(t);
     links[0].active = false; links[1].active = true;
-    const tabs = ['Zones', 'Find party', 'Battle #178'].map((textContent) => ({
-        textContent, isConnected: true, getAttribute: () => String(textContent === 'Zones'), click: () => clicks.push(textContent),
+    let open = chosen;
+    const tabs = ['Zones', 'Find party', 'My party', 'Battle #178'].map((textContent) => ({
+        textContent, isConnected: true, closest: () => tabs, getAttribute: () => String(textContent === open), click: () => { open = textContent; clicks.push(textContent); },
     }));
+    // What the zones hold are tabs as well
+    if (chosen === 'Zones') tabs.push({ textContent: 'Planet 2', closest: () => body, getAttribute: () => 'true', click: () => clicks.push('Planet 2') });
     nodes.set(cls('CombatPanel_tabsComponentContainer') + ' [role="tab"]', tabs);
     nodes.set(hp, element());
-    app.floating(true); app.floating(false);
-    assert.deepEqual(clicks, ['Battle #178', 'Zones']);
+    app.floating(true); round();
+    assert.equal(body.children.length, 1); // the card, as this page draws no fight
+    app.floating(false);
+    assert.deepEqual(clicks, expected);
+    assert.equal(open, chosen);
+});
+
+test('nothing is left or restored once the fight is over and the game has changed the tab itself', (t) => {
+    const { nodes, app, clicks, links } = load(t);
+    links[0].active = false; links[1].active = true;
+    let open = 'Zones';
+    const tab = (textContent) => ({ textContent, isConnected: true, closest: noop, getAttribute: () => String(textContent === open), click: () => { open = textContent; clicks.push(textContent); } });
+    const at = cls('CombatPanel_tabsComponentContainer') + ' [role="tab"]';
+    nodes.set(at, ['Zones', 'Find party', 'Battle #178'].map(tab)); nodes.set(hp, element());
+    app.floating(true);
+    open = 'Zones'; nodes.set(at, ['Zones', 'Find party'].map(tab));
+    app.floating(false);
+    assert.deepEqual(clicks, ['Battle #178']);
 });
 
 test('the skill scene scales with the window, follows replacements and leaves the DOM in place', (t) => {

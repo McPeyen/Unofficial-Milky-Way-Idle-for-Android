@@ -14,7 +14,8 @@ function scriptCommands() {
 
 const gameButton = () => { const b = $(`button${cls('Button_button')}`); return b ? [...b.classList].filter((c) => /^Button_(button|fullWidth)__/.test(c)).join(' ') : ''; };
 
-watch(() => {
+/** Also called by dialogs.js, before the menu is drawn */
+function addMenuEntries() {
     const menu = $(cls('Header_avatarMenu'));
     if (menu && !$('[data-mwa]', menu)) {
         const title = $(cls('Header_menuTitle'), menu), like = $('button', menu);
@@ -34,6 +35,9 @@ watch(() => {
             }
         }
     }
+}
+watch(() => {
+    addMenuEntries();
     const tab = $(cls('SettingsPanel_gameTab'));
     if (tab && !$('[data-mwa]', tab)) {
         const row = el('div'); row.dataset.mwa = 'row';

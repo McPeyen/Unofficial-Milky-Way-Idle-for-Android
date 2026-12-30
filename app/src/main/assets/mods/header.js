@@ -36,7 +36,7 @@ function progressOf(box) {
     if (/staticProgress__/.test(fill.className)) return { value: parseFloat(fill.style.width) / 100 || 0 };
     if (fill === turn.bar) return turn.progress;
     const ms = parseFloat(fill.closest(cls('ProgressBar_progressBar')).style.getPropertyValue('--duration')) * 1000;
-    const isRunning = /ProgressBar_active__/.test(fill.className) && ms > 0, motion = isRunning && fill.getAnimations()[0];
+    const isRunning = /ProgressBar_active__/.test(fill.className) && ms > 0, motion = isRunning && fill.getAnimations?.()[0];
     turn = { bar: fill, progress: isRunning ? { from: Math.round(Date.now() - ((motion && motion.currentTime) || 0)), ms } : null };
     return turn.progress;
 }
@@ -64,7 +64,7 @@ function readStatus() {
         action: idle ? '' : label.replace(COUNT, '').trim(), icon: !idle && icon ? hrefOf(icon) : '',
         progress: idle || hp || !box ? null : progressOf(box), endsAt: null, queued: now ? now.waiting : 0, idle,
         hp: hp ? { now: +hp[1], max: +hp[2] } : null, coins,
-        news: !!$(`${cls('Header_task')}:is(${cls('Header_completed')},${cls('Header_new')})`, head),
+        news: !!$(['Header_completed', 'Header_new'].map((c) => cls('Header_task') + cls(c)).join(), head),
     };
     if (!idle) next.endsAt = endOf(label, next.progress, now);
     // Each turn moves the end by a breath. That is not news.
@@ -184,7 +184,7 @@ function drawTop() {
     clearTimeout(topTimer);
     if (!top44) return;
     const { face, run, name, left, hp, queue, purse, amount, rail, fill } = top44, s = status, pictures = JSON.stringify(s.avatar);
-    if (face.dataset.of !== pictures) { face.dataset.of = pictures; face.replaceChildren(avatarPicture(s.avatar), top44.news); }
+    if (face.dataset.of !== pictures) { face.dataset.of = pictures; refill(face, avatarPicture(s.avatar), top44.news); }
     top44.news.hidden = !s.news;
     if (run.dataset.icon !== s.icon) { run.dataset.icon = s.icon; $('.mwa-icon', run)?.remove(); if (s.icon) run.prepend(spriteIcon(s.icon)); }
     run.classList.toggle('idle', s.idle);
