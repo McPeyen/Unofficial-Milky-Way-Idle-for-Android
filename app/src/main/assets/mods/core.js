@@ -113,6 +113,33 @@ function closeGameLayer() {
     return false;
 }
 
+/** What scripts float over the game. They hang it on the page body, at times inside a wrapper of its own. */
+function scriptLayers() {
+    const found = [];
+    for (const child of document.body.children) {
+        if (child.id === 'root' || /^mwa-/.test(child.id) || /Mui/.test(child.className) || /^(SCRIPT|STYLE|LINK|IFRAME)$/.test(child.tagName)) continue;
+        const layer = [child, ...child.children].find((e) => getComputedStyle(e).position === 'fixed');
+        if (layer && shown(layer)) found.push(layer);
+    }
+    return found;
+}
+
+const CLOSE_TEXT = /^(×|✕|✖|✗|╳|❌|x|close|关闭|關閉)$/i;
+/** Panels of scripts have nothing in common but a button that looks like a close button */
+function closeScriptPanel(onlyOnTop) {
+    const middle = onlyOnTop && document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    const panels = scriptLayers()
+        .filter((e) => { const r = e.getBoundingClientRect(); return r.width > innerWidth * 0.4 && r.height > 100 && (!onlyOnTop || e.contains(middle)); })
+        .map((e, i) => ({ e, i, z: layerOf(e) }))
+        .sort((a, b) => b.z - a.z || b.i - a.i);
+    for (const { e } of panels) {
+        const close = $$('button,[role="button"],a,span,div', e).find((b) => shown(b)
+            && (CLOSE_TEXT.test(b.textContent.trim()) || /^close$/i.test(b.getAttribute('aria-label') || '')));
+        if (close) { press(close); return true; }
+    }
+    return false;
+}
+
 const app = window.__mwiApp = {
     /** Called for the Back button. True when something was closed. */
     back() {
@@ -121,7 +148,7 @@ const app = window.__mwiApp = {
         const combat = window.MWILivingCombat;
         if ($('.mlc-modal') && combat && combat.Settings && combat.Settings.close) { combat.Settings.close(); return true; }
         for (const fn of backHandlers) if (fn()) return true;
-        return guard(closeGameLayer)() === true;
+        return [() => closeScriptPanel(true), closeGameLayer, () => closeScriptPanel(false)].some((close) => guard(close)() === true);
     },
     /** Called when a setting changes in the app, so it applies without a reload */
     configure(next) { Object.assign(config, next); for (const fn of configured) fn(); },

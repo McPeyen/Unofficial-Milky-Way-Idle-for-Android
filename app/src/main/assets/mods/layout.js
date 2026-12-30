@@ -5,6 +5,8 @@ const NARROW = matchMedia('(max-width: 48rem)');
 const PIN_KEY = 'mwi_app_pins';
 const PIN_COUNT = 3;
 const AUTO = 'auto'; // follows the skill you used last
+/** Floating buttons of scripts that have no free corner on a phone. The sheet lists them instead. */
+const LAUNCHERS = ['#mwi-risk-of-ruin-launcher'];
 const SKILLS = ['milking', 'foraging', 'woodcutting', 'cheesesmithing', 'crafting', 'tailoring', 'cooking', 'brewing', 'alchemy', 'enhancing'];
 
 const readPins = () => { try { const p = JSON.parse(localStorage.getItem(PIN_KEY)); if (Array.isArray(p) && p.length) return p.slice(0, PIN_COUNT); } catch (e) { /* use the default */ } return [AUTO, 'combat', 'loot']; };
@@ -47,6 +49,7 @@ addStyle('mwa-layout', `
         #mwa-sheet button:active{background:var(--color-midnight-400,#323450)}
         #mwa-sheet button.on{box-shadow:inset 0 0 0 1px var(--color-space-400,#768ae2)}
         #mwa-sheet button.pinned::after{content:"";position:absolute;top:.375rem;right:.375rem;width:.4rem;height:.4rem;border-radius:50%;background:var(--color-space-400,#768ae2)}
+        #mwa-sheet .long{font-size:.6875rem;letter-spacing:-.01em}
         #mwa-sheet button small{color:var(--color-space-300,#98a7e9);font-size:.6875rem}
         #mwa-sheet .hint{margin:.625rem 0;color:var(--color-neutral-400,#a1a1a1);font-size:.75rem;text-align:center}
         #mwa-sheet .row{display:flex;flex-wrap:wrap;gap:.375rem}
@@ -55,6 +58,30 @@ addStyle('mwa-layout', `
         @keyframes mwa-up{from{transform:translateY(40%);opacity:.4}}
     }
     @media (prefers-reduced-motion:reduce){#mwa-sheet .veil,#mwa-sheet .panel{animation:none}}
+`);
+
+// Toolasha and the like add text and buttons made for a desktop window. Make room for them instead of scrolling sideways.
+addStyle('mwa-script-layout', `
+    @media (max-width:48rem){
+        ${cls('Header_leftHeader')},${cls('Header_actionInfo')},${cls('Header_myActions')},${cls('Header_actionName')}{min-width:0!important}
+        ${cls('Header_actionName')}{flex-wrap:wrap;height:auto!important}
+        ${cls('Header_actionName')}>*{min-width:0;white-space:normal}
+        ${cls('Header_rightHeader')}{max-width:8.5rem}
+        ${cls('Header_totalLevel')}{white-space:nowrap}
+        .mwi-appended-stats{font-size:.5625rem;line-height:1.15}
+        .mwi-networth-header,.mwi-market-order-totals{font-size:.5625rem!important;line-height:1.15}
+        .mwi-market-order-totals{height:auto!important;gap:0 .25rem!important;margin:0!important;padding:0!important;place-content:flex-end!important}
+        :is(.mwi-networth-header>span,.mwi-market-order-totals>div)>span:first-child{width:auto!important;height:auto!important;background:none!important;font-size:.5rem!important}
+        ${cls('SkillPanel_title')}:has(>#mwi-action-filter){gap:.3125rem!important;justify-content:center}
+        ${cls('SkillPanel_title')}>:is(input,button){box-sizing:border-box;height:1.625rem;padding:0 .375rem!important;font-size:.625rem!important}
+        ${cls('SkillPanel_title')}>input{flex:1 1 4rem!important;width:auto!important;min-width:0}
+        #mwi-action-filter~${cls('guideTooltipContainer')}{position:static!important;margin:0!important}
+        ${cls('TasksPanel_taskBoardInfo')}{height:auto!important}
+        ${cls('TasksPanel_taskSlotCount')}{flex-wrap:wrap;gap:.25rem .375rem}
+        ${cls('TasksPanel_taskSlotCount')}>*{margin-left:0!important;white-space:nowrap}
+        ${cls('GuildPanel_dataBlockGroup')},${cls('GuildPanel_dataBlock')}{min-width:0!important}
+        ${LAUNCHERS.map((l) => 'html.mwa-nav ' + l).join(',')}{display:none!important}
+    }
 `);
 
 /** The game's navigation entries, keyed by icon name so the language does not matter */
@@ -131,7 +158,8 @@ function openSheet() {
     for (const e of entries) {
         const b = el('button', (e.active ? 'on ' : '') + (pins.includes(e.key) || (pins.includes(AUTO) && e.key === lastSkill) ? 'pinned' : ''));
         b.type = 'button';
-        b.append(spriteIcon(e.href), el('span', '', e.label.replace(/\d+$/, '') || e.label));
+        const text = e.label.replace(/\d+$/, '') || e.label;
+        b.append(spriteIcon(e.href), el('span', text.length > 12 ? 'long' : '', text));
         if (e.level) b.append(el('small', '', T('Lv ', '等级 ') + e.level));
         if (e.badge) b.append(el('i', 'mwa-badge', e.badge));
         let hold = 0, held = false;
@@ -165,6 +193,16 @@ function openSheet() {
         }
         scripts.append(el('div', 'hint', name), row);
     }
+    const launchers = LAUNCHERS.map((l) => $(l)).filter(Boolean);
+    if (launchers.length) {
+        const row = el('div', 'row');
+        for (const launcher of launchers) {
+            const b = el('button', '', launcher.textContent.trim()); b.type = 'button';
+            b.addEventListener('click', () => { closeSheet(); launcher.click(); });
+            row.append(b);
+        }
+        scripts.prepend(el('div', 'hint', 'Toolasha'), row);
+    }
     panel.append(el('div', 'grip'), grid, el('div', 'hint', T('Hold an icon to add it to the bar or take it off', '长按图标可固定到底栏或取消')), appRow);
     if (minor.childElementCount) { minor.style.marginTop = '.375rem'; panel.append(minor); }
     if (scripts.childElementCount) panel.append(scripts);
@@ -177,16 +215,44 @@ function closeSheet() { if (sheet && sheet.classList.contains('open')) { sheet.c
 onBack(closeSheet);
 addEventListener('mwi-menu-commands', guard(() => { if (sheet && sheet.classList.contains('open')) openSheet(); }));
 
+/** Scripts place their buttons and panels for a desktop window. Here they belong inside the screen and above the bar. */
+const placed = new WeakSet();
+function placeOthers(hasBar) {
+    const width = innerWidth, end = hasBar ? bar.getBoundingClientRect().top : innerHeight, gap = 8;
+    for (const e of scriptLayers()) {
+        let box = e.getBoundingClientRect();
+        const isParked = box.right <= 0 || box.left >= width, isCover = box.width >= width && box.height >= innerHeight;
+        if (placed.has(e) || isParked) continue;
+        placed.add(e);
+        if (isCover) continue;
+        const rules = e.computedStyleMap(), isAuto = (name) => String(rules.get(name)) === 'auto';
+        if (hasBar && !isAuto('bottom') && isAuto('top') && box.height < innerHeight * 0.4 && box.bottom > end) e.style.marginBottom = 'var(--mwa-bar, 0px)';
+        if (box.width > width) {
+            e.style.boxSizing = 'border-box';
+            e.style.setProperty('min-width', '0', 'important');
+            e.style.setProperty('max-width', width - 2 * gap + 'px', 'important');
+            box = e.getBoundingClientRect();
+        }
+        const canMove = getComputedStyle(e).transform === 'none';
+        if (canMove && (box.left < 0 || box.right > width)) { e.style.left = Math.max(gap, Math.min(box.left, width - box.width - gap)) + 'px'; e.style.right = 'auto'; }
+        if (canMove && !isAuto('top') && box.bottom > end) {
+            e.style.top = Math.max(gap, end - box.height - gap) + 'px';
+            if (box.height > end - 2 * gap) { e.style.maxHeight = end - 2 * gap + 'px'; e.style.overflowY = 'auto'; }
+        }
+    }
+}
+
 const layout = () => {
     const entries = config.bottomNav && NARROW.matches ? navEntries() : [];
     const on = entries.length > 0 && !!$(cls('GamePage_gamePanel'));
     document.documentElement.classList.toggle('mwa-nav', on);
-    if (!on) { closeSheet(); return; }
+    if (!on) { closeSheet(); if (NARROW.matches && document.body) placeOthers(false); return; }
     if (!bar) { bar = el('nav'); bar.id = 'mwa-bar'; sheet = el('div'); sheet.id = 'mwa-sheet'; }
     if (!bar.isConnected) document.body.append(bar, sheet);
     const skill = entries.find((e) => e.active && SKILLS.includes(e.key));
     if (skill && skill.key !== lastSkill) { lastSkill = skill.key; localStorage.setItem(PIN_KEY + '_skill', lastSkill); }
     drawBar(entries);
+    placeOthers(true);
 };
 watch(layout);
 onConfig(() => { if (document.body) layout(); });
