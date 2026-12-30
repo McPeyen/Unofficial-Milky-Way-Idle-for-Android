@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in debug builds: what tools/bench/phone.mjs needs from the app -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name=".BenchHook"
+            android:authorities="${applicationId}.bench"
+            android:exported="false" />
+    </application>
+</manifest>
