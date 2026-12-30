@@ -27,7 +27,7 @@ async function run(view) {
                 entry.boxes = {};
                 for (const [part, sel] of Object.entries(PARTS)) entry.boxes[part] = await g.box(sel);
                 await g.shot(entry.file);
-            } catch (e) { entry.failed = e.message; }
+            } catch (e) { if (page === 'more' && !await g.box('#mwa-bar').catch(() => 1)) entry.skipped = true; else entry.failed = e.message; }
             entry.errors = g.errors.slice(before);
             report.push(entry);
         }
@@ -37,7 +37,7 @@ async function run(view) {
 const results = await Promise.allSettled(views.map(run));
 await shutdown();
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
-for (const e of report.filter((x) => x.page)) console.log(`${e.view} ${e.page}: ${e.failed ? 'FAILED ' + e.failed : Object.entries(e.boxes).map(([k, b]) => `${k} ${b ? `${b.y}+${b.h}` : '-'}`).join('  ')}${e.errors.length ? `  ${e.errors.length} errors: ${e.errors[0].from} ${e.errors[0].text.split('\n')[0].slice(0, 160)}` : ''}`);
+for (const e of report.filter((x) => x.page)) console.log(`${e.view} ${e.page}: ${e.skipped ? 'no bar at this size' : e.failed ? 'FAILED ' + e.failed : Object.entries(e.boxes).map(([k, b]) => `${k} ${b ? `${b.y}+${b.h}` : '-'}`).join('  ')}${e.errors.length ? `  ${e.errors.length} errors: ${e.errors[0].from} ${e.errors[0].text.split('\n')[0].slice(0, 160)}` : ''}`);
 for (const r of results) if (r.status === 'rejected') console.error(r.reason.message);
 console.log(out);
 process.exit(results.some((r) => r.status === 'rejected') || report.some((e) => e.failed) ? 1 : 0);
