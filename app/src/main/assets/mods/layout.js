@@ -39,11 +39,10 @@ addStyle('mwa-layout', `
         #mwa-bar .mwa-line{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
         .mwa-badge{position:absolute;top:.25rem;left:calc(50% + .5rem);min-width:.9rem;height:.9rem;box-sizing:border-box;padding:0 .2rem;border-radius:1rem;background:var(--color-orange-550,#ee9a1d);color:#131419;font-size:.625rem;font-weight:700;line-height:.9rem;text-align:center}
         .mwa-badge:empty{top:.4375rem;min-width:.5rem;height:.5rem;padding:0}
-        #mwa-sheet{position:fixed;inset:0;z-index:160}
-        #mwa-sheet.open{display:block}
-        #mwa-sheet .veil{position:absolute;inset:0;background:rgba(8,9,14,.62);animation:mwa-fade .16s}
-        #mwa-sheet .panel{position:absolute;left:0;right:0;bottom:0;max-height:82%;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:.5rem .75rem 1rem;border-radius:1rem 1rem 0 0;background:var(--color-midnight-700,#20212f);border-top:1px solid var(--color-midnight-300,#393a5b);animation:mwa-up .2s cubic-bezier(.2,.8,.3,1)}
-        #mwa-sheet .grip{width:2.25rem;height:.25rem;margin:.125rem auto .625rem;border-radius:1rem;background:var(--color-midnight-100,#454771)}
+        #mwa-bar .mwa-more{touch-action:none}
+        #mwa-sheet{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;z-index:160;max-height:82%;box-sizing:border-box;overflow:hidden;visibility:hidden;border-radius:1rem 1rem 0 0;background:var(--color-midnight-700,#20212f);border-top:1px solid var(--color-midnight-300,#393a5b)}
+        #mwa-sheet:not(.open){pointer-events:none}
+        #mwa-sheet .panel{min-height:0;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:0 .75rem 1rem}
         #mwa-sheet .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.375rem}
         #mwa-sheet button{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;min-height:4.25rem;padding:.375rem .125rem;border-radius:.625rem;background:var(--color-midnight-600,#26273a);color:var(--color-neutral-100,#e7e7e7);font-size:.75rem;line-height:1.15;text-align:center}
         #mwa-sheet button:active{background:var(--color-midnight-400,#323450)}
@@ -54,10 +53,7 @@ addStyle('mwa-layout', `
         #mwa-sheet .hint{margin:.625rem 0;color:var(--color-neutral-400,#a1a1a1);font-size:.75rem;text-align:center}
         #mwa-sheet .row{display:flex;flex-wrap:wrap;gap:.375rem}
         #mwa-sheet .row button{flex:1 1 30%;min-height:3rem}
-        @keyframes mwa-fade{from{opacity:0}}
-        @keyframes mwa-up{from{transform:translateY(40%);opacity:.4}}
     }
-    @media (prefers-reduced-motion:reduce){#mwa-sheet .veil,#mwa-sheet .panel{animation:none}}
 `);
 
 // Toolasha and the like add text and buttons made for a desktop window. Make room for them instead of scrolling sideways.
@@ -109,7 +105,7 @@ const MORE_ICON = 'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z';
 const chatToggle = () => $(`${cls('GamePage_chatPanel')} ${cls('TabsComponent_expandCollapseButton')}`);
 const chatOpen = () => !!chatToggle() && !$(cls('GamePage_chatCollapsed'));
 
-let bar = null, sheet = null, drawn = '';
+let bar = null, sheet = null, more = null, drawn = '';
 
 function go(entry) {
     buzz('tap');
@@ -137,7 +133,9 @@ function drawBar(entries) {
     drawn = state;
     bar.replaceChildren(...slots.map((e) => barButton(spriteIcon(e.href), e.label, e.active, () => { const now = navEntries().find((x) => x.key === e.key); if (now) go(now); }, e.badge)));
     if (chatToggle()) bar.append(app.chat.button || barButton(lineIcon(CHAT_ICON), T('Chat', '聊天'), talking, () => { buzz('tap'); press(chatToggle()); soon(); }));
-    bar.append(barButton(lineIcon(MORE_ICON), T('More', '更多'), !pinnedActive, openSheet, rest > 0));
+    more.className = 'mwa-more' + (pinnedActive ? '' : ' on');
+    more.replaceChildren(lineIcon(MORE_ICON), el('span', '', T('More', '更多')), ...(rest > 0 ? [el('i', 'mwa-badge', '')] : []));
+    bar.append(more);
 }
 
 function togglePin(key) {
@@ -147,13 +145,13 @@ function togglePin(key) {
     localStorage.setItem(PIN_KEY, JSON.stringify(pins));
     buzz('pin');
     drawn = '';
-    openSheet();
+    drawSheet();
     soon();
 }
 
-function openSheet() {
-    if (!sheet) return;
-    const entries = navEntries(), panel = el('div', 'panel'), grid = el('div', 'grid'), veil = el('div', 'veil');
+let isHeld = false; // the finger that pinned a tile lets go over the new one drawn in its place
+function drawSheet() {
+    const entries = navEntries(), panel = el('div', 'panel'), grid = el('div', 'grid');
     const keep = $('.panel', sheet), top = keep ? keep.scrollTop : 0;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', T('All pages', '全部页面'));
@@ -164,12 +162,13 @@ function openSheet() {
         b.append(spriteIcon(e.href), el('span', text.length > 12 ? 'long' : '', text));
         if (e.level) b.append(el('small', '', T('Lv ', '等级 ') + e.level));
         if (e.badge) b.append(el('i', 'mwa-badge', e.badge));
-        let hold = 0, held = false;
+        let hold = 0, x = 0, y = 0;
         const stop = () => clearTimeout(hold);
-        b.addEventListener('pointerdown', () => { held = false; hold = setTimeout(() => { held = true; togglePin(e.key); }, 480); });
+        b.addEventListener('pointerdown', (event) => { isHeld = false; x = event.clientX; y = event.clientY; hold = setTimeout(() => { isHeld = true; togglePin(e.key); }, 480); });
+        b.addEventListener('pointermove', (event) => { if (Math.hypot(event.clientX - x, event.clientY - y) > SLACK) stop(); }); // the sheet is being pulled
         for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, stop);
         b.addEventListener('contextmenu', (event) => event.preventDefault());
-        b.addEventListener('click', () => { if (!held) go(e); });
+        b.addEventListener('click', () => { if (isHeld) isHeld = false; else go(e); });
         grid.append(b);
     }
     const appRow = el('div', 'row'), minor = el('div', 'row');
@@ -205,17 +204,20 @@ function openSheet() {
         }
         scripts.prepend(el('div', 'hint', 'Toolasha'), row);
     }
-    panel.append(el('div', 'grip'), grid, el('div', 'hint', T('Hold an icon to add it to the bar or take it off', '长按图标可固定到底栏或取消')), appRow);
+    panel.append(grid, el('div', 'hint', T('Hold an icon to add it to the bar or take it off', '长按图标可固定到底栏或取消')), appRow);
     if (minor.childElementCount) { minor.style.marginTop = '.375rem'; panel.append(minor); }
     if (scripts.childElementCount) panel.append(scripts);
-    veil.addEventListener('click', closeSheet);
-    sheet.replaceChildren(veil, panel);
-    sheet.classList.add('open');
-    panel.scrollTop = top;
+    sheet.replaceChildren(el('div', 'mwa-grip'), panel);
+    if (top) panel.scrollTop = top;
 }
-function closeSheet() { if (sheet && sheet.classList.contains('open')) { sheet.classList.remove('open'); sheet.replaceChildren(); return true; } return false; }
-onBack(closeSheet);
-addEventListener('mwi-menu-commands', guard(() => { if (sheet && sheet.classList.contains('open')) openSheet(); }));
+const pagesSheet = slider({
+    find: () => sheet, z: 160, opener: '.mwa-more',
+    onTurn: (isOpen) => sheet.classList.toggle('open', isOpen),
+    onRest: (isOpen) => { if (!isOpen) sheet.replaceChildren(); },
+});
+function openSheet() { if (!sheet) return; if (!$('.panel', sheet)) drawSheet(); pagesSheet.open(); }
+function closeSheet() { pagesSheet.close(); }
+addEventListener('mwi-menu-commands', guard(() => { if (pagesSheet.isOpen) drawSheet(); }));
 
 /** Scripts place their buttons and panels for a desktop window. Here they belong inside the screen and above the bar. */
 const BAR_HEIGHT = 56; // --mwa-bar
@@ -263,6 +265,10 @@ const layout = feature('nav', {
     on() {
         bar = el('nav'); bar.id = 'mwa-bar';
         sheet = el('div'); sheet.id = 'mwa-sheet';
+        // It stays the same element, so that a finger on it survives a new drawing of the bar
+        more = el('button'); more.type = 'button';
+        more.addEventListener('touchstart', guard(() => { if (!pagesSheet.isOpen) drawSheet(); }), { passive: true }); // a pull needs its height
+        more.addEventListener('click', guard(openSheet));
         document.documentElement.classList.add('mwa-nav');
     },
     update() {
@@ -274,7 +280,8 @@ const layout = feature('nav', {
     off() {
         document.documentElement.classList.remove('mwa-nav');
         bar?.remove(); sheet?.remove();
-        bar = sheet = currentEntries = null;
+        bar = sheet = more = currentEntries = null;
+        pagesSheet.free();
         drawn = '';
     },
 });

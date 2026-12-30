@@ -34,7 +34,7 @@ function load(t) {
         document, navigator: {}, localStorage: { getItem: noop }, addEventListener: noop, innerWidth: 390, innerHeight: 780,
         matchMedia: () => narrow, getComputedStyle: () => ({ visibility: 'visible' }),
         console: { warn: (m) => warnings.push(m), error: (...args) => errors.push(args) },
-        setTimeout, clearTimeout, EventTarget, HTMLAnchorElement: class {}, MessageEvent: class { get data() { return ''; } },
+        setTimeout, clearTimeout, cancelAnimationFrame: noop, removeEventListener: noop, EventTarget, HTMLAnchorElement: class {}, MessageEvent: class { get data() { return ''; } },
         MutationObserver: class { constructor(fn) { change = fn; } observe() {} },
     };
     context.window = context;
