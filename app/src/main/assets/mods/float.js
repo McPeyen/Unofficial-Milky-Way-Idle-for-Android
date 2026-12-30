@@ -1,6 +1,10 @@
 // Picture in picture. Keep the skill title laid out: Living Combat uses its size to decide whether to draw.
 (() => {
+    const FIGHT = true; // false: a fight shows the plain card as well, with what runs and how long
+    // What lies beside the way down to the scene keeps its state, scrolled lists too, but the browser no longer lays it out or paints it
     addStyle('mwa-float-style', `
+        html.mwa-float [data-mwa-way]>:not([data-mwa-way]):not([data-mwa-scene]),html.mwa-float-card #root{content-visibility:hidden!important}
+        html.mwa-float *{backdrop-filter:none!important}
         html.mwa-float{zoom:var(--mwa-zoom)!important;width:400px!important;height:225px!important;overflow:hidden!important;--mwa-bar:0px!important}
         html.mwa-float body{visibility:hidden!important;overflow:hidden!important;background:var(--color-background-game,#131c37)}
         html.mwa-float body>:not(#root):not(#mwa-watch),html.mwa-float .mlc-quick{display:none!important}
@@ -32,7 +36,15 @@
     watch(report);
     onConfig(report);
 
-    let requested = false, previous, tab, scene, card, title, fill, time, timer;
+    let requested = false, previous, tab, scene, card, title, fill, time, timer, way = [];
+    function clearWay(to) {
+        const next = [];
+        for (let e = to?.parentElement; e && e !== document.documentElement; e = e.parentElement) next.push(e);
+        if (next.length === way.length && next.every((e, i) => e === way[i])) return;
+        for (const e of way) if (!next.includes(e)) e.removeAttribute('data-mwa-way');
+        for (const e of next) e.setAttribute('data-mwa-way', '');
+        way = next;
+    }
     const tabs = () => $$(`${cls('CombatPanel_tabsComponentContainer')} [role="tab"]`);
     function showFight() {
         if (previous || tab) return;
@@ -102,11 +114,14 @@
             document.documentElement.classList.add('mwa-float');
             addEventListener('resize', scale);
             timer = setInterval(refresh, 500);
+            watchEvery = 1000; // nothing can be pressed in there, and it gets the two slowest cores
         },
         update() {
             const info = status(), fighting = !!$(cls('Header_hpMpBars'));
-            let next = info.idle ? null : $(cls('BattlePanel_battleArea'));
-            if (!info.idle && !next) {
+            const plain = !FIGHT && fighting;
+            let next = info.idle || plain ? null : $(cls('BattlePanel_battleArea'));
+            document.documentElement.classList[plain ? 'add' : 'remove']('mwa-float-card');
+            if (!info.idle && !next && !plain) {
                 if (fighting) showFight();
                 else next = $('.mlc-stage')?.parentElement;
             }
@@ -115,16 +130,19 @@
                 scene = next;
                 scene?.setAttribute('data-mwa-scene', '');
             }
+            clearWay(scene);
             if (scene) card?.remove();
             else draw(info);
         },
         off() {
             clearInterval(timer);
             removeEventListener('resize', scale);
-            document.documentElement.classList.remove('mwa-float');
+            document.documentElement.classList.remove('mwa-float', 'mwa-float-card');
             document.documentElement.style.removeProperty('--mwa-zoom');
+            watchEvery = 200;
             scene?.removeAttribute('data-mwa-scene');
             scene = null;
+            clearWay();
             card?.remove();
             restore();
         },
