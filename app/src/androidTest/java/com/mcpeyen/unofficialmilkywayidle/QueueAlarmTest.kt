@@ -88,6 +88,27 @@ class QueueAlarmTest {
         assertEquals(context.getString(R.string.queue_finished), waitFor { shown() })
     }
 
+    @Test fun leavingAPageThatNeverConnectedDoesNotMoveTheOfflineLimit() {
+        val before = SystemClock.elapsedRealtime()
+        leave(id = 13, endsIn = 60_000, limitIn = 5_500)
+        SystemClock.sleep(3_000)
+        alarms.stopped(null)
+        assertNotNull("no reminder", waitFor { shown() })
+        assertEquals(context.getString(R.string.offline_ends), shown())
+        assertTrue("it started again", SystemClock.elapsedRealtime() - before < 8_000)
+    }
+
+    @Test fun remindersWaitWhileAScreenOfTheAppIsOpen() {
+        val app = context.applicationContext as McMilkyWayIdle
+        assertFalse(app.visible)
+        ActivityScenario.launch(AppSettingsActivity::class.java).use {
+            assertTrue(app.visible)
+            it.recreate()
+            assertTrue(app.visible)
+        }
+        assertNotNull(waitFor { !app.visible })
+    }
+
     @Test fun logoutAndSwitchingClearThePreviousSelection() {
         for (id in listOf(null, 7L)) {
             leave(id = 6, endsIn = 300)

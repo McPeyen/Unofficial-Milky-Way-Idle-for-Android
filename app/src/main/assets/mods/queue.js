@@ -53,7 +53,9 @@ let runningNow = () => null;
     const sources = ['mooPass', 'community', 'house', 'guild', 'achievement', 'consumable', 'equipment', 'personal']
         .map((key) => key + 'ActionTypeBuffsMap');
     const skills = new Map(), tasks = new Map(), maps = {};
-    let character, hours, actions = [], details, items, taskBuffs, offset, started, last, waitingForName;
+    let character, hours, actions = [], details, items, taskBuffs, offset, started, last, waitingForName, postedAt = 0;
+    /** The app starts the offline hours when a page is left that has just reported. So one that has lost its connection keeps quiet. */
+    const isLive = () => Math.abs(Date.now() - heardAt) < 60000;
     const gameTime = () => Math.round(performance.now() + (offset ?? performance.timeOrigin));
     function sync(time) {
         const ms = typeof time === 'number' ? time : Date.parse(time);
@@ -98,7 +100,7 @@ let runningNow = () => null;
             last.about === info.about && last.limitAt - last.now === info.limitAt - info.now &&
             Math.abs(last.limitAt - info.limitAt) < 60000 && Math.abs(last.endsAt - info.endsAt) < 5000) return;
         post('queue', { ...next, synced });
-        last = next;
+        last = next; postedAt = Date.now();
     }
     function change(rows, completed) {
         const before = actions[0];
@@ -153,6 +155,7 @@ let runningNow = () => null;
         }
         previousStage = stage;
         if (waitingForName && $(cls('Header_displayName'))) send();
+        if (Math.abs(Date.now() - postedAt) > 60000 && isLive()) send(true);
     });
-    document.addEventListener('visibilitychange', guard(() => { if (document.hidden) send(true); }));
+    document.addEventListener('visibilitychange', guard(() => { if (!document.hidden) postedAt = 0; else if (isLive()) send(true); }));
 })();

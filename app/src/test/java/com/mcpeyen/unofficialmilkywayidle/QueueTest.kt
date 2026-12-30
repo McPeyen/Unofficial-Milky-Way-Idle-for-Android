@@ -2,8 +2,10 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QueueTest {
@@ -151,6 +153,44 @@ class QueueTest {
     fun frozenPageCountsOfflineHoursFromStop() {
         val limit = phone + 14 * hour
         assertEquals(QueueAlarm(true, limit, limit), alarm(snapshot.copy(endsAt = null), away = phone + 2 * hour))
+    }
+
+    @Test
+    fun onlyAPageThatWasRunningLatelyStartsANewOfflinePeriod() {
+        var now = 0L
+        val live = LiveGame { now }
+        assertNull(live.character)
+        live.heard(42)
+        now += LiveGame.FRESH - 1
+        assertEquals(42L, live.character)
+        now += 1
+        assertNull("the connection went a while ago", live.character)
+        live.heard(42)
+        live.lost()
+        assertNull("another page took its place", live.character)
+        live.heard(43)
+        assertEquals(43L, live.character)
+    }
+
+    @Test
+    fun aSmallWindowIsNotLookedAtButAnotherScreenBesideItIs() {
+        val small = mutableSetOf<String>()
+        val screens = OpenScreens<String> { it in small }
+        assertFalse(screens.visible)
+        assertTrue(screens.start("game"))
+        assertTrue(screens.visible)
+        small += "game"
+        assertFalse(screens.visible)
+        assertTrue("settings over the small game", screens.start("settings"))
+        assertTrue(screens.visible)
+        assertFalse("the small game is closed", screens.stop("game"))
+        assertTrue(screens.visible)
+        assertTrue(screens.stop("settings"))
+        assertFalse(screens.visible)
+        // The game's screen is destroyed small and comes back large
+        small.clear()
+        assertTrue(screens.start("game"))
+        assertTrue(screens.visible)
     }
 
     @Test
