@@ -154,6 +154,13 @@
         toggle('haptics', T('Taps and rewards', '点击与奖励'), T('Vibrate on taps, level-ups and rare finds.', '点击、升级和稀有发现时振动。')),
         toggle('fightHaptics', T('Fights', '战斗'), T('Vibrate when you hit, land a critical hit, make a kill or go down.', '命中、暴击、击杀或倒下时振动。')));
 
+    function home() {
+        const s = section(T('Home screen', '主屏幕'), text('p', T('A widget with your characters. Tap one to open the game with it.', '显示你的角色的小组件。点击角色即可直接进入游戏。')),
+            button(T('Add character widget', '添加角色小组件'), () => post('addWidget')));
+        updates.push(() => { s.hidden = !config.canAddWidget; });
+        return s;
+    }
+
     function about() {
         const link = text('a', T('Project page on GitHub', 'GitHub 项目页面'));
         link.href = PROJECT; link.target = '_blank'; link.rel = 'noopener';
@@ -172,7 +179,7 @@
         tab.addEventListener('click', guard(() => show(true)));
         panel = el('div'); panel.id = 'mwa-settings';
         panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', tab.id);
-        panel.append(look(), sound(), vibration(), section(T('Scripts', '脚本'), button(T('Manage scripts', '管理脚本'), () => post('scripts'))), about());
+        panel.append(look(), sound(), vibration(), home(), section(T('Scripts', '脚本'), button(T('Manage scripts', '管理脚本'), () => post('scripts'))), about());
     }
     /** Only one tab may call itself the chosen one. The others get it back before anybody else hears of the tap. */
     function veil() { for (const other of $$(`${LIST}>[aria-selected="true"]`)) if (other !== tab) { other.setAttribute('aria-selected', 'false'); veiled.push(other); } }

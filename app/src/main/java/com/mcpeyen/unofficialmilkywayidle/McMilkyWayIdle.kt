@@ -2,6 +2,7 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.app.Activity
 import android.app.Application
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatDelegate
@@ -36,9 +37,15 @@ class McMilkyWayIdle : Application() {
         pages.firstOrNull()?.let { if (on) it.resumeTimers() else it.pauseTimers() } // for every page of the app
     }
 
+    // A field, because the preferences only hold on to it weakly
+    private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == AppSettings.KEY_THEME) CharacterWidget.update(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES) // the game is dark, so the app is too
+        AppSettings(this).prefs.registerOnSharedPreferenceChangeListener(onSetting)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) = pages.start(activity)
             override fun onActivityStopped(activity: Activity) = pages.stop(activity)

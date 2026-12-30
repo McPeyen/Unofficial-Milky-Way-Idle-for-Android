@@ -1,5 +1,6 @@
 package com.mcpeyen.unofficialmilkywayidle
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -10,6 +11,8 @@ import org.json.JSONObject
 /** The app's own switches. Scripts keep their settings in the page; these belong to the shell around it. */
 class AppSettings(context: Context) {
     val supportsFloating = context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    /** Not every launcher lets an app offer its widget */
+    private val canAddWidget by lazy { context.getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true }
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
@@ -101,6 +104,7 @@ class AppSettings(context: Context) {
         .put("rewards", rewards)
         .put("theme", theme.id)
         .put("canFloat", supportsFloating)
+        .put("canAddWidget", canAddWidget)
         .put("version", BuildConfig.VERSION_NAME)
 
     /** [bar] colours the system bars so they run into the page; ids match assets/mods/theme.js */

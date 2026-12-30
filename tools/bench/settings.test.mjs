@@ -62,6 +62,14 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             await tab(g, 'Other'); assert.deepEqual([(await look(g)).panels, (await look(g)).lit], [['other'], ['Other']]);
         }),
 
+        on('offers the widget where the launcher takes one', { page: 'settings' }, async (g) => {
+            const add = () => g.ev(`(()=>{const b=[...document.querySelectorAll('#mwa-settings button')].find(b=>b.textContent==='Add character widget');if(!b||!b.offsetHeight)return null;b.scrollIntoView({block:'center',behavior:'instant'});b.id='add';return b.closest('section').firstElementChild.textContent})()`);
+            await label(g); await tab(g, 'App'); assert.equal(await add(), 'Home screen');
+            await g.tap('#add'); await g.settle(100);
+            assert.deepEqual(g.native.filter((m) => m.type === 'addWidget'), [{ type: 'addWidget' }]);
+            await g.configure({ canAddWidget: false }); assert.equal(await add(), null);
+        }),
+
         on('Back leaves nothing of ours when a script that came later shows all panels by hand', { page: 'settings' }, async (g) => {
             await g.until(`!!document.getElementById('mwa-settings-tab')`); await label(g);
             // Toolasha hangs a handler of its own on every tab that is there, ours too
@@ -83,8 +91,8 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             await g.ev('__mwiApp.openSettings()'); await g.settle(400);
             /** The bar and the chat cover what is not scrolled up yet */
             const touch = async (sel) => { await g.ev(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:'center',behavior:'instant'})`); await g.tap(sel); };
-            /** What was sent, without the buzz of a tap */
-            const sent = async (what) => { const from = g.native.length; await what(); await g.settle(100); return g.native.slice(from).filter((m) => m.type !== 'haptic' && m.type !== 'bar'); };
+            /** What was sent, without the buzz of a tap and the portrait that is drawn meanwhile */
+            const sent = async (what) => { const from = g.native.length; await what(); await g.settle(100); return g.native.slice(from).filter((m) => !['haptic', 'bar', 'character'].includes(m.type)); };
             const DEFAULTS = { floating: false, celebrations: true, fight: true, skills: true, rewards: true, haptics: true, fightHaptics: false };
             for (const [key, was] of Object.entries(DEFAULTS)) {
                 assert.equal(await g.ev(`document.querySelector('${control(key)}').checked`), was, key);

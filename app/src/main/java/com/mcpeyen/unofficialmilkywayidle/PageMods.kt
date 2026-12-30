@@ -9,7 +9,7 @@ import org.json.JSONObject
 object PageMods {
     private val FILES = listOf(
         "core.js", "frame.js", "theme.js", "layout.js", "header.js", "chat.js", "dialogs.js", "theatre.js", "motion.js",
-        "celebrate.js", "feel.js", "view.js", "queue.js", "float.js", "menu.js", "settings.js", "save.js",
+        "celebrate.js", "feel.js", "view.js", "queue.js", "float.js", "characters.js", "menu.js", "settings.js", "save.js",
     )
 
     fun source(context: Context, config: JSONObject): String {
@@ -57,6 +57,17 @@ object GameSite {
 
     /** Where page modules and userscripts may run, in the form androidx.webkit expects */
     val ORIGINS: Set<String> = HOSTS.map { "https://$it" }.toSet()
+
+    private val ADDRESS = Regex("""(https://[a-z.]+)/game\?characterId=([1-9]\d{0,15})""")
+
+    /** The game with one character */
+    fun address(origin: String, character: Long) = "$origin/game?characterId=$character"
+
+    /** The same, put together anew from what somebody else calls one. Null for anything that is not exactly that. */
+    fun addressOf(raw: String?): String? {
+        val (origin, id) = ADDRESS.matchEntire(raw ?: return null)?.destructured ?: return null
+        return if (origin in ORIGINS && id.toLong() <= CharacterMessage.MOST_ID) address(origin, id.toLong()) else null
+    }
 
     fun isGame(uri: Uri?): Boolean {
         return uri?.scheme == "https" && uri.host?.lowercase() in HOSTS

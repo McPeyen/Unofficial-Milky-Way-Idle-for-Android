@@ -128,4 +128,9 @@
 
     <!-- Floating window -->
     <string name="floating_problem">Open the app to check the game.</string>
+
+    <!-- Home screen -->
+    <string name="widget_characters">Characters</string>
+    <string name="widget_description">Open the game with one of your characters.</string>
+    <string name="widget_open">Open the game once</string>
 </resources>

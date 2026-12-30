@@ -2,6 +2,7 @@ package com.mcpeyen.unofficialmilkywayidle
 
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
@@ -49,9 +50,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.getSystemService
-import androidx.core.content.pm.ShortcutInfoCompat
-import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -80,6 +78,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
     private lateinit var scripts: ScriptRepository
     private lateinit var sounds: GameSounds
+    private val characters by lazy { CharacterStore(this) }
     private var gameShowing = false
     private var watchable = false
     /** The colour of the page's own header line and bar, when it shows them */
@@ -169,6 +168,9 @@ class MainActivity : AppCompatActivity() {
         publishShortcuts()
 
         withoutScripts = intent.action == ACTION_WITHOUT_SCRIPTS
+        // Android keeps the intent, and by the time it is brought up again the player may be on another character
+        val isNew = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        if (isNew) characterIn(intent)?.let { settings.lastGame = it }
         createWebView()
         load(reload = false)
     }
@@ -180,6 +182,19 @@ class MainActivity : AppCompatActivity() {
             withoutScripts = true
             load(reload = true)
         }
+        characterIn(intent)?.let(::openCharacter)
+    }
+
+    /** From the widget or the launcher icon. Any app can start this screen, so nothing but a character's address counts. */
+    private fun characterIn(intent: Intent): String? =
+        if (intent.action == Intent.ACTION_VIEW) GameSite.addressOf(intent.dataString) else null
+
+    private fun openCharacter(address: String) {
+        val now = if (loadJob?.isActive == true) settings.lastGame else GameSite.addressOf(webView?.url)
+        if (webView != null && !pageFailed && now == address) return // it is here already
+        settings.lastGame = address
+        if (webView == null) createWebView()
+        load(reload = false)
     }
 
     override fun onStart() {
@@ -263,6 +278,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun load(reload: Boolean) {
         val view = webView ?: return
+        val address = settings.lastGame ?: GameSite.HOME // now, because the page that is leaving can still change it
         resetPage()
         updated = false
         updateNotice?.dismiss()
@@ -275,13 +291,13 @@ class MainActivity : AppCompatActivity() {
             registerScripts()
             overlay.loading(R.string.shell_connecting)
             watchForSlowness()
-            if (reload && GameSite.isGame(view.url?.let(Uri::parse))) view.reload() else view.loadUrl(settings.lastGame ?: GameSite.HOME)
+            if (reload && GameSite.isGame(view.url?.let(Uri::parse))) view.reload() else view.loadUrl(address)
         }
     }
 
     private suspend fun registerScripts() {
         val revision = scripts.revision.value
-        val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, pageConfig()) }
+        val mods = withContext(Dispatchers.IO) { PageMods.source(this@MainActivity, pageConfig().put("characters", characters.read().toJson())) }
         val own = try {
             if (withoutScripts) emptyList() else engine?.documentStartScripts().orEmpty().map { it.source }
         } catch (e: CancellationException) {
@@ -404,8 +420,8 @@ class MainActivity : AppCompatActivity() {
         view.webChromeClient = PageChrome()
         view.setDownloadListener { url, _, _, _, _ -> openOutside(Uri.parse(url)) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(view, "MwiNative", GameSite.ORIGINS) { _, message, _, mainFrame, reply ->
-                if (mainFrame && message.type == WebMessageCompat.TYPE_STRING) message.data?.let { onPageMessage(it, reply::postMessage) }
+            WebViewCompat.addWebMessageListener(view, "MwiNative", GameSite.ORIGINS) { _, message, origin, mainFrame, reply ->
+                if (mainFrame && message.type == WebMessageCompat.TYPE_STRING) message.data?.let { onPageMessage(it, origin.toString(), reply::postMessage) }
             }
         }
         engine = ScriptEngine.create(this).also {
@@ -444,7 +460,7 @@ class MainActivity : AppCompatActivity() {
         applyBars()
     }
 
-    private fun onPageMessage(raw: String, reply: (String) -> Unit) {
+    private fun onPageMessage(raw: String, origin: String, reply: (String) -> Unit) {
         val message = parsePageMessage(raw) ?: return
         when (message.optString("type")) {
             "start" -> {
@@ -492,6 +508,13 @@ class MainActivity : AppCompatActivity() {
                 }
                 soundOfferUntil = 0L
             }
+            "characters" -> CharacterMessage.list(message)?.let { if (characters.replace(origin, it)) showCharacters() }
+            "character" -> CharacterMessage.character(message)?.let {
+                if (characters.update(origin, it, CharacterMessage.look(message), CharacterMessage.picture(message))) showCharacters()
+            }
+            "addWidget" -> if (hasWindowFocus() && !overlay.floating) {
+                getSystemService<AppWidgetManager>()?.requestPinAppWidget(CharacterWidget.component(this), null, null)
+            }
             "save" -> saver.save(message) { reply(PageFileSaver.answer(message, it)) }
         }
     }
@@ -510,6 +533,11 @@ class MainActivity : AppCompatActivity() {
             if (settings.gameStarts < OFFER_AFTER) settings.gameStarts++
         }
         if (settings.gameStarts >= OFFER_AFTER) js("window.__mwiApp&&window.__mwiApp.offerSound()")
+    }
+
+    private fun showCharacters() {
+        CharacterWidget.update(this)
+        publishShortcuts()
     }
 
     private inner class PageClient : WebViewClient() {
@@ -780,34 +808,22 @@ class MainActivity : AppCompatActivity() {
         applyBars()
     }
 
-    /** On the launcher icon, so a script that breaks the game can always be switched off */
     private fun publishShortcuts() {
-        fun shortcut(id: String, label: Int, intent: Intent) = ShortcutInfoCompat.Builder(this, id)
-            .setShortLabel(getString(label))
-            .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
-            .setIntent(intent)
-            .build()
-        ShortcutManagerCompat.setDynamicShortcuts(
-            this,
-            listOf(
-                shortcut("scripts", R.string.shell_scripts, Intent(this, ScriptManagerActivity::class.java).setAction(Intent.ACTION_VIEW)),
-                shortcut("without_scripts", R.string.shell_without_scripts, Intent(this, MainActivity::class.java).setAction(ACTION_WITHOUT_SCRIPTS)),
-            )
-        )
+        lifecycleScope.launch(Dispatchers.IO) { CharacterShortcuts.publish(applicationContext) } // it packs pictures
     }
 
-    private companion object {
-        const val TAG = "MainActivity"
-        const val COUNTED_START = "counted_start"
-        val COLOR = Regex("#[0-9a-f]{6}")
-        const val OFFER_AFTER = 3
+    companion object {
         const val ACTION_WITHOUT_SCRIPTS = "com.mcpeyen.unofficialmilkywayidle.WITHOUT_SCRIPTS"
-        const val SLOW_AFTER = 15_000L
-        const val SNACKBAR_TIME = 10_000
-        const val RETRY_AFTER = 4_000L
-        const val RETRY_AT_MOST = 60_000L
-        const val CRASH_WINDOW = 90_000L
-        const val BACK_TIMEOUT = 2000L
-        val MAIN_PATHS = setOf("", "/", "/game", "/characterSelect")
+        private const val TAG = "MainActivity"
+        private const val COUNTED_START = "counted_start"
+        private val COLOR = Regex("#[0-9a-f]{6}")
+        private const val OFFER_AFTER = 3
+        private const val SLOW_AFTER = 15_000L
+        private const val SNACKBAR_TIME = 10_000
+        private const val RETRY_AFTER = 4_000L
+        private const val RETRY_AT_MOST = 60_000L
+        private const val CRASH_WINDOW = 90_000L
+        private const val BACK_TIMEOUT = 2000L
+        private val MAIN_PATHS = setOf("", "/", "/game", "/characterSelect")
     }
 }

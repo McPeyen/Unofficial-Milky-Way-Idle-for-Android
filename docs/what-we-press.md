@@ -36,7 +36,7 @@ The rule: what asks the server happens only inside the player's own event for ex
 | `save.js` | catch the click on a download link, `mwa-saved` | an export of the game or a script | nothing | the file goes to the app |
 | `core.js`, `header.js`, `chat.js` | our own events `mwi-app-back`, `mwa-status`, `mwa-chat` | Back, news in the header or the chat | nothing | the game does not know them |
 
-`celebrate.js`, `feel.js`, `queue.js`, `theme.js`, `view.js` and `motion.js` (apart from the swipe) press nothing. The card with the two views only tells the app what was chosen. Tested.
+`celebrate.js`, `characters.js`, `feel.js`, `queue.js`, `theme.js`, `view.js` and `motion.js` (apart from the swipe) press nothing. The card with the two views only tells the app what was chosen. Tested.
 
 ## Left as it is
 

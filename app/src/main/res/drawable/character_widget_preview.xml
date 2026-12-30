@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the launcher's list of widgets: three characters with their names -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="204dp" android:height="84dp" android:viewportWidth="204" android:viewportHeight="84">
+    <path android:fillColor="@color/shell_navy" android:pathData="M16,0h172a16,16 0 0 1 16,16v52a16,16 0 0 1 -16,16h-172a16,16 0 0 1 -16,-16v-52a16,16 0 0 1 16,-16z" />
+
+    <path android:fillColor="@color/accent" android:pathData="M24,12h28a10,10 0 0 1 10,10v28a10,10 0 0 1 -10,10h-28a10,10 0 0 1 -10,-10v-28a10,10 0 0 1 10,-10z" />
+    <path android:fillColor="@color/background_color" android:pathData="M38,20a8.5,8.5 0 1 1 0,17a8.5,8.5 0 1 1 0,-17zM22,60c0,-12 6,-19 16,-19s16,7 16,19z" />
+    <path android:fillColor="@color/text_primary" android:pathData="M20,67h36a2.5,2.5 0 0 1 0,5h-36a2.5,2.5 0 0 1 0,-5z" />
+
+    <path android:fillColor="@color/violet" android:pathData="M88,12h28a10,10 0 0 1 10,10v28a10,10 0 0 1 -10,10h-28a10,10 0 0 1 -10,-10v-28a10,10 0 0 1 10,-10z" />
+    <path android:fillColor="@color/background_color" android:pathData="M102,20a8.5,8.5 0 1 1 0,17a8.5,8.5 0 1 1 0,-17zM86,60c0,-12 6,-19 16,-19s16,7 16,19z" />
+    <path android:fillColor="@color/text_primary" android:pathData="M89,67h26a2.5,2.5 0 0 1 0,5h-26a2.5,2.5 0 0 1 0,-5z" />
+
+    <path android:fillColor="@color/jade" android:pathData="M152,12h28a10,10 0 0 1 10,10v28a10,10 0 0 1 -10,10h-28a10,10 0 0 1 -10,-10v-28a10,10 0 0 1 10,-10z" />
+    <path android:fillColor="@color/background_color" android:pathData="M166,20a8.5,8.5 0 1 1 0,17a8.5,8.5 0 1 1 0,-17zM150,60c0,-12 6,-19 16,-19s16,7 16,19z" />
+    <path android:fillColor="@color/text_primary" android:pathData="M150,67h32a2.5,2.5 0 0 1 0,5h-32a2.5,2.5 0 0 1 0,-5z" />
+</vector>

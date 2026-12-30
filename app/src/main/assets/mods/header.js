@@ -51,6 +51,9 @@ function endOf(label, progress, now) {
     return Math.round(from + Math.max(1, left / (1 + rate.efficiency)) * ms);
 }
 
+/** The game's own picture of the character: background, avatar, costume and frame */
+const avatarLayers = () => $$(`${cls('Header_header')} ${cls('Header_avatar')} use`).map((u) => ({ href: hrefOf(u), small: !!u.closest(cls('FullAvatar_frameCanvas')) }));
+
 function readStatus() {
     const head = $(cls('Header_header')), name = head && $(cls('Header_displayName'), head);
     if (!name) return;
@@ -60,7 +63,7 @@ function readStatus() {
     const box = $(cls('Header_progressBarContainer'), head), icon = $(`${cls('Header_icon')} use`, head);
     const life = box && $(cls('HitpointsBar_hpValue'), box), hp = life && /(\d+)\D+(\d+)/.exec(life.textContent);
     const next = {
-        avatar: $$(`${cls('Header_avatar')} use`, head).map((u) => ({ href: hrefOf(u), small: !!u.closest(cls('FullAvatar_frameCanvas')) })),
+        avatar: avatarLayers(),
         action: idle ? '' : label.replace(COUNT, '').trim(), icon: !idle && icon ? hrefOf(icon) : '',
         progress: idle || hp || !box ? null : progressOf(box), endsAt: null, queued: now ? now.waiting : 0, idle,
         hp: hp ? { now: +hp[1], max: +hp[2] } : null, coins,
