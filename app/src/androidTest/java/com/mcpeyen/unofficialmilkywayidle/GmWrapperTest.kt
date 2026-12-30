@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -35,6 +36,11 @@ class GmWrapperTest {
             assertTrue("No result for $expected", latch.await(15, TimeUnit.SECONDS))
             assertEquals(expected, result)
         }
+    }
+
+    /** These pages have no screen, and the app stops the timers of all pages when the last screen goes */
+    @Before fun wakeTimers() = InstrumentationRegistry.getInstrumentation().run {
+        runOnMainSync { WebView(targetContext).run { resumeTimers(); destroy() } }
     }
 
     @Test
