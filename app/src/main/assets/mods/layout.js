@@ -96,7 +96,7 @@ function navEntries() {
         return {
             link, href, key: href.split('#')[1] || '',
             label: ((label || link).textContent || '').trim(),
-            level: level && !$(cls('NavigationBar_subSkills'), link).contains(level) ? level.textContent.trim() : '',
+            level: level && !$(cls('NavigationBar_subSkills'), link)?.contains(level) ? level.textContent.trim() : '',
             badge: $$(cls('NavigationBar_badge'), link).map((b) => b.textContent.trim()).find(Boolean) || '',
             active: /NavigationBar_active__/.test(link.className),
         };
@@ -253,18 +253,34 @@ function placeOthers(hasBar) {
     }
 }
 
-const layout = () => {
-    const entries = config.bottomNav && NARROW.matches ? navEntries() : [];
-    const on = entries.length > 0 && !!$(cls('GamePage_gamePanel'));
-    document.documentElement.classList.toggle('mwa-nav', on);
-    if (!on) { closeSheet(); if (NARROW.matches && document.body) placeOthers(false); return; }
-    if (!bar) { bar = el('nav'); bar.id = 'mwa-bar'; sheet = el('div'); sheet.id = 'mwa-sheet'; }
-    if (!bar.isConnected) document.body.append(bar, sheet);
-    const skill = entries.find((e) => e.active && SKILLS.includes(e.key));
-    if (skill && skill.key !== lastSkill) { lastSkill = skill.key; localStorage.setItem(PIN_KEY + '_skill', lastSkill); }
-    drawBar(entries);
-    placeOthers(true);
-};
-watch(layout);
-onConfig(() => { if (document.body) layout(); });
-NARROW.addEventListener('change', guard(() => { if (!NARROW.matches) scriptLayers().forEach(release); layout(); }));
+let currentEntries;
+const layout = feature('nav', {
+    when: () => config.bottomNav && NARROW.matches && !!$(cls('GamePage_gamePanel')),
+    needs: {
+        rail: cls('GamePage_navPanel'),
+        link: () => { currentEntries = navEntries(); return currentEntries[0]?.link; },
+    },
+    on() {
+        bar = el('nav'); bar.id = 'mwa-bar';
+        sheet = el('div'); sheet.id = 'mwa-sheet';
+        document.documentElement.classList.add('mwa-nav');
+    },
+    update() {
+        if (!bar.isConnected || !sheet.isConnected) document.body.append(bar, sheet);
+        const skill = currentEntries.find((e) => e.active && SKILLS.includes(e.key));
+        if (skill && skill.key !== lastSkill) { lastSkill = skill.key; localStorage.setItem(PIN_KEY + '_skill', lastSkill); }
+        drawBar(currentEntries);
+    },
+    off() {
+        document.documentElement.classList.remove('mwa-nav');
+        bar?.remove(); sheet?.remove();
+        bar = sheet = currentEntries = null;
+        drawn = '';
+    },
+});
+
+// Script panels still need to fit when the game's rail is in use.
+const placePanels = () => { if (NARROW.matches && document.body) placeOthers(document.documentElement.classList.contains('mwa-nav')); };
+watch(placePanels);
+onConfig(placePanels);
+NARROW.addEventListener('change', guard(() => { if (!NARROW.matches) scriptLayers().forEach(release); layout(); placePanels(); }));

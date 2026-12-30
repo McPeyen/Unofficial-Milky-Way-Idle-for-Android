@@ -4012,7 +4012,7 @@
                     this.key = key; this.held = held; this.kind = !key ? '' : u.auto || !u.next ? 'auto' : 'ability'; this.cast.el.dataset.kind = this.kind; this.pic.replaceChildren(); this.label = 0;
                     if (this.kind === 'ability') this.pic.append(Sprites.icon('abilities', key)); else if (this.kind) this.pic.append(weaponPic(u));
                 }
-                if (!this.label || now > this.label) { this.label = now + 400; const n = $('[class*="CombatUnit_attackBar"] [class*="ProgressBar_text"]', this.card), t = n && n.textContent.trim(); if (t && busy) names[key] = t; const say = busy ? names[key] || (key === 'auto' ? T('Auto Attack', '自动攻击') : words(key)) : ''; this.cast.text(say); UI.fit(this.cast.el, say, this.cast.el.clientWidth - 7.5 * em, 0.75); }
+                if (!this.label || now > this.label) { this.label = now + 400; const n = $('[class*="CombatUnit_model"]+div [class*="ProgressBar_text"]', this.card), t = n && n.textContent.trim(); if (t && busy) names[key] = t; const say = busy ? names[key] || (key === 'auto' ? T('Auto Attack', '自动攻击') : words(key)) : ''; this.cast.text(say); UI.fit(this.cast.el, say, this.cast.el.clientWidth - 7.5 * em, 0.75); }
                 if (u.prepAt !== this.act) { if (this.act !== null) this.flash = now; this.act = u.prepAt; } const f = outCubic(clamp((now - this.flash) / 240)); if (f !== this.lit) { this.lit = f; this.cast.lag.style.clipPath = f < 1 ? `inset(0 0 0 ${(f * 100).toFixed(1)}% round .1875rem)` : 'inset(0 0 0 100%)'; } // done: the full bar runs out to the right and the next one fills behind it
                 this.cast.put(p);
             }
@@ -4082,7 +4082,7 @@
             if (u.name === me.name && u.isPlayer) FX.later(wait - 170, () => slotOf(id)); // its place in the row of your abilities jumps too
         }
         function slotOf(id) {
-            const grid = $('[class*="BattlePanel_combatAbilityGrid"]'), use = grid && $$('use', grid).find((x) => (x.getAttribute('href') || x.getAttribute('xlink:href') || '').endsWith('#' + id)), slot = use && use.closest('[class*="BattlePanel_combatAbility_"],[class*="BattlePanel_combatAbility"]:not([class*="Grid"])');
+            const grid = $('[class*="BattlePanel_combatAbilityGrid"]'), use = grid && $$('use', grid).find((x) => (x.getAttribute('href') || x.getAttribute('xlink:href') || '').endsWith('#' + id)), slot = use && use.closest('[class*="CombatAbility_combatAbility"]');
             if (slot && slot.animate) slot.animate([{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.14)', filter: 'brightness(1.7)', offset: 0.25 }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 320, easing: 'ease-out' });
         }
         function callsStep(now) {
@@ -4117,7 +4117,7 @@
         [data-mlc="on"][data-mlc="on"]>[class*="CombatUnit_name"]{height:1.3125rem}
         [data-mlc="on"][data-mlc="on"]>[class*="HitpointsBar_"]{height:1.125rem;min-height:0}
         [data-mlc="on"][data-mlc="on"]>[class*="ManapointsBar_"]{height:.9375rem;min-height:0}
-        [data-mlc="on"][data-mlc="on"]>[class*="CombatUnit_attackBar"]{height:1.4375rem;min-height:0;overflow:hidden}
+        [data-mlc="on"][data-mlc="on"]>[class*="CombatUnit_model"]+div{height:1.4375rem;min-height:0;overflow:hidden}
         [data-mlc="on"][data-mlc="on"]>[class*="CombatUnit_status"]{height:1.25rem}
         .mlc-hud{position:absolute;inset:0;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:.25rem .3125rem .3125rem;pointer-events:none;color:var(--color-neutral-100,#e7e7e7);font-size:.875rem;line-height:1.125rem;font-weight:500;text-align:left}
         .mlc-hud *,.mlc-call,.mlc-call *,.mlc-rail *{box-sizing:border-box}
