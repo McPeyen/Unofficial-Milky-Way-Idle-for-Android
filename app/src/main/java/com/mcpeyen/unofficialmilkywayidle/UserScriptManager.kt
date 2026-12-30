@@ -181,7 +181,7 @@ class UserScriptManager internal constructor(
                 val source = files.prepare(entry.info, body, entry.pins)
                 result.add(transform(source))
                 metadata.add(source.metadata)
-                entry
+                if (entry.lacksLibrary()) entry.copy(info = entry.info.copy(lastError = null)) else entry // they were found after all
             } catch (e: Exception) {
                 Log.w("Scripts", "Cannot load ${entry.info.name}", e)
                 val reason = (e as? ScriptFailure)?.reason ?: ScriptResult.Reason.NOT_A_SCRIPT

@@ -267,6 +267,30 @@ class ScriptRepositoryTest {
         assertEquals("\"x\"", repo.values.get("old.js", "small"))
         repo.setEnabled("old.js", true)
         assertEquals(size + 4, repo.sources().single { it.info.filename == "old.js" }.libraries.single().length)
+        assertNull(repo.all().single { it.filename == "old.js" }.lastError)
+    }
+
+    @Test
+    fun oldValuesAreImportedAfterTheOldAppWasClosedDuringAWrite() = runBlocking {
+        existingInstall()
+        val live = File(root, "live")
+        SQLiteDatabase.openOrCreateDatabase(live, null).use {
+            it.rawQuery("PRAGMA journal_mode=DELETE", null).use { mode -> mode.moveToFirst() }
+            it.execSQL("CREATE TABLE script_has_value(name TEXT, namespace TEXT, valuename TEXT, value TEXT)")
+            it.execSQL("INSERT INTO script_has_value VALUES ('Old','ns','first','before')")
+            for (i in 1..200) it.execSQL("INSERT INTO script_has_value VALUES ('Old','ns','n$i',?)", arrayOf("x".repeat(4000)))
+            it.execSQL("PRAGMA cache_size=1")
+            it.beginTransaction()
+            it.execSQL("UPDATE script_has_value SET value='half' || value")
+            live.copyTo(legacy, overwrite = true)
+            File(live.path + "-journal").copyTo(File(legacy.path + "-journal"), overwrite = true)
+            it.endTransaction()
+        }
+        assertTrue(File(legacy.path + "-journal").length() > 0)
+        repo.all()
+        assertEquals("\"before\"", repo.values.get("old.js", "first"))
+        assertEquals(201, repo.values.keys("old.js").size)
+        assertTrue(legacy.exists())
     }
 
     @Test

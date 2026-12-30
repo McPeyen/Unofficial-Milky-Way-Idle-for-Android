@@ -57,7 +57,9 @@ internal class GmValues(private val file: File) : Closeable {
         try {
             if (db.version == 0 && !imported.exists()) {
                 if (legacy.isFile) {
-                    SQLiteDatabase.openDatabase(legacy.path, null, SQLiteDatabase.OPEN_READONLY).use { old ->
+                    // Writable, because the old app may have been closed in the middle of a write, which has to be undone
+                    // before anything can be read. The empty handler keeps Android from deleting a damaged file.
+                    SQLiteDatabase.openDatabase(legacy.path, null, SQLiteDatabase.OPEN_READWRITE) { }.use { old ->
                         migrate(old, scripts, source)
                         importDependencies(old, cache)
                     }
