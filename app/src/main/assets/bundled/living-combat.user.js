@@ -3492,7 +3492,7 @@
         const birth = (now) => { const q = clamp((now - fresh - 120) / 280); return q >= 1 ? 1 : q <= 0 ? 0 : K.outBack(q); };
 
         // ── where everybody stands ──
-        const slim = () => root.clientWidth < 34 * rem(); const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        const slim = () => root.clientWidth < 42 * rem(); const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
         /** The far side of the tool, in body units, as it meets the work */
         function meets() {
             const w = CYCLES[skill], a = me1; if (!a.rig || a.rig.offDef && a.rig.offDef.aid !== SKILLS[skill].aid) return null;

@@ -26,6 +26,9 @@ change('frame rate cap',
             if (cfg.fps && now - last < 1000 / cfg.fps - 4) { raf = requestAnimationFrame(tick); return; }
             const pace = cfg.fps ? Math.max(0, 1000 / cfg.fps - 16) : 0; // frames left out on purpose are not a slow device
             const gap = now - last;`);
+change('narrow scene on phones', // most are 360 to 430 wide, where the wide layout's card covers the character
+    'const slim = () => root.clientWidth < 34 * rem();',
+    'const slim = () => root.clientWidth < 42 * rem();');
 change('slow device check',
     'if (lite ? slow < 19 && ++flips < 3 : slow > 36) lite = !lite;',
     'if (lite ? slow < 19 + pace && ++flips < 3 : slow > 36 + pace) lite = !lite;');
