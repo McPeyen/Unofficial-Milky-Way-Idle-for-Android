@@ -94,6 +94,11 @@ class ScriptEditorActivity : AppCompatActivity() {
                     }
                 }
                 launch {
+                    viewModel.isAsking.collect { isAsking ->
+                        if (isAsking && supportFragmentManager.findFragmentByTag(OLD_DRAFT) == null) OldDraftDialog().show(supportFragmentManager, OLD_DRAFT)
+                    }
+                }
+                launch {
                     viewModel.saveState.collect { state ->
                         if (state == SaveState.Done) finish() else render(state)
                     }
@@ -102,11 +107,14 @@ class ScriptEditorActivity : AppCompatActivity() {
         }
     }
 
-    override fun onStop() {
-        super.onStop()
+    /** Not in onStop: by then this script may have been opened anew */
+    override fun onPause() {
+        super.onPause()
         readFields()
         if (!isChangingConfigurations) viewModel.saveDraft()
     }
+
+    fun answer(wantsDraft: Boolean) = viewModel.answer(wantsDraft)
 
     fun discardChanges() {
         viewModel.close()
@@ -232,6 +240,7 @@ class ScriptEditorActivity : AppCompatActivity() {
         /** The script to edit. Without it the editor starts a new one. */
         const val EXTRA_FILENAME = "filename"
 
+        private const val OLD_DRAFT = "old draft"
         private const val MIN_HEIGHT_WITH_BAR = 260
         private const val MAX_SHOWN_LENGTH = 40_000
         private const val MAX_EDITED_LENGTH = 120_000
@@ -251,4 +260,17 @@ class DiscardChangesDialog : DialogFragment() {
             .setPositiveButton(R.string.discard) { _, _ -> (activity as? ScriptEditorActivity)?.discardChanges() }
             .setNegativeButton(R.string.keep_editing, null)
             .create()
+}
+
+/** The script has been replaced since the player typed something and left */
+class OldDraftDialog : DialogFragment() {
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        isCancelable = false // the text is on neither side until there is an answer
+        return MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.old_draft_title)
+            .setMessage(R.string.old_draft_body)
+            .setPositiveButton(R.string.old_draft_use) { _, _ -> (activity as? ScriptEditorActivity)?.answer(true) }
+            .setNegativeButton(R.string.discard) { _, _ -> (activity as? ScriptEditorActivity)?.answer(false) }
+            .create()
+    }
 }

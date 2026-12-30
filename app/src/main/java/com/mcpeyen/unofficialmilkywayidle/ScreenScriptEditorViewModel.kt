@@ -8,13 +8,15 @@ import androidx.core.util.readText
 import androidx.core.util.writeText
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -54,6 +56,11 @@ class ScriptEditorViewModel(application: Application) : AndroidViewModel(applica
     val mode: StateFlow<Mode?> = _mode.asStateFlow()
     val saveState: StateFlow<SaveState> = _saveState.asStateFlow()
 
+    /** True while the player is asked about a draft of a script that has been replaced since. Until then nothing is shown. */
+    val isAsking: StateFlow<Boolean> get() = _isAsking
+    private val _isAsking = MutableStateFlow(false)
+    private val answer = CompletableDeferred<Boolean>()
+
     /** The text as last seen on screen */
     var form = Form()
     var cursor = 0
@@ -62,6 +69,7 @@ class ScriptEditorViewModel(application: Application) : AndroidViewModel(applica
         get() = _mode.value?.canSave == true && form != savedForm
 
     private var savedForm = Form()
+    private var base = 0
     private var filename: String? = null
     private var draft: AtomicFile? = null
     private var isClosed = false
@@ -83,15 +91,21 @@ class ScriptEditorViewModel(application: Application) : AndroidViewModel(applica
                 script.isCustom -> Mode.CODE
                 else -> Mode.LINK
             }
-            val typed = readDraft()
-            form = when {
-                typed == null || !mode.canSave -> savedForm
-                mode == Mode.LINK -> typed.copy(code = code) // which may have been updated since
-                else -> typed
-            }
+            // The code behind a link changes with every update, and nobody types it
+            base = if (mode == Mode.LINK) savedForm.copy(code = "").hashCode() else savedForm.hashCode()
+            val draft = draft?.let { Drafts.read(it) }?.takeIf { mode.canSave }
+            val typed = draft?.form?.let { if (mode == Mode.LINK) it.copy(code = code) else it }
+            form = if (typed == null || typed == savedForm || draft.base != base && !wantsDraft()) savedForm else typed
             _mode.value = mode
         }
     }
+
+    private suspend fun wantsDraft(): Boolean {
+        _isAsking.value = true
+        return answer.await().also { _isAsking.value = false }
+    }
+
+    fun answer(wantsDraft: Boolean) { answer.complete(wantsDraft) }
 
     fun save() {
         val mode = _mode.value ?: return
@@ -150,48 +164,46 @@ class ScriptEditorViewModel(application: Application) : AndroidViewModel(applica
     fun saveDraft() {
         val file = draft ?: return
         if (isClosed || _mode.value == null) return
-        if (!isDirty) {
-            deleteDraft() // One left from an earlier visit would otherwise come back as this visit's text
-            return
-        }
-        val text = JSONObject().put("name", form.name).put("link", form.link).put("code", form.code)
-        viewModelScope.launch {
-            withContext(NonCancellable + Dispatchers.IO) { // the screen may be going for good
-                try {
-                    synchronized(DRAFTS) {
-                        file.baseFile.parentFile?.mkdirs()
-                        file.writeText(text.toString())
-                    }
-                } catch (e: IOException) {
-                    Log.w("ScriptEditor", "Could not keep a draft", e)
-                }
-            }
-        }
+        // One left from an earlier visit would otherwise come back as this visit's text
+        if (isDirty) Drafts.write(file, Draft(form, base)) else Drafts.delete(file)
     }
 
     /** The player is done with this text: it was saved or discarded */
     fun close() {
         isClosed = true
-        deleteDraft()
+        draft?.let(Drafts::delete)
     }
 
-    private fun deleteDraft() {
-        val file = draft ?: return
-        synchronized(DRAFTS) { file.delete() }
-    }
+    /** [base] tells which text of the script it was typed over */
+    private class Draft(val form: Form, val base: Int)
 
-    private suspend fun readDraft(): Form? = withContext(Dispatchers.IO) {
-        try {
-            val text = synchronized(DRAFTS) { draft?.readText() } ?: return@withContext null
-            JSONObject(text).run { Form(getString("name"), getString("link"), getString("code")) }
-        } catch (_: IOException) { // there is none
-            null
-        } catch (_: JSONException) {
-            null
+    /** One after another, in the order asked for, and also once the screen that asked is gone */
+    private object Drafts {
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val inTurn = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
+
+        fun write(file: AtomicFile, draft: Draft) {
+            inTurn.launch {
+                val text = draft.form.run { JSONObject().put("name", name).put("link", link).put("code", code) }.put("base", draft.base)
+                try {
+                    file.baseFile.parentFile?.mkdirs()
+                    file.writeText(text.toString())
+                } catch (e: IOException) {
+                    Log.w("ScriptEditor", "Could not keep a draft", e)
+                }
+            }
         }
-    }
 
-    private companion object {
-        val DRAFTS = Any()
+        fun delete(file: AtomicFile) { inTurn.launch { file.delete() } }
+
+        suspend fun read(file: AtomicFile): Draft? = inTurn.async {
+            try {
+                JSONObject(file.readText()).run { Draft(Form(getString("name"), getString("link"), getString("code")), getInt("base")) }
+            } catch (_: IOException) { // there is none
+                null
+            } catch (_: JSONException) {
+                null
+            }
+        }.await()
     }
 }

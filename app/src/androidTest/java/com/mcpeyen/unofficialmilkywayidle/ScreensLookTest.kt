@@ -160,6 +160,7 @@ class ScreensLookTest {
                 if (lines < 3) faults += "${look.name} editor-keyboard: room for $lines lines of code"
             }
             screen.sheet("discard") { DiscardChangesDialog().showNow(supportFragmentManager, null) }
+            screen.sheet("old-draft") { OldDraftDialog().showNow(supportFragmentManager, null) }
         }
         on<ScriptEditorActivity>(Intent(context, ScriptEditorActivity::class.java)) { screen ->
             until { screen.get { findViewById<View>(R.id.editor_body).isVisible } }

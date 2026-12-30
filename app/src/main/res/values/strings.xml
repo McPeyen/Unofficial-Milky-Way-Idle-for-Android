@@ -125,6 +125,9 @@
     <string name="discard_body">Your changes haven\'t been saved.</string>
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>
+    <string name="old_draft_title">Bring back your changes?</string>
+    <string name="old_draft_body">You left without saving them, and the script has been replaced since.</string>
+    <string name="old_draft_use">Bring back</string>
 
     <!-- Floating window -->
     <string name="floating_problem">Open the app to check the game.</string>
