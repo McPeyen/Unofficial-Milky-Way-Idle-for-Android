@@ -76,7 +76,7 @@ describe('the bench', { concurrency: 3 }, () => {
 
             await g.goto('avatar');
             await g.tap('[data-mwa="settings"]');
-            assert.ok(g.native.some((m) => m.type === 'settings'), JSON.stringify(g.native));
+            await g.until(`document.querySelector('#mwa-settings')?.offsetHeight>0`, 2000);
             assert.ok(g.native.some((m) => m.type === 'stage' && m.stage === 'game'));
 
             await g.turn('land');

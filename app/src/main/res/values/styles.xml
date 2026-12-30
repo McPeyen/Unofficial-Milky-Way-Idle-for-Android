@@ -130,36 +130,11 @@
         <item name="iconTint">@color/danger</item>
     </style>
 
-    <!-- The whole row is the switch, so the text is part of the touch target -->
-    <style name="Widget.App.SwitchRow" parent="Widget.Material3.CompoundButton.MaterialSwitch">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">56dp</item>
-        <item name="android:paddingStart">20dp</item>
-        <item name="android:paddingEnd">20dp</item>
-        <item name="android:paddingTop">10dp</item>
-        <item name="android:paddingBottom">10dp</item>
-        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="switchPadding">20dp</item>
-    </style>
-
     <style name="Widget.App.Heading" parent="android:Widget.TextView">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:accessibilityHeading">true</item>
         <item name="android:textAppearance">?attr/textAppearanceTitleLarge</item>
         <item name="android:textColor">@color/text_primary</item>
-    </style>
-
-    <style name="Widget.App.SectionTitle" parent="android:Widget.TextView">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginStart">4dp</item>
-        <item name="android:layout_marginTop">28dp</item>
-        <item name="android:layout_marginBottom">10dp</item>
-        <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
-        <item name="android:textColor">@color/accent</item>
-        <item name="android:accessibilityHeading">true</item>
     </style>
 </resources>

@@ -8,7 +8,6 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
@@ -22,7 +21,6 @@ import android.widget.AbsListView
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -124,7 +122,7 @@ class ScreensLookTest {
             look = next
             scriptScreens()
             editorScreens()
-            settingsScreens()
+            overlayScreens()
             on<SiteActivity>(SiteActivity.intent(context, "https://localhost/")) { screen ->
                 screen.onActivity { it.findViewById<TextView>(R.id.site_title).text = "Milky Way Idle scripts and tools on a site with a long title" }
                 snap("site", mayEndEarly = setOf(R.id.site_title))
@@ -169,15 +167,8 @@ class ScreensLookTest {
         }
     }
 
-    private fun settingsScreens() = on<AppSettingsActivity>(Intent(context, AppSettingsActivity::class.java)) { screen ->
-        snap("settings")
-        screen.onActivity { save("settings-all", picture((it.findViewById<ViewGroup>(R.id.settings_scroll)).getChildAt(0))) }
-        screen.onActivity { it.findViewById<NestedScrollView>(R.id.settings_scroll).run { scrollTo(0, getChildAt(0).height) } }
-        snap("settings-end")
-        screen.sheet("alerts") { findViewById<View>(R.id.alerts_picker).performClick() }
-        screen.sheet("offline-lead") { findViewById<View>(R.id.offline_lead_picker).performClick() }
-
-        // The loading screen without the game behind it
+    /** The loading screen without the game behind it */
+    private fun overlayScreens() = on<ScriptManagerActivity>(Intent(context, ScriptManagerActivity::class.java)) { screen ->
         lateinit var overlay: ShellOverlay
         screen.onActivity {
             it.setContentView(R.layout.activity_main)
@@ -225,25 +216,6 @@ class ScreensLookTest {
                 assertEquals("Mine", it.findViewById<EditText>(R.id.name_field).text.toString())
                 assertEquals("let half =", it.findViewById<EditText>(R.id.code_field).text.toString())
             }
-        }
-        on<AppSettingsActivity>(Intent(context, AppSettingsActivity::class.java)) { screen ->
-            val before = AppSettings(context).alerts
-            screen.onActivity {
-                it.findViewById<View>(R.id.settings_scroll).scrollTo(0, 700)
-                it.findViewById<View>(R.id.alerts_picker).performClick()
-            }
-            settle()
-            screen.onActivity {
-                val list = (it.dialog().requireDialog() as AlertDialog).listView
-                list.performItemClick(list.getChildAt(0), 0, 0) // going idle, on at first
-            }
-            screen.turn()
-            screen.onActivity {
-                assertEquals(700, it.findViewById<View>(R.id.settings_scroll).scrollY)
-                val list = (it.dialog().requireDialog() as AlertDialog).listView
-                assertEquals(AppSettings.Alert.IDLE !in before, list.isItemChecked(0))
-            }
-            assertEquals(before, AppSettings(context).alerts)
         }
     }
 
@@ -355,11 +327,6 @@ class ScreensLookTest {
             every(shown.last()) { view -> look(view, free, mayEndEarly)?.let { faults += "${look.name} $name: $it, ${label(view)}" } }
         }
     }
-
-    private fun picture(view: View): Bitmap =
-        Bitmap.createBitmap(view.width / 2, view.height / 2, Bitmap.Config.ARGB_8888).also {
-            Canvas(it).apply { drawColor(Color.rgb(19, 28, 55)); scale(0.5f, 0.5f); view.draw(this) }
-        }
 
     private fun save(name: String, bitmap: Bitmap) {
         val file = File(folder, "${look.name}-$name.png")

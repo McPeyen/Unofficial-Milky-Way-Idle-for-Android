@@ -18,7 +18,7 @@ The features below describe the next release. Check the notes on GitHub to see w
 * **Chat** slides up over the page. A number marks whispers and mentions. A dot marks other new messages. Tap a whisper preview to open the conversation.
 * **The bottom bar** holds up to three page shortcuts. Open **More** and hold an icon to add or remove it. Back closes open panels before you leave the game.
 
-Open **App settings** from **More** or your avatar. Choose Game, Black, Nebula, Ember or Jade. Switch off **New layout** for the game's own header and chat. **Bottom navigation** has a separate switch for restoring the side menu.
+Open **App settings** from **More** or your avatar. They are the **App** tab on the game's own Settings page. Choose Game, Black, Nebula, Ember or Jade. **Mobile View** is the layout described here. **Classic View** is the game's own, with its sidebar.
 
 ### Landscape mode
 
@@ -36,9 +36,9 @@ Pages slide in from the side of the icon you tapped. Swipe sideways to move betw
 
 [Living Combat](app/src/main/assets/bundled/living-combat.user.js) is built in and on by default. Watch your character fight in their costume, with their own weapon, and work with their own tools on skill pages. Tap the gear in a battle or open **Settings** in the game and choose **Living Combat**. The phone version starts at 30 frames per second. You can change that, tone down effects or keep the game's original cards.
 
-In **App settings**, choose whether to show effects when you level up or find a rare item. **Vibration** covers taps and rewards. **Fight vibration** starts off.
+In **App settings**, choose whether to show effects when you level up or find a rare item. Under **Vibration**, **Taps and rewards** starts on and **Fights** starts off.
 
-**Sound effects** also start off. The app offers them once. You can set the volume and choose **Fights**, **Skills** and **Rewards** separately. Sounds play alongside music and stay quiet in silent or vibrate mode.
+**Sound effects** also start off. The app offers them once. You can set the volume and choose fight, skill and reward sounds separately. Sounds play alongside music and stay quiet in silent or vibrate mode.
 
 ## Away from the game
 
@@ -57,7 +57,7 @@ Switch scripts on or off, change their order or remove them. Reload when prompte
 
 The app checks linked scripts for updates after the game loads if a check is due. You can also choose **Check for updates** in **Scripts**. For a local script, choose **Replace from a .js file**. Living Combat updates with the APK.
 
-If the game takes too long to load, choose **Start without scripts**. Open **Scripts** and disable the problem script. Choose **Reload game** from your avatar menu to run the remaining scripts again.
+If the game takes too long to load, choose **Start without scripts**. That start also uses Classic View, whatever you have chosen. Open **Scripts** and disable the problem script. Choose **Reload game** from your avatar menu to run the remaining scripts again.
 
 ## Privacy
 

@@ -92,7 +92,7 @@ class AppSettings(context: Context) {
         set(value) = prefs.edit { putBoolean(KEY_OFFLINE_ALERT, value) }
 
     var offlineLead: Int
-        get() = prefs.getInt(KEY_OFFLINE_LEAD, 0).takeIf { it == 15 || it == 60 } ?: 0
+        get() = prefs.getInt(KEY_OFFLINE_LEAD, 0).takeIf { it in OFFLINE_LEADS } ?: 0
         set(value) = prefs.edit { putInt(KEY_OFFLINE_LEAD, value) }
 
     /** The character that was playing, so the app opens straight into the game. The game itself checks the sign-in. */
@@ -117,7 +117,7 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_ASKED, false)
         set(value) = prefs.edit { putBoolean(KEY_ASKED, value) }
 
-    /** What the in-page modules read at document start */
+    /** What the in-page modules read at document start. SettingChange has the way back. */
     fun toPageConfig(): JSONObject = JSONObject()
         .put("mobileView", mobileView)
         .put("floating", floating)
@@ -132,6 +132,12 @@ class AppSettings(context: Context) {
         .put("rewards", rewards)
         .put("theme", theme.id)
         .put("alerts", JSONArray(alerts.map { it.key }))
+        .put("background", backgroundMode)
+        .put("queueAlert", queueAlert)
+        .put("offlineAlert", offlineAlert)
+        .put("offlineLead", offlineLead)
+        .put("canFloat", supportsFloating)
+        .put("version", BuildConfig.VERSION_NAME)
 
     /** The keys are the game's own names for its notification settings, except the last */
     enum class Alert(val key: String, val isDefault: Boolean) {
@@ -154,6 +160,8 @@ class AppSettings(context: Context) {
     }
 
     companion object {
+        /** Minutes before the offline limit */
+        val OFFLINE_LEADS = setOf(0, 15, 60)
         const val KEY_MOBILE_VIEW = "mobile_view"
         const val KEY_VIEW_OFFERED = "view_offered"
         const val KEY_FLOATING = "floating"

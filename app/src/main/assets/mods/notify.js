@@ -54,7 +54,8 @@ const alertAway = (key, title, body) => { if (config.alerts.includes(key) && doc
 const hasFocus = document.hasFocus.bind(document);
 document.hasFocus = () => !document.hidden && hasFocus();
 
-app.notifyPermission = (state) => { permission = state; for (const resolve of asked) resolve(state); asked = []; };
+/** canAsk: Android would still show its question. After a final no only its settings help. */
+app.notifyPermission = (state, canAsk) => { permission = state; app.configure({ notifications: state, canAskNotify: !!canAsk }); for (const resolve of asked) resolve(state); asked = []; };
 app.notifyClicked = guard((id) => {
     const note = notes.get(id);
     if (!note) return;

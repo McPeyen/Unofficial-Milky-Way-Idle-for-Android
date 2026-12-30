@@ -65,7 +65,7 @@ class QueueAlarmTest {
     }
 
     @Test fun settingsSuppressBothAnOverdueEstimateAndTheLiveFinish() {
-        ActivityScenario.launch(AppSettingsActivity::class.java).use {
+        ActivityScenario.launch(ScriptManagerActivity::class.java).use {
             val work = leave(id = 3, endsIn = 200)
             SystemClock.sleep(300)
             alarms.refresh()
@@ -101,7 +101,7 @@ class QueueAlarmTest {
     @Test fun remindersWaitWhileAScreenOfTheAppIsOpen() {
         val app = context.applicationContext as McMilkyWayIdle
         assertFalse(app.visible)
-        ActivityScenario.launch(AppSettingsActivity::class.java).use {
+        ActivityScenario.launch(ScriptManagerActivity::class.java).use {
             assertTrue(app.visible)
             it.recreate()
             assertTrue(app.visible)

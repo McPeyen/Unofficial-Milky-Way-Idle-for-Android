@@ -86,6 +86,7 @@ const onMessage = (type, fn) => { (listeners[type] = listeners[type] || []).push
 
 // Back closes the topmost thing, one at a time. Sheets and what the game opens are known to openLayers(); anything else
 // registers a function that returns true when it closed something, and its z-index, so that its turn comes at its height.
+// Below 0 it comes after everything else, for a place on the page itself.
 const backHandlers = [];
 const onBack = (fn, z = 160) => backHandlers.push({ run: guard(fn), z });
 
@@ -218,7 +219,8 @@ const app = window.__mwiApp = {
         if ($('.mlc-modal') && combat && combat.Settings && combat.Settings.close) { combat.Settings.close(); return true; }
         const top = guard(openLayers)()?.pop(), height = top ? top.z[0] || 0 : -1;
         for (const { run, z } of backHandlers) if (z > height && run()) return true;
-        return [() => closeScriptPanel(true), () => closeTop(top), closeNavigation, () => closeScriptPanel(false)].some((close) => guard(close)() === true);
+        return [() => closeScriptPanel(true), () => closeTop(top), closeNavigation, () => closeScriptPanel(false)].some((close) => guard(close)() === true) ||
+            backHandlers.some(({ run, z }) => z < 0 && run() === true);
     },
     /** Called when a setting changes in the app, so it applies without a reload */
     configure(next) { Object.assign(config, next); for (const fn of configured) fn(); },

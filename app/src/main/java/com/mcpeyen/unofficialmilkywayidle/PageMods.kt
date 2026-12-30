@@ -9,12 +9,11 @@ import org.json.JSONObject
 object PageMods {
     private val FILES = listOf(
         "core.js", "frame.js", "theme.js", "notify.js", "layout.js", "header.js", "chat.js", "dialogs.js", "theatre.js", "motion.js",
-        "celebrate.js", "feel.js", "queue.js", "float.js", "menu.js", "save.js",
+        "celebrate.js", "feel.js", "queue.js", "float.js", "menu.js", "settings.js", "save.js",
     )
 
-    fun source(context: Context, settings: AppSettings, notifications: String): String {
+    fun source(context: Context, config: JSONObject): String {
         val body = FILES.joinToString("\n") { read(context, it) }
-        val config = settings.toPageConfig().put("notifications", notifications)
         return "(function(){'use strict';if(window.top!==window||window.__mwiApp)return;" +
             "const config=$config;\n$body\n})();"
     }

@@ -29,7 +29,8 @@ class McMilkyWayIdle : Application() {
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             AppSettings.KEY_QUEUE_ALERT, AppSettings.KEY_OFFLINE_ALERT,
-            AppSettings.KEY_OFFLINE_LEAD, AppSettings.KEY_BACKGROUND -> alarms.refresh()
+            AppSettings.KEY_OFFLINE_LEAD, AppSettings.KEY_BACKGROUND,
+            AppSettings.KEY_THEME -> alarms.refresh() // this also draws the widget
         }
     }
 
