@@ -1,0 +1,56 @@
+{
+  "defaults": {
+    "n": 1
+  },
+  "cues": [
+    {
+      "id": "bubbles",
+      "category": "misc",
+      "duration": 0.9,
+      "text": "thick potion bubbling in a flask, three round bubble pops",
+      "seeds": [798651459]
+    },
+    {
+      "id": "potion",
+      "category": "magic",
+      "duration": 1.4,
+      "text": "magical potion bubbling, glassy shimmering sparkles rising out of a flask",
+      "seeds": [1205272317]
+    },
+    {
+      "id": "tap",
+      "category": "impact-metal",
+      "duration": 0.5,
+      "text": "small jeweller hammer tapping silver, tiny delicate bright ting",
+      "seeds": [412718688]
+    },
+    {
+      "id": "rune",
+      "category": "magic",
+      "duration": 1.3,
+      "text": "rune lighting up on a metal blade, soft crystal chime with arcane shimmer",
+      "seeds": [771305921]
+    },
+    {
+      "id": "change",
+      "category": "magic",
+      "duration": 1.6,
+      "text": "magical transformation, soft warm burst of sparkles and a gentle glow",
+      "seeds": [149219915]
+    },
+    {
+      "id": "success",
+      "category": "magic",
+      "duration": 1.6,
+      "text": "successful enchantment, rising crystal chimes with bright magical sparkles",
+      "seeds": [166787542]
+    },
+    {
+      "id": "dust",
+      "category": "magic",
+      "duration": 0.8,
+      "text": "magic spell fizzling out, soft puff of glittering dust fading away",
+      "seeds": [537093456]
+    }
+  ]
+}

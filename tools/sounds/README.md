@@ -1,7 +1,7 @@
 # The app's sounds
 
-The 27 short effects in `app/src/main/res/raw/sfx_<id>.ogg` were made with `local-sounds` (Stable Audio 3 Small)
-on 30 December 2026. The prompts are in `cues.json`. The sounds belong to whoever made them under the Stability AI
+The 30 short effects in `app/src/main/res/raw/sfx_<id>.ogg` were made with `local-sounds` (Stable Audio 3 Small)
+on 30 December 2026. The prompts of 25 are in `cues.json`. Alchemy and enhancing are made differently, see below. The sounds belong to whoever made them under the Stability AI
 Community License. Commercial use needs a free registration with Stability AI.
 
 ## Measuring and packing
@@ -10,7 +10,7 @@ Run from the project root with Node and ffmpeg on PATH. Leave off the output dir
 
     node tools/sounds/pack.mjs tools/sounds/cues.json app/src/main/res/raw
 
-For new WAVs, keep the summary from the generator beside them. Alchemy uses the first take.
+For new WAVs, keep the summary from the generator beside them.
 Check the printed levels and listen to the results before copying the chosen files into `res/raw`.
 
     <local-sounds>/.venv/Scripts/python.exe <local-sounds>/scripts/sfx.py --batch tools/sounds/cues.json --out <folder>
@@ -25,6 +25,20 @@ We now measure the loudest sliding 100 ms of the actual mono signal with the two
 at 48 kHz. We adjust gain and limit transients at 192 kHz, allowing room for Vorbis overshoot.
 The packer decodes the finished 44.1 kHz mono file for verification only. It fails if true peak exceeds
 −1 dBTP or the measured level misses its target by 1 dB or more.
+
+## Alchemy and enhancing
+
+`alchemy`, `transmute`, `enhancing`, `enchant` and `fizzle` have to sound magical, and the generator alone only gave an
+airy hiss. So `magic.py` lays three things on top of each other: something that is really there (bubbles, a tiny tap),
+glass chimes that it computes, and a generated shimmer. The chimes share one scale, so they fit together when they
+overlap. The seeds of the generated layers are in `magic.json`, so all of it can be made again:
+
+    PY=<local-sounds>/.venv/Scripts/python.exe
+    $PY <local-sounds>/scripts/sfx.py --batch tools/sounds/magic.json --out <layers>
+    $PY tools/sounds/magic.py <layers> <sources>
+    node tools/sounds/pack.mjs alchemy,transmute,enhancing,enchant,fizzle <sources> app/src/main/res/raw
+
+`transmute` and `enchant` are heard when an action has worked, `fizzle` when it has not.
 
 ### Levels before the app and media volume controls
 
@@ -54,8 +68,11 @@ RMS is K-weighted dBFS over the loudest 100 ms. Peak is dBTP measured at 192 kHz
 | tailoring | -24.4 | -9.4 | -15.9 | -2.7 |
 | cooking | -24.2 | -16.3 | -15.5 | -7.5 |
 | brewing | -28.0 | -10.8 | -15.8 | -2.7 |
-| alchemy | -26.2 | -10.6 | -15.5 | -2.4 |
-| enhancing | -24.5 | -12.4 | -15.5 | -3.4 |
+| alchemy | | | -16.1 | -6.1 |
+| transmute | | | -14.0 | -4.9 |
+| enhancing | | | -15.0 | -6.7 |
+| enchant | | | -12.0 | -3.1 |
+| fizzle | | | -18.0 | -9.0 |
 | done | -27.5 | -9.3 | -13.6 | -2.8 |
 | rare | -17.1 | -8.7 | -10.3 | -3.1 |
 | level | -16.3 | -8.9 | -10.1 | -2.7 |

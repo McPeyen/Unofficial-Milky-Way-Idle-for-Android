@@ -23,7 +23,9 @@ function chooseFeel(m, settings, idle = 0) {
         case 'work':
             if (!workSounds.has(m.skill)) return;
             id = m.skill; group = 'skills'; break;
-        case 'done': id = 'done'; group = 'skills'; priority = 2; break;
+        case 'done': // the two magical skills end in their own way, and can fail. Then nothing has come of it
+            id = m.skill !== 'alchemy' && m.skill !== 'enhancing' ? 'done' : !m.count ? 'fizzle' : m.skill === 'alchemy' ? 'transmute' : 'enchant';
+            group = 'skills'; priority = 2; break;
         case 'rare': case 'level': id = m.kind; group = 'rewards'; priority = 6; break;
         default: return;
     }
