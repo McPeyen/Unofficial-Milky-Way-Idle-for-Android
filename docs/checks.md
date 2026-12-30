@@ -18,4 +18,6 @@ The Node tests run offline. If the sandbox blocks subprocesses, add `--test-isol
 
 On the APK, switch the bottom bar off and on, rotate the phone, open More and press Back. Check that the game’s rail returns when the bar is off. Try the affected page with its optional extras enabled.
 
+After an update of the game, go through [what we press](what-we-press.md) and run `node --test tools/bench/tap.test.mjs`: a page or a button that was silent may ask the server now.
+
 For a missing panel, inspect `window.__mwiApp.health()` and the `[MWI app]` warnings. An active feature waits three seconds for a missing element while the game is visible. It can restart when the element returns. Three exceptions disable it until reload.
