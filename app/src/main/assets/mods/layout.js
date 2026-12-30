@@ -132,11 +132,11 @@ function drawBar(entries) {
     const byKey = new Map(entries.map((e) => [e.key, e])), slots = [];
     for (const pin of pins) { const e = byKey.get(pin === AUTO ? lastSkill : pin); if (e && !slots.includes(e)) slots.push(e); }
     const talking = chatOpen(), pinnedActive = slots.some((e) => e.active), rest = entries.filter((e) => !slots.includes(e) && e.badge).length;
-    const state = JSON.stringify([slots.map((e) => [e.key, e.label, e.active, e.badge]), talking, pinnedActive, rest, !!chatToggle()]);
+    const state = JSON.stringify([slots.map((e) => [e.key, e.label, e.active, e.badge]), talking, pinnedActive, rest, !!chatToggle(), !!app.chat.button]);
     if (state === drawn && bar.isConnected) return;
     drawn = state;
     bar.replaceChildren(...slots.map((e) => barButton(spriteIcon(e.href), e.label, e.active, () => { const now = navEntries().find((x) => x.key === e.key); if (now) go(now); }, e.badge)));
-    if (chatToggle()) bar.append(barButton(lineIcon(CHAT_ICON), T('Chat', '聊天'), talking, () => { buzz('tap'); press(chatToggle()); soon(); }));
+    if (chatToggle()) bar.append(app.chat.button || barButton(lineIcon(CHAT_ICON), T('Chat', '聊天'), talking, () => { buzz('tap'); press(chatToggle()); soon(); }));
     bar.append(barButton(lineIcon(MORE_ICON), T('More', '更多'), !pinnedActive, openSheet, rest > 0));
 }
 

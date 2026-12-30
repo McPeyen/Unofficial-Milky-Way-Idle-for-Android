@@ -14,8 +14,9 @@ function load(t) {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const tick = (ms) => t.mock.timers.tick(ms);
     const warnings = [], errors = [], nodes = new Map(), children = [];
-    let change, resize;
-    const narrow = { matches: true, addEventListener(_, fn) { resize = fn; } };
+    let change;
+    const resized = [];
+    const narrow = { matches: true, addEventListener(_, fn) { resized.push(fn); } };
     const classes = new Set();
     const element = () => ({
         setAttribute: noop, append: noop, replaceChildren: noop, addEventListener: noop,
@@ -46,7 +47,7 @@ function load(t) {
     t.after(() => assert.deepEqual(errors, []));
     return {
         app, feature, config, nodes, tick, round, classes, children, warnings,
-        health: () => structuredClone(app.health()), width: (fits) => { narrow.matches = fits; resize(); },
+        health: () => structuredClone(app.health()), width: (fits) => { narrow.matches = fits; for (const fn of resized) fn(); },
     };
 }
 

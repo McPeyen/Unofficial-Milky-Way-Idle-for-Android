@@ -9,7 +9,9 @@ const sideways = () => framed() && SIDEWAYS.matches;
 
 /** What lies over the page, oldest first. Back and a tap beside it close the newest. */
 const layers = [];
-onBack(() => { const top = layers[layers.length - 1]; if (!top) return false; top.close(); return true; });
+onBack(() => { const top = layers[layers.length - 1]; if (!top || isCovered(top)) return false; top.close(); return true; });
+/** A menu or dialog of the game that a sheet has opened lies over it and goes first */
+const isCovered = ({ z, find }) => $$('.MuiModal-root,.MuiTooltip-popper,[class*="_modalContainer__"],[class*="_modalWrapper__"]').some((e) => !e.contains(find()) && shown(e) && layerOf(e) > z);
 
 addStyle('mwa-frame', `
     .mwa-veil{position:fixed;inset:0;background:#08090e;opacity:0;touch-action:none}
@@ -30,13 +32,14 @@ const SLACK = 8; // px a finger may wander before it means something
  *   z          its z-index, the veil goes one below
  *   opener     selector: a drag from there towards the page opens it. Needs `touch-action:none`.
  *   onMove(p)  how far open it is, 0 to 1, on every frame of a movement
+ *   onTurn(isOpen)  it has been opened or closed and sets off
  *   onRest(isOpen)  it has arrived
  * Call keep() when the page changed, and free() to leave no trace.
  */
-function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onRest }) {
+function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onTurn, onRest }) {
     const veil = el('div', 'mwa-veil');
     let p = 0, speed = 0, goal = 0, raf = 0, last = 0, drag = null, isFree = true;
-    const layer = { close: () => self.close() };
+    const layer = { z, find, close: () => self.close() };
     const across = () => side() === 'left' || side() === 'right', sign = () => (side() === 'bottom' || side() === 'right' ? 1 : -1);
     const size = () => { const e = find(); return (e && (across() ? e.offsetWidth : e.offsetHeight)) || 1; };
 
@@ -45,6 +48,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onRest }
         if (e) {
             e.style.transform = p === 1 ? 'none' : `translate${across() ? 'X' : 'Y'}(${((1 - p) * 100 * sign()).toFixed(3)}%)`;
             e.style.visibility = p > 0 ? 'visible' : 'hidden';
+            e.style.willChange = p > 0 && p < 1 ? 'transform' : '';
         }
         veil.style.opacity = p * VEIL;
         if (p > 0 && !veil.isConnected) { veil.style.zIndex = z - 1; document.body.append(veil); } else if (!p) veil.remove();
@@ -62,12 +66,13 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onRest }
         paint(); raf = requestAnimationFrame(step);
     }
     function glide(to) {
-        goal = to; isFree = false;
+        const isTurn = to !== goal; goal = to; isFree = false;
         const at = layers.indexOf(layer);
         if (to && at < 0) layers.push(layer); else if (!to && at >= 0) layers.splice(at, 1);
         if (to) addEventListener('touchmove', move, { passive: false }); // only now: it makes the page wait before it scrolls
         cancelAnimationFrame(raf); raf = 0;
         if (calm()) rest(); else { last = performance.now(); raf = requestAnimationFrame(step); }
+        if (isTurn && onTurn) onTurn(goal === 1);
     }
 
     const at = (t) => (across() ? [t.clientX, t.clientY] : [t.clientY, t.clientX]);
@@ -83,7 +88,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onRest }
         drag = null;
         if (isFree && !opener || event.touches.length !== 1) return;
         const sheet = find(), t = event.touches[0], opens = !goal && opener && event.target.closest && event.target.closest(opener);
-        if (!sheet || !(opens || (goal && (sheet.contains(event.target) || event.target === veil)))) return;
+        if (!sheet || !(opens || (goal && (sheet.contains(event.target) || event.target === veil) && !isCovered(layer)))) return;
         const [main, other] = at(t);
         drag = { main, other, target: event.target, opens: !!opens, isOurs: false, from: 0, base: 0, then: main, when: event.timeStamp, isField: /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) };
     });
@@ -98,7 +103,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onRest }
             Object.assign(drag, { isOurs: true, base: main, from: p });
             if (drag.opens) { isFree = false; }
         }
-        if (event.cancelable) event.preventDefault();
+        if (event.cancelable && !drag.opens) event.preventDefault(); // an opener has touch-action:none instead
         const to = Math.max(0, Math.min(1, drag.from - ((main - drag.base) * sign()) / size())), dt = Math.max(1, event.timeStamp - drag.when) / 1000;
         speed = speed * 0.4 + ((to - p) / dt) * 0.6; p = to; drag.then = main; drag.when = event.timeStamp;
         paint();
@@ -127,7 +132,7 @@ function slider({ find, side = () => 'bottom', z = 170, opener, onMove, onRest }
             removeEventListener('touchmove', move, { passive: false }); veil.remove();
             const n = layers.indexOf(layer), e = find();
             if (n >= 0) layers.splice(n, 1);
-            if (e) for (const name of ['transform', 'visibility']) e.style.removeProperty(name);
+            if (e) for (const name of ['transform', 'visibility', 'will-change']) e.style.removeProperty(name);
         },
     };
     return self;
