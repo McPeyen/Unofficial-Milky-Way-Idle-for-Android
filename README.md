@@ -1,98 +1,99 @@
-# Unofficial [Milky Way Idle](https://www.milkywayidle.com) for Android!
+# Unofficial Milky Way Idle for Android
 
-*This is not developed by or affiliated with Milky Way Idle's original creator.*
+Play [Milky Way Idle](https://www.milkywayidle.com/) in an Android WebView. The app opens the browser game with your usual account. It adds phone controls, animations, reminders and a script manager. **It never plays for you.** This fan project is independent of the game's developers.
 
-<p align="center">
-  <a href="https://www.milkywayidle.com"><img src="fastlane/metadata/android/en-US/images/logo.png" width="150" alt="Milky Way Idle Logo"></a>
-</p>
+[Download the APK](https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android/releases/latest) · [What's new](docs/changelog.md) · [Phone checklist](docs/beta-test.md)
 
-[![GitHub release](https://img.shields.io/github/v/release/McPeyen/Unofficial-Milky-Way-Idle-for-Android?style=flat-square)](https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android/releases)
-[![Steam](https://img.shields.io/badge/Steam-Store-blue?style=flat-square)](https://store.steampowered.com/app/3224420/Milky_Way_Idle/)
-[![Discord](https://img.shields.io/badge/Discord-Join-7289DA?style=flat-square&logo=discord)](https://discord.com/invite/AmQP4JTNhN)
-[![Reddit](https://img.shields.io/badge/Reddit-Community-FF4500?style=flat-square&logo=reddit)](https://www.reddit.com/r/milkywayidle)
+## Install or update
 
-**This is an unofficial Android client for Milky Way Idle with an inbuilt script manager!**
+1. On Android 9 or newer, open [GitHub Releases](https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android/releases) and download the APK under **Assets** for the release you want.
+2. Open the APK. If Android asks, allow your browser or file manager to install apps from this source. Choose **Install** and sign in on the game's own page.
+3. To update, leave the app installed. Download the newer APK from the same release page, open it and choose **Update**.
 
-## Milky Way Idle Features
+The features below describe the next release. Check the notes on GitHub to see what's in your APK.
 
-Step into Milky Way Idle, a multiplayer idle game that combines classic RPG elements with automated progression and an active community. Level up skills, manage resources, craft equipment, and battle monsters - all while progressing effortlessly, even when offline.
+## What's new on phones
 
-* **Automated Progression:** Queue up a sequence of actions with offline progress of 10+ hours (or days!). No manual grinding - plan smart and play at your own pace.
-* **Level Up Skills:** Level up 10 non-combat skills and 7 combat skills. Choose how to allocate your time and resources to optimize your growth.
-* **Gather And Craft:** Gather resources and craft them into consumables, equipment, and more.
-* **AFK Combat:** Battle monsters, bosses, and dungeons with diverse combat styles while fully AFK. Auto-activate consumables and abilities with configurable conditions.
-* **Multiplayer:** Trade valuable items, party up for dungeons, socialize in guilds, and climb the leaderboards.
-* **Long-Term Depth:** Unlock hundreds of items, hunt rare drops, enhance your equipment. Enjoy content designed to last months or even years.
-* **Active Development:** New features and updates arrive every 1-2 months to expand your journey.
+* **One line at the top** shows your avatar, current action, progress and coins. You can see the time left for timed actions and your health in a fight. Tap the line or pull it down for the full header. Tap **Idle** to return to your last skill.
+* **Chat** slides up over the page. A number marks whispers and mentions. A dot marks other new messages. Tap a whisper preview to open the conversation.
+* **The bottom bar** holds up to three page shortcuts. Open **More** and hold an icon to add or remove it. Back closes open panels before you leave the game.
 
-## Unofficial Milky Way Idle for Android Features
+Open **App settings** from **More** or your avatar. Choose Game, Black, Nebula, Ember or Jade. Switch off **New layout** for the game's own header and chat. **Bottom navigation** has a separate switch for restoring the side menu.
 
-- **Made for phones:** The game's side menu becomes a bar at the bottom of the screen, within reach of your thumb.
-  - *More* opens every other page. Hold an icon there to add it to the bar or take it off
-  - Back closes whatever is open in the game first, and then leaves the app
-  - Prefer the game's own menu? Switch *Bottom navigation* off in *App settings*
+### Landscape mode
+<!-- check before release -->
 
-- **Animated fights and skills:** [Living Combat](app/src/main/assets/bundled) is built in and switched on, with settings that suit phones. Change them with the gear in a battle, or switch it off under *Scripts*
+The planned theatre view puts a strip of icons on the left when you turn a phone sideways. Chat opens from the right so the fight or skill scene can use the height of a short screen.
 
-- **Level-ups and rare finds:** A short effect and a vibration when something special happens
+### Pop-ups from the bottom
+<!-- check before release -->
 
-- **Alerts:** Notifications when you go idle, get a whisper, sell something on the market and more. Pick the ones you want in *App settings*
-  - Android pauses the game soon after you leave the app, and then no alerts arrive. *Stay connected in the background* keeps it running. It is off by default, shows a permanent notification and uses more battery
+Item menus and dialogs are being moved to the bottom of the phone screen. Back should close the top one first.
 
-- **Themes:** Game, Black, Nebula, Ember and Jade
+### Page motion
+<!-- check before release -->
 
-- **Script Manager:** Run userscripts to enhance your gameplay experience. Open it with *More → Scripts*, or from the menu behind your avatar
-  - Browse Greasy Fork inside the app and press *Install*
-  - Add a script from a link, from a `.js` file, or by writing or pasting code
-  - Switch scripts on and off, update, reorder, replace and remove them
-  - Scripts that also work on other sites, such as combat simulators, run on those sites when you open them from the game
-  - A script that fails says so in the list
+Short transitions between pages are in progress. The plan is to skip them when Android's **Remove animations** setting is on.
 
-- **Toolasha ready to go:** [Toolasha](https://greasyfork.org/en/scripts/562662-toolasha) is in the list but switched off. It downloads when you switch it on
+## Living Combat, sound and vibration
 
-Everything the app adds is for display only. It never plays for you.
+[Living Combat](app/src/main/assets/bundled/living-combat.user.js) is built in and on by default. Watch your character fight in their costume, with their own weapon, and work with their own tools on skill pages. Tap the gear in a battle or open **Settings** in the game and choose **Living Combat**. The phone version starts at 30 frames per second. You can change that, tone down effects or keep the game's original cards.
 
-## Installation
+In **App settings**, choose whether to show effects when you level up or find a rare item. **Vibration** covers taps and rewards. **Fight vibration** starts off.
 
-Download the latest APK release file from this GitHub repository. It needs Android 9 or newer.
+**Sound effects** also start off. The app offers them once. You can set the volume and choose **Fights**, **Skills** and **Rewards** separately. Sounds play alongside music and stay quiet in silent or vibrate mode.
 
-## Support
+## Away from the game
 
-Any changes to the scripts (e.g. enabling, disabling, adding a new one) will require a game reload to take effect. The app offers one when you leave the Script Manager.
+Allow notifications and open **App settings** to choose what reaches you.
 
-If a script stops the game from loading, start it once without scripts from the screen that says it is taking too long.
+* **Reminders** work with the app closed. If your queue should finish before the offline limit, the phone can remind you when it ends. Otherwise it can remind you at the limit, 15 minutes before or an hour before. These times are estimates. The app cannot predict when supplies will run out. For combat or actions without a fixed count it uses the offline limit.
+* **Live alerts** include whispers, filled market listings and party battles. They stop when Android pauses the game. **Stay connected in the background** keeps the game running, shows a persistent notification and uses more battery. It starts off. While it is on, both reminders pause.
+* **Action queue** is a home screen widget. It shows the last known action and counts down to the estimated stop. It then says **Idle**. It never signs in to check for changes. Tap it to open the game.
+* **Floating window** is off by default on phones that support picture in picture. Turn it on, close any menus and go Home while your character is busy. Watch the fight, skill scene or action timer. The floating window keeps the game running and uses battery.
 
-Whisper me (*McPeyen*) in game or raise an issue here with any problems.
+## Scripts
 
-## Building
+Open **Scripts** from **More** or your avatar. Choose **Add script**. Use **Find scripts** to browse Greasy Fork and tap **Install**, or add an HTTPS link, choose a `.js` file or paste code. Toolasha is listed but off on a fresh install. It downloads when you first switch it on.
 
-The project builds with JDK 21 and the Android SDK:
+Switch scripts on or off, change their order or remove them. Reload when prompted to apply changes. **More** also lists commands added by scripts. Links to other sites can open inside the app when an enabled script runs there too.
 
-```
+The app checks linked scripts for updates after the game loads if a check is due. You can also choose **Check for updates** in **Scripts**. For a local script, choose **Replace from a .js file**. Living Combat updates with the APK.
+
+If the game takes too long to load, choose **Start without scripts**. Open **Scripts** and disable the problem script. Choose **Reload game** from your avatar menu to run the remaining scripts again.
+
+## Privacy
+
+You sign in directly with the game. The app keeps settings, scripts and the last reported queue on your phone. Android can back up scripts and app settings. The backup rules exclude WebView data, queue snapshots and reminders.
+
+**Only install scripts you trust.** They can read and change the game page, including account details, and make network requests. Installing or updating a linked script contacts its source and may download libraries. Living Combat reads incoming game messages and loads public artwork. It sends no commands to the game.
+
+## Build
+
+Use JDK 21 and Android SDK Platform 35. Run the Gradle wrapper from the project root. On Windows use `.\gradlew.bat` in place of `./gradlew`.
+
+```sh
 ./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest
 ```
 
-The debug version installs next to the released app. `tools/bundle-living-combat.mjs` puts a new version of Living Combat into the app.
+The APK at `app/build/outputs/apk/debug/app-debug.apk` installs alongside the release with its own data.
 
-## Screenshots
+[PageMods.kt](app/src/main/java/com/mcpeyen/unofficialmilkywayidle/PageMods.kt) joins the [page scripts](app/src/main/assets/mods) for the WebView. The app already includes Living Combat. To refresh it from a separate build, run `node tools/bundle-living-combat.mjs path/to/mwi-living-combat.app.user.js` before building the APK.
 
-### Mobile
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/00.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/00.png)
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/01.png)
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/02.png)
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/03.png)
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/04.png)
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/05.png)
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/06.png)
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/07.png)
-[<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08.png" width=160>](fastlane/metadata/android/en-US/images/phoneScreenshots/08.png)
+## Test
 
-## Privacy Policy
+Use Node 24 for the page tests. Run these from the project root.
 
-Unofficial Milky Way Idle for Android is simply a wrapper application for https://www.milkywayidle.com.
-This app collects no data from the user.
+```sh
+./gradlew :app:testDebugUnitTest
+node --test --test-isolation=none tools/check-game.test.mjs tools/mods.test.mjs tools/queue.test.mjs tools/feel.test.mjs tools/float.test.mjs
+node --test tools/bench/smoke.test.mjs
+```
 
-## License
+The [bench](tools/bench/README.md) downloads public game files and runs them in a desktop browser with a simulated server. It needs no account. Follow the [release checks](docs/checks.md) to check for changes to the game's public files. Use the [beta checklist](docs/beta-test.md) for the phone tests.
 
-[MIT License](https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android/blob/main/LICENSE)
+## Support and licence
+
+[Report a problem](https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android/issues) with your app version, Android version and the steps that led to it. Leave out private account details.
+
+The app uses the [MIT licence](LICENSE). The game and its artwork belong to Milky Way Idle.

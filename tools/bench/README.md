@@ -1,10 +1,12 @@
 # The bench
 
-The game's real web client with our modules on it, on this PC. No account and no phone, and nothing is ever sent to the game: its server is played by `page.js`.
+The bench loads the game's public web client and adds the app's page scripts. `page.js` plays the server. No account or phone is needed. Run the commands from the project root with Node 24. The tests and screenshots look for Edge or Chrome on Windows. Set `BENCH_BROWSER` to the browser executable if it is elsewhere.
 
 ## Pictures
 
-    node tools/bench/shot.mjs --view=phone,land --page=combat,inventory --out=<dir>
+    node tools/bench/shot.mjs --view=phone,land --page=combat,inventory
+
+Pictures go into `tools/bench/out/` by default. Git ignores this folder.
 
 - Views: `phone` 393x780, `small` 360x640, `land` 851x360, `landwide` 915x412, `fold` 840x760, `tablet` 1280x752, or `all`
 - Pages: `all`, or names from `PAGES` in `bench.mjs`. Besides the game's pages there are layers: `item`, `dictionary`, `action`, `zone`, `room`, `orderbook`, `avatar`, `header` (the full header, opened), `profile`, `queue`, `chatmenu`, `opened`, `offline`, `more` (our sheet). Any icon name of the game's navigation works too, such as `cooking`
@@ -25,9 +27,9 @@ The game's real web client with our modules on it, on this PC. No account and no
 - `Header_avatar` in a selector stands for the class of that stem. Points are `[x, y]`
 - `close()` every page, `shutdown()` once at the end. More than three pages at a time wait for each other
 
-In the page: `__bench.chat('general', 'hi')`, `fight.start()`, `fight.hit('p0', 'm1', 300, true)`, `fight.stop()`, `finish('holy_milk', 3)`, `setActions([…])`, `opened()`, `welcomeBack()`, and `sent` with what the client wanted to send.
+In the page console, use `__bench.chat('general', 'hi')`, `__bench.fight.start()`, `__bench.fight.hit('p0', 'm1', 300, true)`, `__bench.fight.stop()`, `__bench.finish('holy_milk', 3)`, `__bench.setActions([…])`, `__bench.opened()` or `__bench.welcomeBack()`. Inspect `__bench.sent` to see what the client tried to send.
 
-`node --test tools/bench/smoke.test.mjs` opens every page upright and on its side, and proves that nothing gets out. About 25 seconds.
+`node --test tools/bench/smoke.test.mjs` tries the exported `pages` list upright and sideways. It skips `more` when there is no bar. It also tests that requests to the game API and real sockets are blocked.
 
 ## By hand
 
@@ -35,7 +37,7 @@ In the page: `__bench.chat('general', 'hi')`, `fight.start()`, `fight.hit('p0', 
 
 ## What is real
 
-The client, its styles, pictures and texts, downloaded into `.cache/` (git-ignored, asked for anew after 6 hours). Our modules, in the order `PageMods.kt` names them. Roboto, if Android Studio is installed.
+The bench downloads the client, styles, pictures and texts into `tools/bench/.cache/`, which Git ignores. A new run reuses files under `/static/` by name. Other public files are due for a refresh after six hours. The bench loads our modules in the order in `PageMods.kt` and uses Roboto if it finds the font.
 
 ## What is made up
 
@@ -46,7 +48,7 @@ The client, its styles, pictures and texts, downloaded into `.cache/` (git-ignor
 ## What does not work
 
 - Empty or nearly so: labyrinth runs, guild trials, buildings and shop, talismans, Find Party, cowbell offers, a dungeon fight.
-- It is Edge on a PC, not Android's WebView: no status bar or cut-out, the keyboard only makes the page shorter, and speed says nothing about a phone.
+- The desktop browser has no Android status bar or camera cutout. The keyboard only makes the page shorter. Check performance on a phone.
 - In a fight nobody uses up mana or food, and buffs and stuns do not happen.
 
 ## Why nothing gets out

@@ -1,1 +1,1 @@
-An unofficial Android client for Milky Way Idle.
+Play Milky Way Idle with a bottom bar, animated fights and queue reminders.
