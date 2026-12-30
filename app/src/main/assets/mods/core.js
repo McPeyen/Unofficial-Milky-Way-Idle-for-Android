@@ -94,19 +94,23 @@ const layerOf = (e) => { for (let n = e; n && n !== document.body; n = n.parentE
 /** The game's dialogs and item menus come from a library that closes the top one on Escape. For a question that means no. */
 const escape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
 
+function closeLayer(e) {
+    if (e.matches('.MuiModal-root')) { escape($('[tabindex]', e) || e); return true; }
+    if (e.matches('.MuiTooltip-popper')) { escape(document); return true; }
+    const close = $$('[class*="loseButton__"]', e).find(shown) || $$('[class*="_background__"]', e).find(shown);
+    if (close) press(close);
+    return !!close;
+}
+
 function closeGameLayer() {
-    const dialog = $$('.MuiModal-root').filter(shown).pop();
-    if (dialog) { escape($('[tabindex]', dialog) || dialog); return true; }
-    if ($$('.MuiTooltip-popper').some(shown)) { escape(document); return true; }
+    const floating = $$('.MuiModal-root').filter(shown).pop() || $$('.MuiTooltip-popper').find(shown);
+    if (floating) return closeLayer(floating);
     const menu = $(cls('Header_avatarMenu')), avatar = $(cls('Header_avatar'));
     const layers = $$(['_modalContainer', '_modalWrapper', '_marketplaceModalContainer', 'QuestModal_open'].map(cls).join())
         .filter(shown)
         .map((e, i) => ({ e, i, z: layerOf(e) }))
         .sort((a, b) => b.z - a.z || b.i - a.i);
-    for (const { e } of layers) {
-        const close = $$('[class*="_closeButton__"]', e).find(shown) || $$('[class*="_background__"]', e).find(shown);
-        if (close) { press(close); return true; }
-    }
+    for (const { e } of layers) if (closeLayer(e)) return true;
     if (menu && avatar && shown(menu)) { press(avatar); return true; }
     const overlay = $(`${cls('NavigationBar_expanded')} ${cls('NavigationBar_navOverlay')}`);
     if (overlay) { press(overlay); return true; }
