@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="ScreenColumn">
+        <attr name="android:maxWidth" />
+        <!-- Where the column makes room for the system bars, the notch and the keyboard -->
+        <attr name="safeEdges">
+            <flag name="top" value="1" />
+            <flag name="bottom" value="2" />
+            <flag name="sides" value="4" />
+        </attr>
+    </declare-styleable>
+</resources>

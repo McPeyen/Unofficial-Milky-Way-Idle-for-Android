@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.mcpeyen.unofficialmilkywayidle.ScreenColumn xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
@@ -7,34 +7,42 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
+    <com.mcpeyen.unofficialmilkywayidle.ScreenColumn
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="56dp"
-        android:background="@android:color/transparent"
-        app:navigationContentDescription="@string/back"
-        app:navigationIcon="@drawable/ic_back">
+        android:maxWidth="@dimen/column_width"
+        android:orientation="vertical"
+        app:safeEdges="top|sides">
 
-        <TextView
-            style="@style/Widget.App.Heading"
-            android:text="@string/settings_title" />
-    </com.google.android.material.appbar.MaterialToolbar>
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:background="@android:color/transparent"
+            app:navigationContentDescription="@string/back"
+            app:navigationIcon="@drawable/ic_back">
+
+            <TextView
+                style="@style/Widget.App.Heading"
+                android:text="@string/settings_title" />
+        </com.google.android.material.appbar.MaterialToolbar>
+    </com.mcpeyen.unofficialmilkywayidle.ScreenColumn>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/settings_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false">
+        android:layout_weight="1">
 
-        <LinearLayout
+        <com.mcpeyen.unofficialmilkywayidle.ScreenColumn
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:maxWidth="@dimen/column_width"
             android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="24dp">
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="24dp"
+            app:safeEdges="bottom|sides">
 
             <TextView
                 style="@style/Widget.App.SectionTitle"
@@ -78,51 +86,22 @@
                     </HorizontalScrollView>
 
                     <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/frame_switch"
+                        style="@style/Widget.App.SwitchRow"
+                        android:saveEnabled="false"
+                        tools:text="@string/frame" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/bottom_nav_switch"
                         style="@style/Widget.App.SwitchRow"
                         android:saveEnabled="false"
                         tools:text="@string/bottom_nav" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/frame_switch"
-                        style="@style/Widget.App.SwitchRow"
-                        android:saveEnabled="false"
-                        tools:text="@string/frame" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <TextView
-                style="@style/Widget.App.SectionTitle"
-                android:text="@string/section_feedback" />
-
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp">
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/celebrations_switch"
                         style="@style/Widget.App.SwitchRow"
                         android:saveEnabled="false"
                         tools:text="@string/celebrations" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/vibration_switch"
-                        style="@style/Widget.App.SwitchRow"
-                        android:saveEnabled="false"
-                        tools:text="@string/vibration" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/fight_haptics_switch"
-                        style="@style/Widget.App.SwitchRow"
-                        android:saveEnabled="false"
-                        tools:text="@string/fight_haptics" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -152,7 +131,7 @@
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="20dp"
                         android:paddingTop="10dp"
-                        android:labelFor="@id/sound_volume"
+                        android:importantForAccessibility="no"
                         android:text="@string/sound_volume"
                         android:textAppearance="?attr/textAppearanceBodyLarge"
                         android:textColor="@color/text_primary" />
@@ -162,6 +141,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="10dp"
+                        android:contentDescription="@string/sound_volume"
                         android:saveEnabled="false"
                         android:stepSize="1"
                         android:valueFrom="0"
@@ -190,6 +170,34 @@
 
             <TextView
                 style="@style/Widget.App.SectionTitle"
+                android:text="@string/section_vibration" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingVertical="4dp">
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/vibration_switch"
+                        style="@style/Widget.App.SwitchRow"
+                        android:saveEnabled="false"
+                        tools:text="@string/vibration" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/fight_haptics_switch"
+                        style="@style/Widget.App.SwitchRow"
+                        android:saveEnabled="false"
+                        tools:text="@string/fight_haptics" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                style="@style/Widget.App.SectionTitle"
                 android:text="@string/section_alerts" />
 
             <com.google.android.material.card.MaterialCardView
@@ -200,23 +208,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp">
-
-                    <TextView
-                        android:id="@+id/alerts_picker"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:drawableEnd="@drawable/ic_chevron"
-                        android:drawablePadding="20dp"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:paddingHorizontal="20dp"
-                        android:paddingVertical="10dp"
-                        android:textAppearance="?attr/textAppearanceBodyLarge"
-                        android:textColor="@color/text_primary"
-                        tools:text="@string/alerts" />
+                    android:paddingVertical="4dp">
 
                     <TextView
                         android:id="@+id/alerts_state"
@@ -240,11 +232,42 @@
                         android:layout_marginBottom="8dp"
                         tools:text="@string/alerts_allow" />
 
+                    <TextView
+                        android:id="@+id/alerts_picker"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:drawableEnd="@drawable/ic_chevron"
+                        android:drawablePadding="20dp"
+                        android:gravity="center_vertical"
+                        android:minHeight="56dp"
+                        android:paddingHorizontal="20dp"
+                        android:paddingVertical="10dp"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:textColor="@color/text_primary"
+                        tools:text="@string/alerts" />
+
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/background_switch"
                         style="@style/Widget.App.SwitchRow"
                         android:saveEnabled="false"
                         tools:text="@string/background_mode" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                style="@style/Widget.App.SectionTitle"
+                android:text="@string/section_reminders" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingVertical="4dp">
 
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/queue_switch"
@@ -332,6 +355,6 @@
                         app:icon="@drawable/ic_open" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-        </LinearLayout>
+        </com.mcpeyen.unofficialmilkywayidle.ScreenColumn>
     </androidx.core.widget.NestedScrollView>
-</com.mcpeyen.unofficialmilkywayidle.ScreenColumn>
+</LinearLayout>

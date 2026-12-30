@@ -1,6 +1,7 @@
 package com.mcpeyen.unofficialmilkywayidle
 
 import android.Manifest
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -13,6 +14,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.RadioButton
 import android.widget.TextView
@@ -26,6 +28,7 @@ import androidx.core.text.inSpans
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.fragment.app.DialogFragment
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -83,10 +86,10 @@ class AppSettingsActivity : AppCompatActivity() {
             settings.offlineAlert = it
             showOfflineLead()
         }
-        findViewById<View>(R.id.offline_lead_picker).setOnClickListener { pickOfflineLead() }
+        findViewById<View>(R.id.offline_lead_picker).opens { OfflineLeadDialog() }
         showOfflineLead()
 
-        findViewById<View>(R.id.alerts_picker).setOnClickListener { pickAlerts() }
+        findViewById<View>(R.id.alerts_picker).opens { AlertsDialog() }
         showPickedAlerts()
         findViewById<View>(R.id.alerts_button).setOnClickListener {
             if (canAskForNotifications()) requestNotifications() else openNotificationSettings()
@@ -161,6 +164,17 @@ class AppSettingsActivity : AppCompatActivity() {
         })
     }
 
+    /** A text row that screen readers announce as a button */
+    private fun View.opens(dialog: () -> DialogFragment) {
+        setOnClickListener {
+            val tag = id.toString()
+            if (!supportFragmentManager.isStateSaved && supportFragmentManager.findFragmentByTag(tag) == null) {
+                dialog().showNow(supportFragmentManager, tag)
+            }
+        }
+        ViewCompat.setAccessibilityDelegate(this, ButtonDelegate)
+    }
+
     private fun rowText(@StringRes title: Int, summary: String) = buildSpannedString {
         append(getString(title))
         append("\n")
@@ -168,7 +182,7 @@ class AppSettingsActivity : AppCompatActivity() {
         inSpans(RelativeSizeSpan(SUMMARY_SCALE), ForegroundColorSpan(color)) { append(summary) }
     }
 
-    private fun showOfflineLead() {
+    fun showOfflineLead() {
         val choices = resources.getStringArray(R.array.offline_leads)
         findViewById<TextView>(R.id.offline_lead_picker).apply {
             visibility = if (settings.offlineAlert) View.VISIBLE else View.GONE
@@ -176,38 +190,10 @@ class AppSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun pickOfflineLead() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.offline_lead)
-            .setSingleChoiceItems(R.array.offline_leads, LEADS.indexOf(settings.offlineLead)) { dialog, index ->
-                settings.offlineLead = LEADS[index]
-                showOfflineLead()
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
-
-    private fun showPickedAlerts() {
+    fun showPickedAlerts() {
         val names = Alert.entries.filter { it in settings.alerts }.map { getString(it.label) }
         findViewById<TextView>(R.id.alerts_picker).text =
             rowText(R.string.alerts, names.joinToString().ifEmpty { getString(R.string.alerts_none) })
-    }
-
-    private fun pickAlerts() {
-        val picked = settings.alerts.toMutableSet()
-        val all = Alert.entries
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.alerts)
-            .setMultiChoiceItems(
-                all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in picked }
-            ) { _, index, isChecked -> if (isChecked) picked += all[index] else picked -= all[index] }
-            .setPositiveButton(R.string.done) { _, _ ->
-                settings.alerts = picked
-                showPickedAlerts()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
     }
 
     private fun setUpThemePicker(picker: ViewGroup) {
@@ -285,18 +271,6 @@ class AppSettingsActivity : AppCompatActivity() {
     }
 
     @get:StringRes
-    private val Alert.label: Int
-        get() = when (this) {
-            Alert.IDLE -> R.string.alert_idle
-            Alert.WHISPER -> R.string.alert_whisper
-            Alert.MARKET -> R.string.alert_market
-            Alert.PARTY -> R.string.alert_party
-            Alert.LEVEL -> R.string.alert_level
-            Alert.ACHIEVEMENT -> R.string.alert_achievement
-            Alert.RARE -> R.string.alert_rare
-        }
-
-    @get:StringRes
     private val Theme.label: Int
         get() = when (this) {
             Theme.GAME -> R.string.theme_game
@@ -317,12 +291,79 @@ class AppSettingsActivity : AppCompatActivity() {
         }
     }
 
+    private object ButtonDelegate : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = Button::class.java.name
+        }
+    }
+
     companion object {
         /** Set when the script list opened this screen, so that its Scripts row goes back instead of stacking */
         const val EXTRA_FROM_SCRIPTS = "from_scripts"
 
         private const val PROJECT_URL = "https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android"
         private const val SUMMARY_SCALE = 0.875f
-        private val LEADS = listOf(0, 15, 60)
+        val LEADS = listOf(0, 15, 60)
+    }
+}
+
+@get:StringRes
+private val Alert.label: Int
+    get() = when (this) {
+        Alert.IDLE -> R.string.alert_idle
+        Alert.WHISPER -> R.string.alert_whisper
+        Alert.MARKET -> R.string.alert_market
+        Alert.PARTY -> R.string.alert_party
+        Alert.LEVEL -> R.string.alert_level
+        Alert.ACHIEVEMENT -> R.string.alert_achievement
+        Alert.RARE -> R.string.alert_rare
+    }
+
+/** Fragments, so that they are still open after the phone is turned */
+class OfflineLeadDialog : DialogFragment() {
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val settings = AppSettings(requireContext())
+        val leads = AppSettingsActivity.LEADS
+        return MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.offline_lead)
+            .setSingleChoiceItems(R.array.offline_leads, leads.indexOf(settings.offlineLead)) { _, index ->
+                settings.offlineLead = leads[index]
+                (activity as? AppSettingsActivity)?.showOfflineLead()
+                dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+    }
+}
+
+class AlertsDialog : DialogFragment() {
+    private val picked = mutableSetOf<Alert>()
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val settings = AppSettings(requireContext())
+        val all = Alert.entries
+        val kept = savedInstanceState?.getStringArrayList(KEY_PICKED)
+        picked += if (kept == null) settings.alerts else all.filter { it.name in kept }
+        return MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.alerts)
+            .setMultiChoiceItems(
+                all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in picked }
+            ) { _, index, isChecked -> if (isChecked) picked += all[index] else picked -= all[index] }
+            .setPositiveButton(R.string.done) { _, _ ->
+                settings.alerts = picked
+                (activity as? AppSettingsActivity)?.showPickedAlerts()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(KEY_PICKED, picked.mapTo(arrayListOf()) { it.name })
+    }
+
+    private companion object {
+        const val KEY_PICKED = "picked"
     }
 }
