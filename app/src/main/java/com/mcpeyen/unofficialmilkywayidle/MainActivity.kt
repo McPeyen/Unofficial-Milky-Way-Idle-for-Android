@@ -6,15 +6,19 @@ import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.os.PowerManager
 import android.os.SystemClock
@@ -24,6 +28,7 @@ import android.provider.Settings
 import android.util.Log
 import android.util.Rational
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -134,7 +139,7 @@ class MainActivity : AppCompatActivity() {
                 if (key == AppSettings.KEY_BACKGROUND) applyBackgroundMode()
                 if (key == AppSettings.KEY_SOUND) sounds.sync()
                 applyBars()
-                js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
+                configurePage()
             }
         }
     }
@@ -150,6 +155,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         settings = AppSettings(this)
+        volumeControlStream = AudioManager.STREAM_MUSIC
         sounds = GameSounds(this, settings)
         countedStart = savedInstanceState?.getBoolean(COUNTED_START) == true
         scripts = ScriptRepository.get(this)
@@ -216,12 +222,45 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
+        reportVolume()
         opening = false
         updateFloating()
         offerNotifications()
         showUpdate()
         reportPermission() // it may have changed in the system's settings
         for (note in AlertActivity.takeTapped()) js("window.__mwiApp&&window.__mwiApp.notifyClicked($note)")
+    }
+
+    override fun onPause() {
+        contentResolver.unregisterContentObserver(volumeObserver)
+        super.onPause()
+    }
+
+    private var soundBlocked = ""
+    private val volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = reportVolume()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val handled = super.dispatchKeyEvent(event)
+        // Android can take a while to save the new volume. Let it handle the key first.
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE ->
+                root.postDelayed(::reportVolume, 100)
+        }
+        return handled
+    }
+
+    private fun reportVolume() {
+        val blocked = sounds.blocked
+        if (blocked != soundBlocked) configurePage(blocked)
+    }
+
+    private fun configurePage(blocked: String = sounds.blocked) {
+        soundBlocked = blocked
+        val config = settings.toPageConfig().put("soundBlocked", blocked)
+        js("window.__mwiApp&&window.__mwiApp.configure($config)")
     }
 
     override fun onDestroy() {
@@ -413,7 +452,7 @@ class MainActivity : AppCompatActivity() {
         when (message.optString("type")) {
             "start" -> {
                 resetPage()
-                js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
+                configurePage()
                 if (overlay.floating) floatPage()
                 reportPermission()
             }

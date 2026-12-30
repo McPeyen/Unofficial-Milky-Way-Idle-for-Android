@@ -30,18 +30,18 @@ function chooseFeel(m, settings, idle = 0) {
     if (!settings.fightHaptics) haptic = undefined;
     if (!settings.sound || !settings.soundVolume || !settings[group]) id = undefined;
     if (!id && !haptic) return;
-    const gain = who === 'foe' ? 0.35 : who === 'ally' ? 0.58 : 0.9;
+    const gain = who === 'foe' ? 0.35 : who === 'ally' ? 0.58 : 1;
     const plain = m.kind === 'hit' && !m.crit;
     const fade = plain ? 1 - 0.5 * Math.min(1, Math.max(0, (idle - 600000) / 5000)) : 1;
-    return { id, haptic, priority, gain: gain * fade, pan: who === 'foe' ? 0.25 : who === 'ally' ? -0.2 : 0 };
+    return { id, haptic, priority, ownHit: own && m.kind === 'hit', gain: gain * fade, pan: who === 'foe' ? 0.25 : who === 'ally' ? -0.2 : 0 };
 }
 
 // Rank a whole frame together. Save room for important moments later in the same rolling second.
 function limitFeel(batch, history, now) {
     const recent = history.filter((e) => now - e.at < 1000), sounds = [];
-    const taps = recent.filter((e) => e.haptic), played = recent.length - taps.length;
+    const taps = recent.filter((e) => e.haptic), played = recent.filter((e) => e.id);
     const light = taps.filter((t) => !t.important).length;
-    let ordinary = recent.filter((e) => e.id && !e.important).length;
+    let ordinary = played.filter((e) => !e.important).length;
     let haptic;
     for (const e of [...batch].sort((a, b) => b.priority - a.priority || b.gain - a.gain)) {
         const important = e.priority >= 3;
@@ -49,11 +49,18 @@ function limitFeel(batch, history, now) {
             haptic = e.haptic;
             recent.push({ at: now, haptic, important });
         }
-        if (!e.id || played + sounds.length >= 6 || (!important && ordinary >= 4)) continue;
+        if (!e.id || played.length >= 6) continue;
+        // A crowd can spend the whole budget before the frame with my hit or a reward.
+        const reward = e.priority === 6, saveHit = !e.ownHit && !played.some((r) => r.ownHit);
+        if (!important && ordinary >= (saveHit ? 3 : 4)) continue;
+        if (!reward && played.length >= 5 && !played.some((r) => r.reward)) continue;
+        if (!reward && saveHit && played.length >= 4) continue;
         // The same find can arrive through both Living Combat and a celebration.
         if (recent.some((r) => r.id === e.id && (e.id === 'rare' || now - r.at < 80))) continue;
         sounds.push(e);
-        recent.push({ at: now, id: e.id, important });
+        const entry = { at: now, id: e.id, important, ownHit: e.ownHit, reward };
+        recent.push(entry);
+        played.push(entry);
         if (!important) ordinary++;
     }
     return { sounds, haptic, history: recent };
@@ -75,16 +82,18 @@ function feel(moment) {
 function flushFeel() {
     feelFrame = 0;
     const now = performance.now(), batch = pendingFeel.splice(0);
-    if (document.hidden) return;
+    if (document.hidden || document.documentElement.classList.contains('mwa-float')) return;
     const result = limitFeel(batch.map((m) => chooseFeel(m, config, now - lastTouch)).filter(Boolean), feelHistory, now);
     feelHistory = result.history;
     for (const { id, gain, pan } of result.sounds) {
-        post('sound', { id, gain: gain * (0.94 + Math.random() * 0.12), pan, rate: 0.94 + Math.random() * 0.12 });
+        post('sound', { id, gain, pan, rate: 0.94 + Math.random() * 0.12 });
     }
     if (result.haptic) post('haptic', { kind: result.haptic });
 }
 addEventListener('mwi-living-combat', (e) => feel(e.detail));
-document.addEventListener('visibilitychange', () => { if (document.hidden) pendingFeel.length = 0; });
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { pendingFeel.length = 0; feelHistory = []; }
+});
 
 addStyle('mwa-sound-style', `
     #mwa-sound{position:fixed;z-index:155;left:.75rem;right:.75rem;bottom:calc(var(--mwa-bar,0px) + .75rem);margin:auto;max-width:23rem;box-sizing:border-box;padding:1rem 1rem .75rem;border-radius:1rem;background:var(--color-midnight-700,#20212f);border:1px solid var(--color-midnight-300,#393a5b);box-shadow:0 .5rem 1.75rem #08090e99;font:500 1rem/1.4 Roboto,sans-serif;color:#fff}
