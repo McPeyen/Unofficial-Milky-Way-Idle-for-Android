@@ -31,6 +31,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 import com.mcpeyen.unofficialmilkywayidle.AppSettings.Alert
 import com.mcpeyen.unofficialmilkywayidle.AppSettings.Theme
@@ -72,6 +73,10 @@ class AppSettingsActivity : AppCompatActivity() {
             settings.haptics = it
         }
         setUpSwitch(
+            R.id.fight_haptics_switch, R.string.fight_haptics, R.string.fight_haptics_summary, settings.fightHaptics
+        ) { settings.fightHaptics = it }
+        setUpSound()
+        setUpSwitch(
             R.id.background_switch, R.string.background_mode, R.string.background_mode_summary, settings.backgroundMode
         ) { settings.backgroundMode = it }
 
@@ -108,9 +113,46 @@ class AppSettingsActivity : AppCompatActivity() {
         onChange: (Boolean) -> Unit
     ) {
         val switch: MaterialSwitch = findViewById(id)
-        switch.text = rowText(title, getString(summary))
+        switch.text = if (summary == 0) getString(title) else rowText(title, getString(summary))
         switch.isChecked = isOn
         switch.setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
+    }
+
+    private fun setUpSound() {
+        val sounds = GameSounds(this, settings, previewOnly = true)
+        val volume = findViewById<Slider>(R.id.sound_volume)
+        val controls = listOf(R.id.volume_label, R.id.sound_volume, R.id.fight_switch, R.id.skills_switch, R.id.rewards_switch)
+        fun enable(on: Boolean) {
+            for (id in controls) findViewById<View>(id).apply {
+                isEnabled = on
+                alpha = if (on) 1f else 0.45f
+            }
+        }
+        enable(settings.sound)
+        setUpSwitch(R.id.sound_switch, R.string.sound_effects, R.string.sound_effects_summary, settings.sound) {
+            settings.sound = it
+            enable(it)
+            sounds.sync()
+        }
+        setUpSwitch(R.id.fight_switch, R.string.sound_fight, 0, settings.fight) { settings.fight = it }
+        setUpSwitch(R.id.skills_switch, R.string.sound_skills, 0, settings.skills) { settings.skills = it }
+        setUpSwitch(R.id.rewards_switch, R.string.sound_rewards, R.string.sound_rewards_summary, settings.rewards) {
+            settings.rewards = it
+        }
+        volume.value = settings.soundVolume.toFloat()
+        volume.setLabelFormatter { getString(R.string.sound_percent, it.toInt()) }
+        var dragging = false
+        volume.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !dragging) settings.soundVolume = value.toInt()
+        }
+        volume.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: Slider) { dragging = true }
+            override fun onStopTrackingTouch(slider: Slider) {
+                dragging = false
+                settings.soundVolume = slider.value.toInt()
+                sounds.preview()
+            }
+        })
     }
 
     private fun rowText(@StringRes title: Int, summary: String) = buildSpannedString {

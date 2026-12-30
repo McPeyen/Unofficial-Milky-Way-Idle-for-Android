@@ -11,11 +11,13 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -69,6 +71,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
     private lateinit var scripts: ScriptRepository
     private lateinit var alerts: ShellAlerts
+    private lateinit var sounds: GameSounds
+    private var gameShowing = false
+    private var countedStart = false
+    private var soundOfferUntil = 0L
     private lateinit var overlay: ShellOverlay
     private lateinit var root: FrameLayout
     private lateinit var container: FrameLayout
@@ -101,8 +107,9 @@ class MainActivity : AppCompatActivity() {
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             AppSettings.KEY_BACKGROUND -> applyBackgroundMode()
-            AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED -> Unit
+            AppSettings.KEY_LAST_GAME, AppSettings.KEY_ASKED, AppSettings.KEY_GAME_STARTS, AppSettings.KEY_SOUND_OFFERED -> Unit
             else -> {
+                if (key == AppSettings.KEY_SOUND) sounds.sync()
                 applyBars()
                 js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
             }
@@ -120,6 +127,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         settings = AppSettings(this)
+        sounds = GameSounds(this, settings)
+        countedStart = savedInstanceState?.getBoolean(COUNTED_START) == true
         scripts = ScriptRepository.get(this)
         alerts = ShellAlerts(this)
         root = findViewById(R.id.root)
@@ -162,7 +171,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) focusPage()
+        if (hasFocus) { focusPage(); offerSound() }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(COUNTED_START, countedStart)
+        super.onSaveInstanceState(outState)
     }
 
     /** The game only alerts while document.hasFocus() is false, and a WebView nobody has touched yet has no focus */
@@ -341,14 +355,18 @@ class MainActivity : AppCompatActivity() {
         val message = try { JSONObject(raw) } catch (e: JSONException) { return }
         when (message.optString("type")) {
             "start" -> {
+                gameShowing = false
+                soundOfferUntil = 0L
                 js("window.__mwiApp&&window.__mwiApp.configure(${settings.toPageConfig()})")
                 reportPermission()
             }
             "stage" -> {
                 slowJob?.cancel()
                 if (!pageFailed) { retries = 0; overlay.hide(); focusPage() }
-                if (message.optString("stage") == "game") {
+                gameShowing = message.optString("stage") == "game"
+                if (gameShowing) {
                     offerNotifications()
+                    offerSound()
                     updateScripts()
                 }
             }
@@ -356,11 +374,32 @@ class MainActivity : AppCompatActivity() {
             "settings" -> openScripts.launch(Intent(this, AppSettingsActivity::class.java))
             "reload" -> { withoutScripts = false; load(reload = true) }
             "haptic" -> haptic(message.optString("kind"))
+            "sound" -> sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
+                message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
+            "soundOffered" -> if (gameShowing && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
+                settings.soundOffered = true
+                soundOfferUntil = SystemClock.elapsedRealtime() + 20_000L
+            }
+            "soundAnswer" -> {
+                if (message.optBoolean("yes") && gameShowing && hasWindowFocus() && SystemClock.elapsedRealtime() < soundOfferUntil) {
+                    settings.sound = true
+                }
+                soundOfferUntil = 0L
+            }
             "notify" -> alerts.show(message.optInt("id"), message.optString("title"), message.optString("body"), message.optString("tag"))
             "unnotify" -> alerts.cancel(message.optInt("id"), message.optString("tag"))
             "askNotify" -> if (alerts.needsPrompt()) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else reportPermission()
             "save" -> saver.save(message) { reply(PageFileSaver.answer(message, it)) }
         }
+    }
+
+    private fun offerSound() {
+        if (!gameShowing || !hasWindowFocus() || settings.soundOffered || settings.sound) return
+        if (!countedStart) {
+            countedStart = true
+            if (settings.gameStarts < OFFER_AFTER) settings.gameStarts++
+        }
+        if (settings.gameStarts >= OFFER_AFTER) js("window.__mwiApp&&window.__mwiApp.offerSound()")
     }
 
     private fun offerNotifications() {
@@ -489,17 +528,29 @@ class MainActivity : AppCompatActivity() {
     // ── what a phone can do ──
 
     private fun haptic(kind: String) {
-        if (!settings.haptics) return
+        if (!hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val fight = kind == "hit" || kind == "crit" || kind == "kill" || kind == "down"
+        val enabled = if (fight) settings.fightHaptics else settings.haptics
+        if (!enabled) return
         val view = webView ?: return
-        val pattern = when (kind) {
+        when (kind) {
             "tap" -> { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); return }
             "pin" -> { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); return }
-            "level" -> longArrayOf(0, 30, 60, 45)
-            "drop" -> longArrayOf(0, 20, 40, 20, 40, 60)
-            "big" -> longArrayOf(0, 40, 50, 40, 50, 140)
+        }
+        if (Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
+        val vibrator = getSystemService<Vibrator>()?.takeIf { it.hasVibrator() } ?: return
+        val effect = when (kind) {
+            "hit" -> if (Build.VERSION.SDK_INT >= 29) VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+                else VibrationEffect.createOneShot(12, 70)
+            "crit", "kill" -> if (Build.VERSION.SDK_INT >= 29) VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+                else VibrationEffect.createOneShot(35, 200)
+            "down" -> VibrationEffect.createOneShot(160, VibrationEffect.DEFAULT_AMPLITUDE)
+            "level" -> VibrationEffect.createWaveform(longArrayOf(0, 30, 60, 45), -1)
+            "drop" -> VibrationEffect.createWaveform(longArrayOf(0, 20, 40, 20, 40, 60), -1)
+            "big" -> VibrationEffect.createWaveform(longArrayOf(0, 40, 50, 40, 50, 140), -1)
             else -> return
         }
-        getSystemService<Vibrator>()?.takeIf { it.hasVibrator() }?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        vibrator.vibrate(effect)
     }
 
     /** Sites that the user's scripts also run on open inside the app, because the scripts only exist here */
@@ -563,6 +614,8 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val TAG = "MainActivity"
+        const val COUNTED_START = "counted_start"
+        const val OFFER_AFTER = 3
         const val ACTION_WITHOUT_SCRIPTS = "com.mcpeyen.unofficialmilkywayidle.WITHOUT_SCRIPTS"
         const val SLOW_AFTER = 15_000L
         const val SNACKBAR_TIME = 10_000
