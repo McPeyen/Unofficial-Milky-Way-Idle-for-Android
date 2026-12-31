@@ -4,7 +4,7 @@ Written on 30 December 2026, after an audit of the app, Milky Way Animated and l
 
 ## State on 31 December 2026
 
-The app changes are on `main` and go out as version 1.0. Milky Way Animated has its own [private repository](https://github.com/McPeyen/Milky-Way-Animated).
+The app changes are on `main` and go out as version 1.1. Milky Way Animated has its own [private repository](https://github.com/McPeyen/Milky-Way-Animated).
 
 | Milestone | State |
 |---|---|

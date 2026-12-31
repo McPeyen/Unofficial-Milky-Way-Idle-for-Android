@@ -12,7 +12,7 @@ Play [Milky Way Idle](https://www.milkywayidle.com/) on Android with your usual 
 
 **Coming from 0.60 or older?** Version 1.0 is a new app with a new signature, so it installs beside the old one. **If you play as a guest, first open Settings in the game in the old app and write down your guest password**, or you lose your character with the old app. Then sign in to the new one, add your scripts again and check that everything works. Then uninstall the old app.
 
-This page describes version 1.0. **About** in **App settings** shows the version you have.
+This page describes version 1.1. **About** in **App settings** shows the version you have.
 
 ## Classic View and Mobile View
 

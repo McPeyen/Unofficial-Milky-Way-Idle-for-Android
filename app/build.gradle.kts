@@ -11,8 +11,8 @@ android {
         applicationId = "com.mcpeyen.unofficialmilkywayidle"
         minSdk = 28
         targetSdk = 35
-        versionCode = 100
-        versionName = "1.0"
+        versionCode = 110
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

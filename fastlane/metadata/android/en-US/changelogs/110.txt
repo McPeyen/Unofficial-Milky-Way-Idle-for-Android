@@ -1,0 +1,8 @@
+Milky Way Animated 0.14.1 has the animations that were missing.
+
+- Dragons gather their breath and breathe fire, ice or leaves
+- Lights in the sky show who Meteor Shower is about to hit
+- A pawn turns into its new piece in the middle of the fight
+- Stunned enemies lose the attack they were charging
+- Enemy abilities have their own icons
+- The script now updates itself from Greasy Fork

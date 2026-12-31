@@ -1,9 +1,11 @@
 # What's new in the Android app
 
-## Next version
+## Version 1.1, 31 December 2026
 
-Milky Way Animated 0.14.1. From this version on it updates itself from Greasy Fork, so you no longer wait for a new app. It still comes with the app, on by default, and works without a connection to Greasy Fork.
+Install it over 1.0. Your sign-in, scripts and settings stay. It includes Milky Way Animated 0.14.1.
 
+* Get new versions of Milky Way Animated without waiting for a new app. The app looks for them on Greasy Fork, as it does for your other scripts, and tells you when to reload. The script still comes with the app, on by default, and works without a connection to Greasy Fork.
+* Install Milky Way Animated from Greasy Fork inside the app and it updates the built-in script instead of adding a second one.
 * See dragons gather their breath and breathe fire, ice or leaves at one of you. Dragonbreath looked like a plain attack before.
 * See lights in the sky over everyone Meteor Shower is about to hit, and then the meteors.
 * Watch a pawn turn into a rook, knight or bishop in the middle of a fight.
