@@ -159,7 +159,8 @@ test('motion', { concurrency: 3 }, async (t) => {
             await g.tap('.mwa-more'); assert.ok(await g.box('#mwa-sheet .panel')); await g.back(); assert.equal(await none(g), true);
             await g.send('Emulation.setEmulatedMedia', { features: [] }); await g.settle(300); assert.equal(await health(), true);
             await g.configure({ mobileView: false }); await quiet('Classic View', link('milking'), link('combat')); await g.configure({ mobileView: true }); assert.equal(await health(), true);
-            await g.ev('__mwiApp.floating(true)'); await g.settle(400); await quiet('float'); await g.ev('__mwiApp.floating(false)'); await g.settle(400); assert.equal(await health(), true);
+            const turns = async (on) => { for (let i = 0; i < 20 && (await health()) !== on; i++) await g.settle(100); }; // the page looks for the floating window once a second
+            await g.ev('__mwiApp.floating(true)'); await turns(false); await g.settle(100); await quiet('float'); await g.ev('__mwiApp.floating(false)'); await turns(true); await g.settle(100); assert.equal(await health(), true);
             await g.goto('milking'); await left(g); assert.equal(await key(g), 'combat');
             for (const view of ['fold', 'tablet']) { await g.turn(view); await g.settle(300); assert.equal(await health(), false, view); }
         }),

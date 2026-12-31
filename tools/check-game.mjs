@@ -49,7 +49,7 @@ export function collect(file, source) {
             if (m[1] === indent) add(table.index + m.index + indent.length, 'message', m[2]);
         }
     }
-    for (const m of source.matchAll(/['"]([\w-]+_sprite)['"]/g)) add(m.index, 'sprite', m[1]);
+    for (const m of source.matchAll(/(?<!\.add\()['"]([\w-]+_sprite)['"]/g)) add(m.index, 'sprite', m[1]); // not the monster Jungle Sprite, whose drawing is added under its name
     for (const m of source.matchAll(/\blocalStorageUtil\b/g)) add(m.index, 'global', m[0]);
     for (const m of source.matchAll(/\b(?:util|localStorageUtil)\.(\w+)\s*\(/g)) add(m.index, 'global', m[1]);
     for (const m of source.matchAll(/\b(?:var|getPropertyValue)\(\s*['"]?(--[\w-]+)|(--color-[\w-]+)(?=:)/g)) {

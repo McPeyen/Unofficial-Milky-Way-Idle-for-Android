@@ -44,7 +44,7 @@ test('dispatch methods, callbacks and mapped selectors from the bundle', () => {
 
 test('messages, sprites, utility methods and game variables match complete names', () => {
     const refs = collect('mods/foo.js', `
-        onMessage("item_received", fn); sprite: 'trees_sprite'
+        onMessage("item_received", fn); sprite: 'trees_sprite'; Whole.add('jungle_sprite', {})
         window.localStorageUtil.getInitClientData()
         var(--color-blue-20) var(--mwa-x) --ink:#fff; color:var(--ink)
         style.getPropertyValue('--duration')
