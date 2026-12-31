@@ -43,9 +43,9 @@ The app and script are display only. They send nothing to the game server and ne
 
 **Milky Way Animated**
 - At the time of the audit, the only copies of the source were in the handover archive and a temporary folder. There was no git history.
-- The app carries an older copy (551 KB) than the newest build (638 KB). `tools/bundle-milky-way-animated.mjs` patches five places in it for phones.
+- The app carries the script's own phone build. `tools/bundle-milky-way-animated.mjs` checks it and copies it in.
 - It takes its art from the game's page at run time and cuts it into limbs there. That is worth keeping: it follows the game's updates, and no copied game art ends up in a public repo. So "proper assets in the app" means our own effects, not the game's pictures.
-- Greasy Fork allows 2 MB and forbids minified code. Size is fine. A few very long lines should be broken up before publishing.
+- Greasy Fork allows 2 MB and forbids minified code. The build is close to that since the enemies' portraits came in, so check its size before publishing.
 
 **Landscape** (measured on the Milky Way Animated test page with the game's real style sheet and our page code, not on a phone)
 
