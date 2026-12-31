@@ -1,6 +1,10 @@
 # What's new in the Android app
 
-## New
+## Version 0.70, 31 December 2026
+
+The first release since 0.60 in March. It includes Milky Way Animated 0.13.0.
+
+### New
 
 * Choose between **Classic View**, the game's own layout with its sidebar, and the new **Mobile View**. The app starts in Classic View and asks you once. You can change this in **Settings**, under **App**.
 * Mobile View puts the main controls within reach.
@@ -19,7 +23,7 @@
 * Open a character once to add their shortcut. Visit the game's character page to add them all. Hold the app icon and drag a shortcut to your home screen.
 * Keep watching in a floating window on phones that support picture in picture. Otherwise, the game page stops when you leave the app, and its connection closes after a minute.
 
-## Better
+### Better
 
 * Back closes open menus and panels before you leave the game. On the **App** tab, you can have it open your characters before it leaves the app.
 * The app tries to reopen your last character and retries if it loses the connection.
@@ -28,7 +32,7 @@
 * Open links to tools inside the app when an installed script also runs there.
 * Read damage numbers on enemies more easily and see more of your character on small skill pages.
 
-## Repaired
+### Repaired
 
 * Fighters stop attacking when the last enemy falls.
 * The game responds again after you leave the app and come back.

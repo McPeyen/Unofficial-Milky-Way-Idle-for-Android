@@ -10,7 +10,7 @@ Play [Milky Way Idle](https://www.milkywayidle.com/) on Android with your usual 
 2. Open the APK. If Android asks, allow your browser or file manager to install apps from this source. Choose **Install** and sign in on the game's own page.
 3. To update, leave the app installed. Download the newer APK from the same release page, open it and choose **Update**.
 
-The features below describe the next release. Check the notes on GitHub to see what's in your APK.
+This page describes version 0.70. **About** in **App settings** shows the version you have.
 
 ## Classic View and Mobile View
 

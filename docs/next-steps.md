@@ -2,9 +2,9 @@
 
 Written on 30 December 2026, after an audit of the app, Milky Way Animated and landscape mode.
 
-## State on 30 December 2026, evening
+## State on 31 December 2026
 
-The app changes are on the local branch `mobile-overhaul`. Nothing has been released. Milky Way Animated has its own [private repository](https://github.com/McPeyen/Milky-Way-Animated).
+The app changes are on `main` and go out as version 0.70. Milky Way Animated has its own [private repository](https://github.com/McPeyen/Milky-Way-Animated).
 
 | Milestone | State |
 |---|---|
@@ -13,7 +13,7 @@ The app changes are on the local branch `mobile-overhaul`. Nothing has been rele
 | 3. The new frame | Classic View is the default. A card offers Mobile View once. Tested on an Android 14 emulator. The user's second test and checks with the real Toolasha and MWITools are still due |
 | 4. Feel | Motion and vibration are in. Sound was in too and was taken out on 31 December 2026, on the user's wish. An hour of combat testing is still due |
 | 5. Beyond the window | The Characters widget and shortcuts need phone tests. Check battery use after an hour away. The floating window works, but fights ran at only 15 frames per second in the last test |
-| 6. Beta and release | README, store text, changelog and tester checklist are written. Waiting for the user's approval before the push and pre-release |
+| 6. Beta and release | README, store text, changelog and tester checklist are written. The user chose a full release, 0.70, instead of a beta week first |
 
 The game marks messages that follow a scripted click as automated. Only the player's own tap may trigger a request to the game server. `tools/bench/tap.test.mjs` checks this.
 
