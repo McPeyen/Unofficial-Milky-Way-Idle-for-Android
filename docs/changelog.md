@@ -1,5 +1,15 @@
 # What's new in the Android app
 
+## Next version
+
+Milky Way Animated 0.14.0.
+
+* See dragons gather their breath and breathe fire, ice or leaves at one of you. Dragonbreath looked like a plain attack before.
+* See lights in the sky over everyone Meteor Shower is about to hit, and then the meteors.
+* Watch a pawn turn into a rook, knight or bishop in the middle of a fight.
+* Stun or silence an enemy that is charging and its attack goes up in smoke.
+* Tell enemy abilities apart by their own icons.
+
 ## Version 1.0, 31 December 2026
 
 The first release since 0.60 in March. It includes Milky Way Animated 0.13.1. It is a new app with a new signature: it installs beside 0.60, and scripts and settings do not move over.

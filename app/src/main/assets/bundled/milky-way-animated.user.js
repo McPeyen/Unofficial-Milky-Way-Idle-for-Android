@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Milky Way Animated
 // @namespace    milky-way-animated
-// @version      0.13.1
+// @version      0.14.0
 // @description  Watch your character fight and work in Milky Way Idle, with their own gear, on small worlds that float in space. Display only: it never sends anything to the game server.
 // @author       McPeyen
 // @license      MIT
@@ -41,7 +41,7 @@
     'use strict';
     if (window.MilkyWayAnimated) return;
 
-    const VERSION = '0.13.1';
+    const VERSION = '0.14.0';
     const BUILD = 'app'; // build.mjs writes 'app' here for the Android app
     const PHONE = BUILD === 'app';
     const TAG = '[Milky Way Animated]';
@@ -299,11 +299,22 @@
             job.catch(() => images.delete(key));
             return job;
         }
+        /** The game has no icon for what only enemies do. These are ours, on 100×100, and the last one is for anything newer than this script. Should the game bring its own, that one is shown */
+        const OWN = {
+            dragonbreath
+                : '<path fill="#c5301c" d="M62 52C50 28 30 30 6 18C14 34 2 42 2 56C2 72 12 80 8 94C28 80 48 86 62 66Z"/><path fill="#ff7a1f" d="M62 54C50 36 34 38 16 31C22 42 11 48 11 57C11 68 19 73 18 83C32 72 48 76 62 64Z"/><path fill="#ffc145" d="M62 56C51 45 40 47 28 43C32 50 22 53 22 58C22 64 29 67 30 73C40 65 50 67 62 62Z"/><path fill="#ffe08a" d="M66 32C70 18 82 8 98 5C90 14 88 24 88 36Z"/><path fill="#45bd6c" d="M44 47C50 38 56 30 68 27C80 25 90 34 92 48L99 56L94 62L99 72L95 78V98H72C74 84 66 78 46 76L43 69L62 62Z"/><path fill="#1d7a52" d="M78 28C86 31 91 39 92 48L99 56L94 62L99 72L95 78V98H82C88 74 88 48 78 28Z"/><path fill="#fffbe0" d="M63 43L76 38L74 48Z"/><path fill="#14121f" d="M69 41L73 40L71 47Z"/>',
+            meteor_shower
+                : '<path fill="#c5301c" d="M97 3C76 10 52 22 30 40L18 60L38 82L60 70C76 50 90 28 97 3Z"/><path fill="#ff7a1f" d="M88 13C70 20 52 30 36 45L26 60L40 74L56 64C69 48 81 31 88 13Z"/><path fill="#ffc145" d="M76 26C62 33 52 40 42 50L36 62L42 68L52 60C62 48 70 38 76 26Z"/><path fill="#5b2a2a" d="M12 58L27 46L44 50L53 64L48 82L31 92L14 85L7 71Z"/><path fill="#8a4338" d="M12 58L27 46L44 50L34 62L22 66L14 85L7 71Z"/><path fill="#ff7a1f" d="M42 4L22 18L18 27L27 29L34 22ZM98 56L80 70L75 80L85 82L92 74Z"/><path fill="#5b2a2a" d="M17 20L25 22L26 31L17 34L12 27ZM74 72L83 74L84 84L75 87L69 80Z"/>',
+            promote
+                : '<path fill="#1c5fc0" d="M50 38C61 38 68 46 68 55C68 61 65 65 61 68L68 86H74V96H26V86H32L39 68C35 65 32 61 32 55C32 46 39 38 50 38Z"/><path fill="#3fa3f5" d="M50 38C61 38 68 46 68 55C68 61 62 64 54 66L58 86H64V96H26V86H32L39 68C35 65 32 61 32 55C32 46 39 38 50 38Z"/><path fill="#ffb52e" d="M28 32L24 8L38 18L50 2L62 18L76 8L72 32Z"/><path fill="#c67a10" d="M56 10L62 18L76 8L72 32H60Z"/><path fill="#ffe08a" d="M28 26H72V32H28Z"/>',
+            other: '<path fill="#c67a10" d="M50 6C54 38 62 46 94 50C62 54 54 62 50 94C46 62 38 54 6 50C38 46 46 38 50 6Z"/><path fill="#ffe08a" d="M50 20C53 42 58 47 80 50C58 53 53 58 50 80C47 58 42 53 20 50C42 47 47 42 50 20Z"/>'
+        };
         /** An icon for the page itself, straight from the game's sheet. box: the part of a 100×100 picture to show */
         function icon(kind, id, box) {
             const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use');
             if (box) { s.setAttribute('viewBox', box); u.setAttribute('width', '100'); u.setAttribute('height', '100'); } else { u.setAttribute('width', '100%'); u.setAttribute('height', '100%'); }
             s.setAttribute('aria-hidden', 'true'); s.append(u); url(kind).then((href) => u.setAttribute('href', href + '#' + id)).catch(() => {});
+            if (kind === 'abilities') text(kind).then((all) => { if (!symbol(all, id)) { s.setAttribute('viewBox', '0 0 100 100'); s.innerHTML = OWN[id] || OWN.other; } }).catch(() => {});
             return s;
         }
         return { get, icon };
@@ -1980,6 +1991,13 @@
             [0.66, { ra: 44, rr: 1, wd: 12, la: 124, lr: 0.98, lean: 10, dx: 4, dy: 1, sq: 0.94, glow: 0.4 }]
         ],
             { base: 'castUp', b: 'summon', heavy: 1, wind: { ra: -76, rr: 1.05, wd: -90, la: 256, lr: 1.05, dy: -4, sq: 1.04, glow: 1 }, loop: 'tremble' }),
+        // draws a deep breath, throws the head forward and holds it there for as long as the breath lasts
+        exhale: mv('cast', 1040, 250, [
+            [0.12, { ra: 118, rr: 0.8, wd: -96, la: 208, lr: 0.95, lean: -14, dx: -9, sq: 1.07, dy: -3, glow: 1 }],
+            [0.26, { ra: 20, rr: 1.1, wd: -24, la: 150, lr: 1.05, lean: 14, dx: 9, sq: 0.95, glow: 1 }],
+            [0.72, { ra: 16, rr: 1.08, wd: -20, la: 146, lr: 1.05, lean: 15, dx: 10, sq: 0.94, glow: 0.8 }]
+        ],
+            { base: 'cast', b: 'exhale', heavy: 1, wind: { ra: 112, rr: 0.8, wd: -92, la: 204, lr: 0.95, lean: -10, dx: -6, sq: 1.05, glow: 1 }, loop: 'swell' }),
         flick: mv('cast', 660, 178, [
             [0.14, { ra: -40, rr: 0.84, wd: -96, la: 118, lr: 0.74, lean: -7, dx: -4, dy: -2, glow: 1 }],
             [0.27, { ra: 62, rr: 1.12, wd: 40, la: 150, lr: 0.9, lean: 13, dx: 6, sq: 0.93, dy: 2, glow: 1 }],
@@ -2613,9 +2631,17 @@
         berserk: A('rage', 'buff', 'blood'), frenzy: A('flourish', 'buff', 'gold'), precision: A('focus', 'buff', 'gold', { aim: true }), toughness: A('stomp', 'buff', 'gold', { ground: true }),
         vampirism: A('crossArms', 'buff', 'blood'), elemental_affinity: A('spinWeave', 'buff', 'gold', { trio: true }), spike_shell: A('hunch', 'buff', 'gold', { spikes: true }),
         elusiveness: A('sidestep', 'buff', 'wind', { ghost: true }), retribution: A('parry', 'buff', 'gold'), insanity: A('twitch', 'buff', 'veil'),
-        invincible: A('titan', 'buff', 'water', { shell: true }), promote: A('salute', 'buff', 'gold'),
+        invincible: A('titan', 'buff', 'water', { shell: true }), promote: A('salute', 'buff', 'gold', { crown: true }),
         taunt: A('beckon', 'taunt', 'gold'), provoke: A('warcry', 'taunt', 'blood'),
+        // charge: drawn out over a long time, which a stun or a silence breaks off. own: in the colours of whoever breathes it
+        dragonbreath: A('exhale', 'breath', 'dragonbreath', { charge: 'breath', own: true }), meteor_shower: A('callDown', 'meteor', 'fire', { charge: 'sky', shower: true }),
     };
+    /** What a dragon breathes, one for each of its heads. Anybody else: plain dragonfire */
+    const BREATH = { sky_dragon: ['water'], evergreen_dragon: ['nature'], frostfire_dragon: ['ice', 'fire'] };
+    /** What the table says about an ability, in the colours of whoever uses it */
+    const castOf = (u, id) => { const ab = ABILITIES[id]; if (!ab || !ab.own) return ab; const breath = BREATH[tail(u.hrid)] || [ab.e]; return Object.assign({}, ab, { e: breath[0], breath }); };
+    /** How far somebody has got with an ability that is charged, 0..1. 0 for anything else they do */
+    const charged = (u, now) => { const ab = !u.auto && u.next && ABILITIES[u.next]; return ab && ab.charge && cfg.casts && readies(u) ? clamp((now - u.prepAt) / u.interval) : 0; };
     const SUPPORT = new Set(['heal', 'revive', 'aura', 'buff', 'taunt']);
 
     function autoAttack(unit) {
@@ -2642,7 +2668,7 @@
     /** An ability the table does not know yet (new content) still gets a sensible animation */
     function recipe(unit, abilityId, targets, healed) {
         if (!abilityId) return autoAttack(unit);
-        if (ABILITIES[abilityId]) return inKeeping(unit, ABILITIES[abilityId]);
+        if (ABILITIES[abilityId]) return inKeeping(unit, castOf(unit, abilityId));
         if (targets.length) {
             const a = Object.assign({}, autoAttack(unit), { big: 1.25 });
             if (a.e === 'steel') a.e = unit.style === 'ranged' ? 'wind' : 'blood';
@@ -2659,7 +2685,7 @@
         nature: ['#f1ffd9', '#a8ec76', '#45bd6c', '#1d7a52'], poison: ['#fbffd0', '#d3ec5c', '#8cba2c', '#4f7a1e'],
         smoke: ['#efeaff', '#b9b2d6', '#7b7399', '#45405c'], veil: ['#f6ecff', '#d2b4ff', '#9a6bf0', '#5a37b0'],
         life: ['#ffe9f1', '#ff9dbf', '#e8447d', '#8d1f52'], holy: ['#ffffff', '#d2ffe0', '#63e592', '#25a563'],
-        gold: ['#fffbe0', '#ffe08a', '#ffb52e', '#c67a10'],
+        gold: ['#fffbe0', '#ffe08a', '#ffb52e', '#c67a10'], dragonbreath: ['#fffbe0', '#ffcf5a', '#a457e8', '#4f22a0'],
     };
     for (const [lv, col] of TIERS) COLORS['lit_' + lv] = col; HUES.forEach((h, i) => { COLORS['lit' + i] = prism(h); }); // the colours of enhanced weapons
     const POWER = { low: { n: 0.5, size: 0.86, shake: 0.5 }, normal: { n: 1, size: 1, shake: 1 }, high: { n: 1.7, size: 1.2, shake: 1.6 } };
@@ -2729,7 +2755,7 @@
     const FROM_FLAG = { isStunned: 'stunned', isBlinded: 'blinded', isSilenced: 'silenced' };
     /** Debuffs by kind, for anything the table above does not name: [status, sign that makes it bad for the enemy] */
     const FROM_BUFF = {
-        armor: ['sundered', -1], damage_taken: ['sundered', 1], water_resistance: ['corroded', -1], nature_resistance: ['corroded', -1], fire_resistance: ['corroded', -1],
+        armor: ['sundered', -1], damage_taken: ['sundered', 1], water_resistance: ['corroded', -1], nature_resistance: ['corroded', -1], fire_resistance: ['corroded', -1], dragonbreath_resistance: ['corroded', -1],
         accuracy: ['smoked', -1], evasion: ['smoked', -1], attack_speed: ['chilled', -1], cast_speed: ['chilled', -1], damage: ['weakened', -1], physical_amplify: ['weakened', -1], curse: ['cursed', 1],
     };
     const Status = {
@@ -2764,7 +2790,7 @@
         /** An ability has landed */
         landed(u, id) {
             const rule = GameData.ability(id), set = Object.assign({}, INFLICTS[id]);
-            if (rule && rule.dot && !Object.keys(set).some((k) => OVER_TIME[k])) set[rule.type === 'fire' ? 'burning' : rule.type === 'nature' ? 'corroded' : 'bleeding'] = rule.dot;
+            if (rule && rule.dot && !Object.keys(set).some((k) => OVER_TIME[k])) set[/^(fire|dragonbreath)$/.test(rule.type) ? 'burning' : rule.type === 'nature' ? 'corroded' : 'bleeding'] = rule.dot;
             for (const [key, s] of Object.entries(set)) Status.on(u, key, 1000 * ((rule && (OVER_TIME[key] ? rule.dot : rule.buff)) || s));
         },
         /** Flags and buff lists sent with a unit. d may be a full unit or a battle update */
@@ -3219,7 +3245,7 @@
         /** Of a wave along the ground, which gathers speed: when it sets out and how long it takes at most. gets: when it is so far, front: how far it is by then */
         const WAVE = { blast: [50, 330], surge: [80, 310], taunt: [70, 440] }, gets = (kind, d) => WAVE[kind][0] + WAVE[kind][1] * (1 - Math.exp(-Math.max(0, d) / 480)), front = (kind, age) => -480 * Math.log(1 - clamp((age - WAVE[kind][0]) / WAVE[kind][1], 0, 0.99));
         /** A flare climbs into the sky before its meteor falls out of it. What is drained flows home */
-        const climb = (d) => clamp(d / 1.5, 200, 300), FALL = 350, SIP = 440;
+        const climb = (d) => clamp(d / 1.5, 200, 300), FALL = 350, SIP = 440, BLOW = 540; // BLOW: for how long a breath goes on
         /** ms from letting go to landing */
         function eta(kind, from, to) {
             if (WAVE[kind]) return gets(kind, from && to ? Math.abs(to.x - from.x) / (to.u || 1) : 0); const d = from && to ? far(from, to) / (to.u || 1) : 0;
@@ -3234,6 +3260,8 @@
                 return 240;
                 case 'meteor':
                 return climb(d) + FALL;
+                case 'breath':
+                return clamp(d / 2.2, 120, 260);
                 case 'spring':
                 case 'vines':
                 case 'cloud':
@@ -3282,6 +3310,19 @@
             }
             out.lift = Math.min(out.lift, 260 * t.p.u); return out;
         }
+        /** What flies past somebody who stands nearer to us is behind them for that stretch: drawn once in either layer, each time only the part that belongs there */
+        function past(c, hide, side) {
+            if (!hide.length) return;
+            c.beginPath();
+            if (side) c.rect(-1e4, -1e4, 2e4, 2e4);
+            const lap = side ? 0 : 1; for (const [x0, x1] of hide) c.rect(x0 - lap, -1e4, x1 - x0 + 2 * lap, 2e4); // the two parts lap over by a hair, or a seam would show
+            c.clip('evenodd');
+        }
+        /** Where in the sky a meteor breaks through that is to fall on somebody: over all of their side, though never out of sight */
+        function overhead(a, dir) {
+            const f = foot(a), u = f.u, sky = Math.min(f.y, ...(a.unit.isPlayer ? battle.players : battle.monsters).filter((v) => Stage.placed(v) && v.actor.live).map((v) => foot(v.actor).y));
+            return [f.x - dir * 94 * u, Math.max(sky - 262 * u, Stage.pad - 6 * u)];
+        }
         /** Send something from a to b on a bow, after the target if that one moves. draw(c, tail, x, y, angle, q, age, gone, side, at), at(q): any place on its way. miss: it sails past */
         function flight(from, t, lift, ms, dir, draw, o = {}) {
             const way = between(from, t), u = t.p.u, a = [from.x, from.y],
@@ -3290,12 +3331,7 @@
                 after = o.after || 130, go = t.a ? ride(t.a) : null;
             const now = () => { const d = go && go(); return d && (d[0] || d[1]) ? P.map(([x, y], i) => { const w = Math.pow(i / (P.length - 1), 1.4); return [x + d[0] * w, y + d[1] * w]; }) : P; };
             add(way.hide.length ? 2 : 1, o.wait || 0, all + after, (c, q0, age, side) => {
-                if (way.hide.length) {
-                    c.beginPath();
-                    if (side) c.rect(-1e4, -1e4, 2e4, 2e4);
-                    for (const [x0, x1] of way.hide) c.rect(x0, -1e4, x1 - x0, 2e4);
-                    c.clip('evenodd');
-                }
+                past(c, way.hide, side);
                 const q = clamp(age / all), gone = clamp((age - all) / after), len = (o.len || 0.34) * (1 - gone), W = now(),
                     [x, y, ang] = onto(W, q);
                 draw(c, len > 0.01 ? tailOf(W, q, Math.min(len, q)) : null, x, y, ang, q, age, gone, side, (v) => onto(W, v));
@@ -3406,6 +3442,45 @@
                     ms: [420, 620], s: [4.8, 7.6], r: [0, 12], flat: 0.5, shape: 'chip', cols: ['#ffffff', '#8b8db4', '#565981', '#33355a'],
                     floor: f.y + 2 * u
                 });
+        }
+        /** Smaller stones that come down round the one that hits. up: when the sky opens */
+        function hail(a, up, dir, cols) {
+            const f = foot(a), u = f.u; [[-150, -44, 6], [40, 41, 9], [150, -20, -8], [250, 24, 12]].forEach(([wait, x, y], i) => {
+                const X = f.x + x * rnd(0.85, 1.2) * u, Y = f.y + y * u, r = rnd(4.6, 6.4) * u * size(), at = Math.max(0, up + wait), fall = 290;
+                add(y > 0 ? 1 : 0, at, fall, (c, q, age) => {
+                    const e = q * q * 0.5 + q * 0.5, px = lerp(X - dir * 72 * u, X, e), py = lerp(Y - 200 * u, Y - 3 * u, e), l = 40 * u * e, n = Math.hypot(72, 200);
+                    comet(c, l > 4 * u ? rand(8, (j) => [px - (dir * 72 / n) * l * (j / 7), py - (200 / n) * l * (j / 7)]) : null, px, py, r, cols, age, 0, 0.5); stamp(c, S.chip, px, py, r * 0.72, age * 0.01 + i, '#5b2a2a');
+                }, a);
+                FX.later(at + fall, () => {
+                    hoop(X, Y, 17, 4.4, cols[1], 260, 0, 0, u, 0.3); add(y > 0 ? 1 : 0, 0, 200, (c, q) => spikes(c, X, Y - 4 * u, 17 * u, SHARDS, q, cols));
+                    spray(3, { x: X, y: Y, u, v: [70, 150], dir: -Math.PI / 2, arc: 0.8, g: 460, drag: 0.8, ms: [320, 480], s: [3, 4.8], shape: ['chip', 'ember'], cols: ['#ffffff', '#c98a6a', '#8a4338', '#5b2a2a'], floor: Y + 2 * u });
+                });
+            });
+        }
+        const CROWN = new Path2D('M-1 .55L-1.12 -.55L-.52 -.05L0 -.95L.52 -.05L1.12 -.55L1 .55Z'), CROWN2 = new Path2D('M.12 -.72L.52 -.05L1.12 -.55L1 .55H.3Z');
+        /** A crown comes down on somebody in a shaft of light */
+        function crown(a, cols) {
+            add(0, 0, 900, (c, q) => {
+                const f = foot(a), u = f.u, w = 27 * u * outBack(clamp(q * 5)) * (1 - ramp(q, 0.6, 1)), top = spot(a, 0, 0).y - 44 * u;
+                if (w < 1) return;
+                for (const [col, k, al] of [[cols[2], 1, 0.26], [cols[1], 0.62, 0.34]]) {
+                    c.globalAlpha = al;
+                    c.fillStyle = col;
+                    c.beginPath();
+                    c.moveTo(f.x - w * k * 0.8, top);
+                    c.lineTo(f.x + w * k * 0.8, top);
+                    c.lineTo(f.x + w * k, f.y);
+                    c.ellipse(f.x, f.y, w * k, w * k * 0.28, 0, 0, Math.PI);
+                    c.closePath();
+                    c.fill();
+                }
+            }, null, a);
+            add(1, 90, 860, (c, q, age) => {
+                const p = spot(a, 0, 0), u = p.u, s = 11 * u * Math.min(1, q * 8) * (1 - ramp(q, 0.8, 1)); if (s < 1 || !a.seat) return;
+                const y = Math.max(p.y - 9 * u, a.seat.y + (a.unit.brim || -99) + 11 * u) - 40 * u * (1 - outBack(clamp(q * 3))); // on the head, and never behind the bars above it
+                halo(c, p.x, y, s * 1.9, cols[2], 1); stamp(c, CROWN, p.x, y, s, 0, cols[2]); stamp(c, CROWN2, p.x, y, s, 0, cols[3]); c.fillStyle = cols[1]; c.fillRect(p.x - s, y + s * 0.3, s * 2, s * 0.25);
+                const v = clamp((age - 330) / 260); if (v > 0 && v < 1) stamp(c, S.star, p.x + s * 0.55, y - s * 0.5, s * 0.8 * Math.sin(Math.PI * v), v, '#ffffff');
+            }, null, a);
         }
         const pool = (a, r, w, col, ms, wait = 0) => { const f = foot(a); hoop(f.x, f.y, r, w, col, ms, 0, wait, f.u, 0.3, a); };
         /** Armour giving way: a shield that splits, beside the head, on the side away from the enemy */
@@ -4072,9 +4147,8 @@
             },
             meteor(from, T, o, dir) { // all of them set out from the same height above the upper row, though never out of sight; a lower one just has further to fall, and starts no further back
                 const cols = COLORS.fire; T.forEach((t, n) => {
-                    const sky = Math.min(foot(t.a).y, ...(t.u.isPlayer ? battle.players : battle.monsters).filter((v) => Stage.placed(v) && v.actor.live).map((v) => foot(v.actor).y));
-                    const f = foot(t.a), u = f.u, ms = when('meteor', from, t), up = ms - FALL, sy = Math.max(sky - 262 * u, Stage.pad - 6 * u),
-                        sx = f.x - dir * 94 * u, r = 15 * u * size(), a = Math.atan2(f.y - 16 * u - sy, f.x - sx),
+                    const [sx, sy] = overhead(t.a, dir), f = foot(t.a), u = f.u, ms = when('meteor', from, t), up = ms - FALL,
+                        r = 15 * u * size(), a = Math.atan2(f.y - 16 * u - sy, f.x - sx),
                         all = Math.hypot(f.y - 16 * u - sy, f.x - sx);
                     FX.sink(t.u, ms + 420);
                     FX.sink(o.caster.u, up + 120);
@@ -4110,6 +4184,7 @@
                             c.fillStyle = col; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill();
                         }
                     }, t.a);
+                    if (o.shower) hail(t.a, up, dir, cols);
                     FX.later(ms, () => {
                         const g = foot(t.a);
                         FX.shake(n ? 3 : 5);
@@ -4119,6 +4194,67 @@
                         scorch(t.a, 38);
                         boom(t.a, { x: g.x, y: g.y - 30 * u, u }, 46 * size(), cols);
                         if (!t.miss) strike(t.a, t.a.centre(), { kind: 'fire', cols, k: 1.15, crit: t.crit, soft: true });
+                    });
+                });
+            },
+            breath(from, T, o, dir) { // out of the mouth, wider and wider, until it breaks on whoever it is meant for. Two heads breathe at once, and their breaths wind round each other
+                const me = o.caster.a, kinds = o.breath || [o.e], mouth = (i) => { const M = me.maws || [me.origin()]; return M[Math.min(i, M.length - 1)]; };
+                T.forEach((t) => {
+                    const u = t.p.u, ms = when('breath', from, t), all = ms + BLOW, way = between(from, t), end = { x: t.p.x, y: t.p.y };
+                    FX.sink(t.u, all); if (t.miss) { const w = (girth(t.a) + 10) * u; way.hide.push([t.p.x - w - (dir < 0 ? 18 * u : 0), t.p.x + w + (dir > 0 ? 18 * u : 0)]); } // whoever got out of the way is in front of it
+                    kinds.forEach((e, i) => {
+                        const cols = COLORS[e], twin = kinds.length > 1, k = (twin ? 0.8 : 1) * size(), first = mouth(i), many2 = Math.round(16 + 9 * power().n), mix = (n) => { const x = Math.sin(n * 91.7 + i * 13.1) * 43758.5453; return x - Math.floor(x); };
+                        add(1, 0, 190, (c, q) => { const p = mouth(i); spikes(c, p.x, p.y, 27 * p.u * k, SHARDS, q, cols); });
+                        add(way.hide.length ? 2 : 1, 0, all + 140, (c, q0, age, side) => {
+                            const a = mouth(i), g = t.a.seat && !t.miss ? t.a.centre() : end, b = t.miss ? [g.x + dir * 88 * u, g.y - 26 * u] : [g.x, g.y];
+                            past(c, way.hide, side);
+                            const head = outSine(clamp(age / ms)), from0 = outSine(clamp((age - BLOW) / (ms + 140))), dx = b[0] - a.x, dy = b[1] - a.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+                            if (head - from0 < 0.03) return;
+                            /** The middle of it, so far on: it whips a little, more the further out */
+                            const at = (v) => {
+                                const s = Math.sin(v * 7 - age * 0.021 + i * 2) * 4.5 * v * u + (
+                                    twin
+                                    ? Math.sin(v * TAU * 0.9 + age * 0.011 + i * Math.PI) * 9 * Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.05)) * u
+                                    : 0
+                                ) - Math.sin(Math.PI * v) * way.lift * 0.5;
+                                return [a.x + dx * v + nx * s, a.y + dy * v + ny * s];
+                            };
+                            const calm = 1 - ramp(age, BLOW - 60, all + 140), wide = (v) => (2.4 + 24 * Math.pow(Math.min(1, v), 0.85)) * u * k * (0.4 + 0.6 * calm);
+                            /** One tone of it: a core that widens, and tongues of fire that run along it and lick out forward and to both sides. The hotter the tone, the sooner it has burnt out. f: how much of the width it fills, burn: what is left of it at the far end */
+                            const flow = Math.atan2(dy, dx), tone = (col, f, burn) => {
+                                const hot = (v) => Math.max(0, 1 - (1 - burn) * v);
+                                band(c, rand(16, (j) => at(lerp(from0, head, j / 15))), (q) => { const v = lerp(from0, head, q); return wide(v) * 0.7 * f * hot(v) * Math.min(1, 0.4 + q * 5) * (1 - ramp(q, 0.7, 1)); }, col);
+                                c.fillStyle = col; c.beginPath();
+                                for (let j = 0; j < many2; j++) {
+                                    const raw = age / 300 + j / many2, id = Math.floor(raw) * 37 + j, v = raw - Math.floor(raw); if (v < from0 || v > head) continue;
+                                    const w = wide(v), z = f * hot(v) * Math.min(1, v * 7) * (1 - 0.65 * ramp(v, 0.8, 1)), b = w * (0.34 + 0.16 * mix(id)) * z, side = j % 3 - 1; if (b < 0.6) continue;
+                                    const L = (w * (1.35 + 0.9 * mix(id + 3)) + 7 * u) * z,
+                                        an = flow + side * (0.16 + 0.34 * mix(id + 7)) + Math.sin(age * 0.02 + id) * 0.1, ux = Math.cos(an),
+                                        uy = Math.sin(an), [X, Y] = at(v), d = side * w * (0.3 + 0.24 * mix(id + 5)), x = X + nx * d, y = Y + ny * d;
+                                    c.moveTo(x - uy * b, y + ux * b);
+                                    c.quadraticCurveTo(x - uy * b * 0.9 + ux * L * 0.55, y + ux * b * 0.9 + uy * L * 0.55, x + ux * L, y + uy * L);
+                                    c.quadraticCurveTo(x + uy * b * 0.7 + ux * L * 0.4, y - ux * b * 0.7 + uy * L * 0.4, x + uy * b, y - ux * b);
+                                    c.quadraticCurveTo(x - ux * b * 1.3, y - uy * b * 1.3, x - uy * b, y + ux * b);
+                                }
+                                c.fill();
+                            };
+                            tone(cols[3], 1.12, 1); tone(cols[2], 0.92, 0.86); tone(cols[1], 0.66, 0.42); tone(cols[0], 0.4, -0.35);
+                        });
+                        const piece = PARTICLE[e] || (e === 'ice' ? 'shard' : 'ember'), ang = Math.atan2(end.y - first.y, end.x - first.x);
+                        for (let j = 1; j < 6; j++)
+                            spray(2, {
+                                x: lerp(first.x, end.x, j / 6), y: lerp(first.y, end.y, j / 6), u, wait: ms * (j / 6) + 40, over: BLOW * 0.8,
+                                v: [60, 170], dir: ang, arc: 0.8, r: [2, 12], ms: [260, 460], s: [2.8, 4.8], shape: piece, cols,
+                                g: piece === 'ember' ? -50 : 160, drag: 2
+                            });
+                        if (t.miss) return;
+                        FX.later(ms, () => {
+                            const p = t.a.centre();
+                            if (!i) { FX.shake(4); pool(t.a, 58, 9, cols[1], 380); scorch(t.a, 32); }
+                            fires(t.a, twin ? 6 : 10, 26 + 9 * i, 40, BLOW + 120, 30, cols);
+                            strike(t.a, p, { kind: { water: 'water', nature: 'nature', ice: 'ice' }[e] || 'fire', cols, dir: ang, k: 1.05 * k, crit: t.crit && !i, soft: true });
+                            spray(8, { on: t.a, x: p.x, y: p.y, u, over: BLOW * 0.75, v: [120, 260], dir: ang, arc: 1.2, r: [10, 22], ms: [280, 480], s: [3.2, 5.6], shape: piece, cols, g: piece === 'ember' ? -40 : 220, drag: 2.2 });
+                        });
                     });
                 });
             },
@@ -4205,6 +4341,7 @@
                 if (o.aim) lock(a, cols, null, 560, 15, 290);
                 if (o.shell) shell(a, cols);
                 if (o.ground) { cracks(a, 0.7, cols); pool(a, 54, 8, cols[1], 380); plates(a); }
+                if (o.crown) crown(a, cols);
                 if (o.trio) trio(a);
                 if (o.spikes) thorns(a, cols);
                 if (o.ghost) FX.whiff(me.p, dir);
@@ -4605,9 +4742,25 @@
             } }, null, a); FX.later(700, () => { const p = a.centre(); hoop(p.x, p.y, 36, 7, '#dde2f8', 260, 1, 0, p.u, 1, a); });
         }
 
+        /** What had been drawn in for so long comes to nothing: a cough of smoke, and a few sparks that drop */
+        FX.fizzle = (a, cols) => {
+            if (!cfg.fx || !a.seat) return;
+            const way = a.unit.isPlayer ? 1 : -1; for (const p of a.maws || [a.origin()]) {
+                add(1, 0, 180, (c, q) => spikes(c, p.x, p.y, 20 * p.u, SHARDS, q, cols));
+                [[0, 9, 7.4], [110, 3, 5.6], [230, 14, 6.4], [360, 7, 4.6]].forEach(([wait, x, r]) => add(1, wait, 700, (c, q) => tuft(c, p.x + way * (x + 8 * q) * p.u, p.y - (4 + 40 * outCubic(q)) * p.u, r * p.u * Math.min(1, q * 6) * (1 - ramp(q, 0.55, 1)), SOOT, p.u), a));
+                spray(5, { on: a, x: p.x, y: p.y, u: p.u, v: [40, 110], arc: 1.3, ms: [360, 560], s: [2.8, 4.4], shape: 'ember', cols, g: 380, drag: 1 });
+            }
+        };
+        /** A pawn has become another piece: it stands there in a burst of light */
+        FX.promoted = (a) => {
+            if (!cfg.fx || !a.seat) return; const cols = COLORS.gold, p = a.centre();
+            add(0, 0, 420, (c, q) => { const m = a.centre(); spikes(c, m.x, m.y, 78 * m.u * size(), BURST, q, cols, 0.13); }); hoop(p.x, p.y, 52, 7, cols[1], 400, 1, 0, p.u, 1, a);
+            pool(a, 58, 8, cols[1], 420); crown(a, cols); rise(a, cols, 6, 820); a.glint([1, 0.96, 0.8], 260, 0.95);
+            spray(14, { on: a, x: p.x, y: p.y, u: p.u, r: [18, 30], v: [90, 220], ms: [420, 760], s: [3, 5.4], shape: 'star', cols, drag: 2.6, g: 60 });
+        };
         FX.eta = (kind, from, to) => (cfg.fx ? eta(kind, from, to) : 0);
         FX.play = (kind, from, targets, o, dir) => { if (!cfg.fx || !from) return; const run = CASTS[kind]; if (run) run(from, targets, o, dir); if (!SUPPORT.has(kind)) for (const t of targets) if (t.miss && /^(claw|arc|thrust|slam|bash)$/.test(kind)) FX.whiff(t.p, dir); };
-        Object.assign(FX.kit, { water, boom, tangle, puffs, swirl, seal, ribbon, rise, fires, comet, arrow, flight, crystal, pool, CASTS });
+        Object.assign(FX.kit, { water, boom, tangle, puffs, swirl, seal, ribbon, rise, fires, comet, arrow, flight, crystal, pool, overhead, CASTS });
     })();
 
     // ───────────────────────── where enemies have their eyes ─────────────────────────
@@ -4844,16 +4997,14 @@
         const FIVE = (() => { const p = new Path2D(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.46 : 1, a = -Math.PI / 2 + (i / 10) * TAU; if (i) p.lineTo(Math.cos(a) * r, Math.sin(a) * r); else p.moveTo(Math.cos(a) * r, Math.sin(a) * r); } p.closePath(); return p; })();
         const five = (c, x, y, s, r, col) => stamp(c, FIVE, x, y, s, r, col);
 
+        const PIECES = { fire: 'ember', water: 'drop', ice: 'shard', nature: 'leaf', poison: 'dot', holy: 'plus', veil: 'moon', life: 'dot', smoke: 'puff', dragonbreath: 'ember' };
         /** A spell gathering where it will leave from: a core that grows while bits of its element are drawn in */
         function gather(c, a, now, k, e, p, side) {
             const cols = COLORS[e];
             if (!cols || !side) return;
             const q = a.origin(), u = q.u, r = (2.4 + 4.6 * smooth(clamp((p - 0.12) / 0.8))) * u * k * power().size,
                 beat = 1 + 0.1 * Math.sin(now * 0.017), eye = a.eyes[0], face = a.skin((eye[0] + eye[2]) / 2, (eye[1] + eye[3]) / 2),
-                off = Math.atan2(q.y - face.y, q.x - face.x) /* they come in from the side away from the face */,
-                piece = {
-                    fire: 'ember', water: 'drop', ice: 'shard', nature: 'leaf', poison: 'dot', holy: 'plus', veil: 'moon', life: 'dot', smoke: 'puff'
-                }[e] || 'star';
+                off = Math.atan2(q.y - face.y, q.x - face.x) /* they come in from the side away from the face */, piece = PIECES[e] || 'star';
             halo(c, q.x, q.y, r * 2.7 * beat, cols[2], 1.1);
             if (cfg.bits !== false)
                 for (let i = 0; i < 5; i++) {
@@ -4877,6 +5028,34 @@
                     );
                 }
             FX.kit.water(c, q.x, y, r, now, cols, sag);
+        }
+        /** A great breath: fire gathers in the mouth, licks out of it and gets too large for it, while bits of it are drawn in from the front. e: one for each head */
+        function inhale(c, a, now, k, l, side) {
+            const full = smooth(clamp(l.p)), M = a.maws || [a.origin()], last = ramp(l.left, 0, 420), rest = (e) => PIECES[e] || 'ember';
+            M.forEach((m, i) => {
+                const e = l.breath[Math.min(i, l.breath.length - 1)], cols = COLORS[e], u = m.u,
+                    r = (2.6 + 8.4 * full) * u * k * power().size * (M.length > 1 ? 0.84 : 1) * (
+                        1 + (0.05 + 0.09 * full) * Math.sin(now * (0.014 + 0.02 * full) + i * 2)
+                    ),
+                    dir = a.unit.isPlayer ? 1 : -1, x = m.x + dir * r * 0.55, y = m.y;
+                if (!side) { halo(c, x, y, r * 3.4, cols[2], 1.1); return; }
+                if (cfg.bits !== false)
+                    for (let j = 0; j < 7; j++) { // out of the air before it, faster and faster
+                        const [v, id] = loop(now, lerp(980, 520, full), j, 7, 1 + i), d = (1 - v * v) * (26 + 26 * full) * u, an = (hash(id) - 0.5) * 2.1; PIECE[rest(e)](c, x + dir * Math.cos(an) * d, y + Math.sin(an) * d, 3.2 * u * k * Math.sin(Math.PI * Math.pow(v, 0.7)), an + v * 3, cols);
+                    }
+                if (full > 0.3) for (const [off, s] of [[-0.62, 0], [0.62, 4]]) { const h = r * (1.1 + 1.5 * ramp(full, 0.3, 1)); tongue(c, x + off * r, y + r * 0.1, h * 0.34, h, now, s + i, cols); } // it can hardly be held in
+                stamp(c, S.dot, x, y, r * 1.12, 0, cols[3]); stamp(c, S.dot, x, y, r * 0.95, 0, cols[2]); stamp(c, S.dot, x - dir * r * 0.08, y - r * 0.08, r * 0.66, 0, cols[1]); stamp(c, S.dot, x - dir * r * 0.12, y - r * 0.12, r * 0.36, 0, cols[0]);
+                if (last < 1) { const q = 1 - last; ring(c, x, y, r * (3.4 - 2.2 * q), r * (3.4 - 2.2 * q), 2.4 * u * q, cols[1]); } // and now
+            });
+        }
+        /** The sky answers whoever calls meteors down: over each of those they are meant for a light grows where one will break through */
+        function omen(c, a, now, k, l) {
+            const cols = COLORS[l.e], dir = a.unit.isPlayer ? 1 : -1, g = ramp(l.p, 0.25, 1) * k; if (g < 0.05) return;
+            (a.unit.isPlayer ? battle.monsters : battle.players).forEach((v, i) => {
+                if (v.hp <= 0 || !Stage.placed(v) || !v.actor.live) return; const [x, y0] = FX.kit.overhead(v.actor, dir), u = v.actor.u, y = Math.max(y0, Stage.pad + 27 * u), s = (4 + 9 * g) * u * (1 + 0.16 * Math.sin(now * 0.013 + i * 1.9));
+                halo(c, x, y, s * 2.1, cols[2], 1.1 * g); stamp(c, S.star, x, y, s * 1.35 * g, now * 0.0016 + i, cols[2]); stamp(c, S.star, x, y, s * 0.8 * g, now * 0.0016 + i, cols[0]);
+                if (cfg.bits !== false) for (let j = 0; j < 2; j++) { const [q, id] = loop(now, 1300, j, 2, i * 7 + 3); PIECE.ember(c, x + (dir * q * 30 + (hash(id) - 0.5) * 26) * u, y + (8 + q * 70) * u, 3 * u * g * Math.sin(Math.PI * q), q * 3, cols); }
+            });
         }
         /** The ground lights up under somebody casting */
         function circle(c, a, now, k, e) {
@@ -4948,17 +5127,19 @@
         /** The light of what somebody is getting ready. Once they do not go on with it, it fades where it is. Otherwise it stays with the hand until that lets it go */
         function readied(c, now, u, side, a) {
             if (a.body.track) { if (!a.lit || a.lit.glint || !(a.t < a.letGo)) { a.lit = null; a.dark = now; return; } a.lit.at = now; }
-            const ab = !a.body.track && cfg.casts && readies(u) && !u.auto && ABILITIES[u.next], mv = ab && MOVES[ab.m];
+            const ab = !a.body.track && cfg.casts && readies(u) && !u.auto && castOf(u, u.next), mv = ab && MOVES[ab.m];
             if (mv) {
                 const p = clamp((now - u.prepAt) / u.interval), left = u.interval * (1 - p), spell = mv.t === 'cast' || mv.t === 'pray', glint = a.rig && mv.t === 'melee';
                 const come = smooth(clamp((now - (a.dark || 0)) / 320)); // the next one comes up softly, however far it has got behind the last move
-                const k = spell || (mv.t === 'shoot' && COLORS[ab.e] && ab.e !== 'wind') ? come * smooth(clamp((p - (a.rig ? 0.1 : 0.35)) / 0.3)) : glint && left <= 210 ? 1 : 0;
-                if (k > 0 && (!a.lit || k >= waning(a.lit, now))) a.lit = { k, p, left, spell, glint, ball: ab.ball, e: ab.e, at: now };
+                const k = spell || (mv.t === 'shoot' && COLORS[ab.e] && ab.e !== 'wind') ? come * smooth(clamp((p - (ab.charge ? 0.03 : a.rig ? 0.1 : 0.35)) / (ab.charge ? 0.12 : 0.3))) : glint && left <= 210 ? 1 : 0;
+                if (k > 0 && (!a.lit || k >= waning(a.lit, now))) a.lit = { k, p, left, spell, glint, ball: ab.ball, e: ab.e, charge: ab.charge, breath: ab.breath, at: now };
             }
             const l = a.lit, k = l ? waning(l, now) : 0; if (k <= 0.02) return;
             if (l.glint) { if (side) gleam(c, a, l.left, l.e, k); return; }
             if (!side && l.spell) circle(c, a, now, k, l.e);
-            const grown = 1 + 0.36 * FX.force(a); // the better the staff, the larger the light on it
+            if (l.charge === 'breath') { inhale(c, a, now, k, l, side); return; }
+            if (l.charge === 'sky' && side) omen(c, a, now, k, l);
+            const grown = (l.charge ? 1.55 : 1) + 0.36 * FX.force(a); // the better the staff, the larger the light on it
             if (l.ball) ball(c, a, now, k * grown, l.e, l.p, side); else gather(c, a, now, k * (l.spell ? 1 : 0.62) * grown, l.e, l.p, side);
         }
         /** How bright such a light still is */
@@ -5985,8 +6166,17 @@
             [0.4, beast({ x: -6, r: -10, sx: 1.07, sy: 1.02, b: -7 })], [0.52, beast({ x: -7, y: -1, r: -14, sx: 1.13, sy: 1.07, b: -11 })],
             [0.76, beast({ x: -2, r: -3, sx: 1.02 })], [1, beast()]
         ] },
+        exhale: { k: [
+            [0.12, beast({ x: 7, y: -1, r: 15, sx: 0.98, sy: 1.08, b: 13 })], [0.25, beast({ x: -7, r: -11, sx: 1.06, sy: 0.97, b: -15 })],
+            [0.42, beast({ x: -5.6, r: -9, sx: 1.04, sy: 0.98, b: -12 })], [0.56, beast({ x: -7, r: -11.5, sx: 1.05, sy: 0.97, b: -14.5 })],
+            [0.72, beast({ x: -5, r: -8, sx: 1.03, sy: 0.98, b: -10 })], [1, beast()]
+        ] },
         hop: { k: [[0.15, beast({ sx: 1.08, sy: 0.89 })], [0.36, beast({ y: -9, sx: 0.95, sy: 1.09 })], [0.62, beast({ sx: 1.07, sy: 0.92 })], [0.8, beast({ sx: 0.99, sy: 1.02 })], [1, beast()]] },
     };
+    /** The moves that stay where they are: what counts happens in their second pose */
+    const ON_THE_SPOT = /^(cast|summon|roar|hop|exhale)$/;
+    /** Where a breath comes out, a mouth for each head, in units of the game's own 100×100 picture */
+    const MAWS = { sky_dragon: [[3, 83]], evergreen_dragon: [[3, 45.5]], frostfire_dragon: [[3, 43], [13.5, 38]], elder_dragon: [[3.5, 41.5]] };
     /** Those that hang in the air: how far their wings close, how many beats a second, how much they bob */
     const AIRBORNE = {
         fly: [0, 0, 2.2], butterjerry: [0, 0, 2.6], luna_empress: [0.22, 1.7, 2.8], trial_dragonfly: [0, 0, 2.2], trial_firefly: [0, 0, 2.4], trial_wasp: [0, 0, 2], abyssal_imp: [0.14, 2.4, 2.6], sky_dragon: [0.13, 1.5, 2.6],
@@ -6084,7 +6274,7 @@
         grip() { this.gripAt = performance.now(); }
         strike(name, far) {
             const mv = MOVES[name] || MOVES.slash, kind = (cfg.casts && mv.b) || { melee: 'lunge', shoot: 'cast', cast: 'cast' }[mv.t] || 'hop', how = BEAST_MOVES[kind] || BEAST_MOVES.lunge, ms = clamp(this.unit.interval ? this.unit.interval * 0.92 : mv.ms, 260, Math.max(600, mv.ms));
-            const at = how.k[/^(cast|summon|roar|hop)$/.test(kind) ? 1 : 2][0], hit = clamp(at * ms, 110, 300), late = far ? clamp(50 + far * 0.24, 70, Math.min(190, (this.unit.interval || 2000) * 0.12)) : 0, all = ms + late; // running over takes a moment longer
+            const at = how.k[ON_THE_SPOT.test(kind) ? 1 : 2][0], hit = clamp(at * ms, 110, 300), late = far ? clamp(50 + far * 0.24, 70, Math.min(190, (this.unit.interval || 2000) * 0.12)) : 0, all = ms + late; // running over takes a moment longer
             this.body.play(how.k.map(([t, d]) => [(t <= at ? (t / at) * (hit + late) : hit + late + ((t - at) / (1 - at)) * (all - hit - late)) / all, d]), all, this.t); this.hop = how.hop || 0; this.letGo = this.t + hit + late; return hit + late;
         }
         hurt(kind, e) {
@@ -6095,7 +6285,7 @@
             this.stung(kind, e);
         }
         /** The pose in which a move lands */
-        contact(name) { const mv = MOVES[name] || MOVES.slash, kind = (cfg.casts && mv.b) || 'lunge', how = BEAST_MOVES[kind] || BEAST_MOVES.lunge; return how.k[/^(cast|summon|roar|hop)$/.test(kind) ? 1 : 2][1]; }
+        contact(name) { const mv = MOVES[name] || MOVES.slash, kind = (cfg.casts && mv.b) || 'lunge', how = BEAST_MOVES[kind] || BEAST_MOVES.lunge; return how.k[ON_THE_SPOT.test(kind) ? 1 : 2][1]; }
         /** How far it reaches toward the party when that blow lands, from the middle of its base: whatever sticks out furthest, leaning and all */
         reach(name) {
             const p = this.contact(name), s = this.shape, foot = s.bottom, high = Math.max(20, foot - s.top), ox = this.air ? 50 : s.mid(foot),
@@ -6123,9 +6313,9 @@
             if (!this.seat || !this.art) return;
             const u = this.unit, alive = u.hp > 0, dt = this.clock(now, dt0), t = this.t, held = u.stunned, sick = cfg.status && alive ? u.status : {}, moving = this.moves(), slow = sick.chilled ? 0.45 : held ? 0.3 : 1;
             // draws itself back in the last moments before its blow
-            const left = u.prepAt + u.interval - now, ready = moving && u.interval > 250 && readies(u) ? 1 - ramp(left, 60, Math.min(520, u.interval * 0.5)) : 0;
+            const full = moving ? smooth(charged(u, now)) : 0, left = u.prepAt + u.interval - now, ready = moving && u.interval > 250 && readies(u) ? 1 - ramp(left, 60, Math.min(520, u.interval * 0.5)) : 0;
             if (
-                moving && cfg.idle && alive && !held && !this.solid && !this.body.track && left > 1100
+                moving && cfg.idle && alive && !held && !this.solid && !this.body.track && !full && left > 1100
                 && t > (this.next || (this.next = t + this.rest))
             ) {
                 const high = Math.random() < 0.5 && !this.bust ? this.headroom : 0;
@@ -6138,7 +6328,8 @@
                 );
                 this.next = t + rnd(3200, 8200);
             }
-            const p = Object.assign({}, this.body.step(t, dt, beast({ x: 5 * ready, r: 7 * ready, sx: 1 + 0.045 * ready, sy: 1 - 0.07 * ready, b: 5 * ready })));
+            const p = Object.assign({}, this.body.step(t, dt, beast({ x: 5 * ready + 3 * full, r: 7 * ready + 6 * full, sx: 1 + 0.045 * ready + 0.03 * full, sy: 1 - 0.07 * ready + 0.08 * full, b: 5 * ready + 7 * full })));
+            if (full > 0.45 && !held) p.x += Math.sin(t * 0.058) * 0.75 * ramp(full, 0.45, 1); // it can hardly hold it in any longer
             this.knock.step(dt, 0, 17, 0.62); this.tip.step(dt, 0, 16, 0.5); this.press.step(dt, 0, 24, 0.42); this.travel(dt);
             this.fall = clamp(this.fall + (alive ? -dt / 0.3 : dt / 0.62));
             p.x += this.knock.x;
@@ -6250,6 +6441,11 @@
         centre() { const s = this.shape, q = s.at(0, 0.5), p = this.p, h = 0.5; return this.point(q[0] + Math.tan(p.r * 0.9 * RAD) * h * 50 - 26 * this.ev, s.bottom - (s.bottom - q[1]) * p.sy); }
         origin() { const s = this.shape, y = lerp(s.top, s.bottom, 0.45), f = this.point(s.mid(s.bottom), s.bottom); return Object.assign(this.point(s.mid(y) - s.half(y) * 0.8, y), { fx: f.x, fy: f.y }); }
         handAt() { return this.origin(); }
+        /** Its mouths. Where they are not known: a little below the eyes */
+        get maws() {
+            const own = MAWS[tail(this.unit.hrid)], [x0, y0, x1, y1, tall] = this.eyes[0], raw = own ? own.map(([x, y]) => Whole.line(this.art, [x, y, x, y, 1])) : [[(x0 + x1) / 2, (y0 + y1) / 2 + tall * 1.2 + 3]];
+            return raw.map(([x, y]) => this.skin(own && this.about ? 100 - x : x, y));
+        }
     }
     // ───────────────────────── battle state ─────────────────────────
     const battle = { id: null, wave: 0, players: [], monsters: [] };
@@ -6282,13 +6478,30 @@
         return u;
     }
 
+    /** The same fight told anew, though nothing about it is new to whoever is still who they were: they go on with what they were doing. was: as we have them, u: as the server has them */
+    function goOn(was, u) {
+        const on = was.atk === u.atk && was.next === u.next && was.auto === u.auto && Math.abs(was.interval - u.interval) < 1, seen = was.real === u.real ? was.hp : u.hp;
+        for (const k of ['left', 'real', 'maxHp', 'mp', 'maxMp', 'enraged', 'atk', 'dmg', 'stunned', 'stats', 'style', 'element'].concat(on ? [] : ['next', 'auto', 'interval', 'prepAt'])) was[k] = u[k];
+        was.hp = seen; return was;
+    }
+    /** A pawn that promotes itself is another enemy from then on. It stands where the pawn stood, and light breaks out of it as soon as there is something to see */
+    function promoted(was, u) {
+        u.actor.seat = was.actor.seat; Stage.release(was); let tries = 0;
+        const shine = () => { if (u.hp <= 0) return; if (u.actor.live && u.actor.k) FX.promoted(u.actor); else if (++tries < 25) FX.later(40, shine); }; FX.later(30, shine);
+    }
+
     function onNewBattle(msg) {
-        const old = new Map(battle.players.map((u) => [u.name, u]));
-        battle.monsters.forEach(Stage.release);
-        battle.id = msg.battleId; battle.wave++; battle.no = msg.wave || 0;
+        const old = new Map(battle.players.map((u) => [u.name, u])), were = battle.monsters;
+        // the game has no other way to say that an enemy has become a different one, and says it all again when the connection was gone for a moment
+        // battles are counted from 1 in every run, so the run has to be the same one, too
+        const again = msg.battleId === battle.id && msg.combatStartTime === battle.began && (msg.wave || 0) === battle.no && were.length > 0 && were.length === (msg.monsters || []).length && anyLeft(true, 'real')
+            && old.size === (msg.players || []).length && msg.players.every((p) => old.has((p.character && p.character.name) || p.name || ''));
+        if (!again) were.forEach(Stage.release);
+        battle.id = msg.battleId; battle.began = msg.combatStartTime; battle.no = msg.wave || 0; if (!again) battle.wave++;
         battle.players = (msg.players || []).map((raw) => {
             const u = makeUnit(raw, true);
             const before = old.get(u.name);
+            if (again) { old.delete(u.name); before.actor.refresh(); return goOn(before, u); }
             if (before) { // same person, next wave: keep the canvas so nothing flickers
                 old.delete(u.name);
                 u.actor = before.actor; u.buffs = before.buffs;
@@ -6298,8 +6511,8 @@
             return u;
         });
         old.forEach(Stage.release);
-        battle.monsters = (msg.monsters || []).map((raw, i) => { const u = makeUnit(raw, false); u.actor.wait = i * 70; return u; }); // they pop up one after the other
-        setTimeout(GameData.load, 1200); battle.fresh = cfg.on && !document.hidden ? performance.now() : 0; spoils(msg);
+        battle.monsters = (msg.monsters || []).map((raw, i) => { const u = makeUnit(raw, false); if (again && were[i].hrid === u.hrid) return goOn(were[i], u); if (again) promoted(were[i], u); else u.actor.wait = i * 70; return u; }); // they pop up one after the other
+        setTimeout(GameData.load, 1200); if (!again) battle.fresh = cfg.on && !document.hidden ? performance.now() : 0; spoils(msg);
         Stage.sync(); Stage.soon(); // at once, so that the game's own cards never flash up in between, and again once the page has surely caught up
     }
 
@@ -6332,6 +6545,9 @@
                     ability: u.auto ? '' : u.next,
                 };
                 e.miss = e.struck && e.delta >= 0;
+                if (!e.acted && u.broken !== u.prepAt && charged(u, now) > 0.05 && (d.isStunned || d.isSilenced || tail(d.abilityHrid) !== u.next)) { // stunned or silenced while it was charging: all for nothing
+                    const { e: hue } = castOf(u, u.next); u.broken = u.prepAt; FX.later(e.struck ? 260 : 0, () => { if (u.real > 0 && Stage.placed(u)) FX.fizzle(u.actor, COLORS[hue]); });
+                }
                 seenNow.push(e);
                 u.real = e.hp; if (d.mHP) u.maxHp = d.mHP; if (d.cMP !== undefined) u.mp = d.cMP; if (d.mMP) u.maxMp = d.mMP; if (d.isEnraged !== undefined) u.enraged = !!d.isEnraged;
                 if (d.atkCounter !== undefined) u.atk = d.atkCounter;
@@ -7352,7 +7568,13 @@
                     c.scale(k, k); const e = Object.assign({}, f, { full: true, arena: false, half: R, rx: R, ry: 11, cx: 0, cy: 0, outline: null }), p = brushFor(c, e); p.isle(Object.assign({ depth: 26, seed: 7 + i * 4 }, o.isle)); if (o.paint) o.paint(p);
                     c.globalCompositeOperation = 'source-atop'; c.fillStyle = veil(o.haze || '#1b1f45', o.far === undefined ? 0.34 : o.far); c.fillRect(-R * 2, -up * 2, R * 4, (up + low) * 3);
                     c.globalCompositeOperation = 'destination-in'; // the light of a lamp reaches further than the canvas: it fades out before the edge, or one would see a square
-                    for (const [x0, y0, x1, y1] of [[-R * 1.5, 0, R * 1.5, 0], [0, -up, 0, low]]) { const g = c.createLinearGradient(x0, y0, x1, y1); for (const [v, a] of [[0, 0], [0.05, 0.12], [0.1, 0.55], [0.15, 1], [0.85, 1], [0.9, 0.55], [0.95, 0.12], [1, 0]]) g.addColorStop(v, `rgba(0,0,0,${a})`); c.fillStyle = g; c.fillRect(-R * 2, -up * 2, R * 4, (up + low) * 3); }
+                    for (const [x0, y0, x1, y1] of [[-R * 1.5, 0, R * 1.5, 0], [0, -up, 0, low]]) {
+                        const g = c.createLinearGradient(x0, y0, x1, y1);
+                        for (const [v, a] of [[0, 0], [0.05, 0.12], [0.1, 0.55], [0.15, 1], [0.85, 1], [0.9, 0.55], [0.95, 0.12], [1, 0]])
+                            g.addColorStop(v, `rgba(0,0,0,${a})`);
+                        c.fillStyle = g;
+                        c.fillRect(-R * 2, -up * 2, R * 4, (up + low) * 3);
+                    }
                     c.globalCompositeOperation = 'source-over';
                 }, x, y, (t) => { const a = (t / ms) * TAU + ph; return [Math.sin(a * 0.43 + 1) * amp * 1.4, Math.sin(a) * amp, Math.sin(a * 0.61 + 2) * 0.012, 1]; });
             };
@@ -7425,7 +7647,7 @@
             twilight_zone: 'zombie vampire werewolf dusk_revenant', infernal_abyss: 'abyssal_imp soul_hunter infernal_warlock demonic_overlord', dragon_planet: 'sky_dragon evergreen_dragon frostfire_dragon elder_dragon',
             chimerical_den: 'butterjerry jackalope dodocamel manticore griffin', sinister_circus: 'rabid_rabbit zombie_bear acrobat juggler magician deranged_jester',
             enchanted_fortress: 'enchanted_pawn enchanted_knight enchanted_bishop enchanted_rook enchanted_queen enchanted_king', pirate_cove: 'squawker anchor_shark brine_marksman tidal_conjuror captain_fishhook the_kraken pyre_hunter',
-            constellation_temple: 'leo taurus gemini draco orion pegasus siren cyclops mimic salamander giant_mantis giant_scorpion',
+            constellation_temple: 'leo taurus gemini draco orion pegasus siren cyclops mimic salamander giant_mantis giant_scorpion dryad frost_sniper shadow_archer',
             trials: 'trial_badger trial_beetle trial_chameleon trial_dragonfly trial_firefly trial_hedgehog trial_jellyfish trial_wasp'
         };
         const turn = (o) => { const m = {}; for (const [k, v] of Object.entries(o)) for (const id of v.split(' ')) m[id] = k; return m; }, spotOf = turn(GROWN), homeOf = turn(HOMES);
@@ -7458,7 +7680,11 @@
                 b.glow(cx, cy - high * 0.06, wide * 1.05, mix(sky.glow, HUE.space[7], 0.45), 0.5, high * 0.6);
                 for (let i = 0; i < 26; i++) { const x = (d() * 2 - 1) * half * 0.94, y = high * (0.04 + d() * 0.9); b.dot(x, y, 0.18 + d() * 0.26, veil(i % 4 ? '#ffffff' : HUE.space[1], 0.22 + d() * 0.34)); }
             }
-            if (b.full) { b.glow(cx, cy - high * 0.12, wide * 1.12, sky.glow, 0.62, high * 0.72); b.glow(cx - wide * 0.45, cy - high * 0.26, wide * 0.62, (sky.haze || [])[0] || sky.glow, 0.34, high * 0.46); b.glow(cx + wide * 0.5, cy - high * 0.2, wide * 0.6, (sky.haze || [])[1] || sky.glow, 0.3, high * 0.42); }
+            if (b.full) {
+                b.glow(cx, cy - high * 0.12, wide * 1.12, sky.glow, 0.62, high * 0.72);
+                b.glow(cx - wide * 0.45, cy - high * 0.26, wide * 0.62, (sky.haze || [])[0] || sky.glow, 0.34, high * 0.46);
+                b.glow(cx + wide * 0.5, cy - high * 0.2, wide * 0.6, (sky.haze || [])[1] || sky.glow, 0.3, high * 0.42);
+            }
             if (b.full && sky.band !== null) {
                 if (sky.river !== false) b.river(sky.river || [mix(sky.glow, HUE.burble[5], 0.5), (sky.haze || [])[0] || HUE.scarlet[4], (sky.haze || [])[1] || HUE.ocean[3], sky.band || HUE.space[1]], { tilt: sky.tilt });
                 const col = sky.band || HUE.space[2], a = sky.tilt === undefined ? -0.2 : sky.tilt;
@@ -20117,7 +20343,15 @@
             const w = area.clientWidth, h = area.clientHeight; if (w < 40 || h < 40) return true;
             const em = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16, rail = cfg.rail && w > HUD.NARROW && h > 250 ? 44 * em : 4, at = Slices.forFight(running(), battle.monsters.map((u) => u.hrid)), d = Math.min((window.devicePixelRatio || 1), Stage.lite ? 1.25 : 2);
             const look = [at.name, at.kin, at.hard, w, h, d, cfg.scenery].join(); if (look !== painted || Slices.stale(scape)) {
-                painted = look; const o = Object.assign({ w, h, d, arena: true, top: clamp((rail + h * 0.17) / h, 0.2, 0.34), foot: 0.88, full: cfg.scenery === 'full' }, at); scape = Slices.paint(sky, land, o); Wide.hang(far, scape, w); Wide.hover(scape, performance.now(), Stage.still || Stage.tiny); view = Slices.frame(o); laid = '';
+                painted = look;
+                const o = Object.assign({
+                    w, h, d, arena: true, top: clamp((rail + h * 0.17) / h, 0.2, 0.34), foot: 0.88, full: cfg.scenery === 'full'
+                }, at);
+                scape = Slices.paint(sky, land, o);
+                Wide.hang(far, scape, w);
+                Wide.hover(scape, performance.now(), Stage.still || Stage.tiny);
+                view = Slices.frame(o);
+                laid = '';
             }
             const key = [w, h, rail, ...units.map((u) => (u.name || u.hrid) + u.style + sturdy(u) + (u.card ? 1 : 0))].join(); if (key !== laid || units.some((u) => u.card && !spots.has(u))) {
                 laid = key; spots = form(w, h, units, rail);
@@ -20168,7 +20402,14 @@
                 c.restore();
             }
         }
-        function under(c, now, units) { if (!area || !scape || !view) return; const still = Stage.still || Stage.tiny; Slices.sway(sky, scape, now, still); Wide.hover(scape, now, still); Slices.live(c, scape, now, Stage.pad + area.clientWidth / 2, Stage.pad, { busy: 1, p: 0 }, 0, still); rings(c, now, units); }
+        function under(c, now, units) {
+            if (!area || !scape || !view) return;
+            const still = Stage.still || Stage.tiny;
+            Slices.sway(sky, scape, now, still);
+            Wide.hover(scape, now, still);
+            Slices.live(c, scape, now, Stage.pad + area.clientWidth / 2, Stage.pad, { busy: 1, p: 0 }, 0, still);
+            rings(c, now, units);
+        }
         return { TUCK, lay, leave, under, wanted, ranks, get on() { return !!area; }, get scape() { return scape; } };
     })();
     const ARENA_CSS = `
@@ -21044,7 +21285,14 @@
             ['status', T('Status animations', '状态动画'), T('Burning, frozen, stunned and the like, on the body', '在身上显示燃烧、冰冻、眩晕等状态'), null, true],
         ]],
         [T('Interface', '界面'), [
-            ['scenery', T('Scenery', '场景背景'), T('Simple: cards, no background. Advanced: one quiet place under a plain sky. Full: a whole world with the Milky Way and far islands, and everything moves', '简洁：卡片，无背景。进阶：纯净夜空下的安静小景。完整：银河与远方浮岛环绕的完整世界，处处有动态'), [['simple', T('Simple', '简洁')], ['advanced', T('Advanced', '进阶')], ['full', T('Full', '完整')]], true],
+            [
+                'scenery', T('Scenery', '场景背景'),
+                T(
+                    'Simple: cards, no background. Advanced: one quiet place under a plain sky. Full: a whole world with the Milky Way and far islands, and everything moves',
+                    '简洁：卡片，无背景。进阶：纯净夜空下的安静小景。完整：银河与远方浮岛环绕的完整世界，处处有动态'
+                ),
+                [['simple', T('Simple', '简洁')], ['advanced', T('Advanced', '进阶')], ['full', T('Full', '完整')]], true
+            ],
             ['hud', T('Unit cards', '单位卡片'), T('The new cards, or the ones the game came with', '使用新卡片或游戏原版卡片'), [[true, T('New', '新版')], [false, T('Classic', '原版')]]],
             ['rail', T('Turn order', '行动顺序'), T('Who acts next, along the top of the battle where there is room', '空间足够时在战斗上方显示下一个行动者'), null, true],
             ['numbers', T('Damage numbers', '伤害数字'), T('Numbers that land with the blow', '随打击出现的数字')],
@@ -21296,7 +21544,7 @@
     if (document.head && document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
 
     window.MilkyWayAnimated = {
-        version: VERSION, cfg, battle, seen, me, ABILITIES, MOVES, STANCE, WCLASS, FX, receive, resolveLook, buildRig, Motion, Status, GameData, Work, Slices, Arena,
+        version: VERSION, cfg, battle, seen, me, ABILITIES, MOVES, STANCE, WCLASS, FX, receive, resolveLook, buildRig, Motion, Status, GameData, Work, Slices, Arena, Sprites,
         setOption,
         fits: (name, rig) => {
             const wc = rig.wc, mv = MOVES[name];
