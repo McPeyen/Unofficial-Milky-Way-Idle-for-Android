@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Milky Way Animated
 // @namespace    milky-way-animated
-// @version      0.10.0
+// @version      0.11.0
 // @description  Your character, in its costume and with its own weapon and tools in hand, acts out every attack, ability and skill. Every skill and
 // battle has its own small world in space. Turn order, damage numbers and effects, each with its own switch in Settings. Display only: it never sends
 // anything to the game server.
@@ -43,7 +43,7 @@
     'use strict';
     if (window.MilkyWayAnimated) return;
 
-    const VERSION = '0.10.0';
+    const VERSION = '0.11.0';
     const BUILD = 'app'; // build.mjs writes 'app' here for the Android app
     const PHONE = BUILD === 'app';
     const TAG = '[Milky Way Animated]';
@@ -72,11 +72,15 @@
     const DEFAULTS = {
         on: true, casts: true, grip2h: true, glow: 'full', fx: true, power: 'normal', shake: !calmByDefault, work: true, enemies: true, status: true,
         idle: !calmByDefault, dash: true, pause: true, trails: true, hits: true, bits: true, hud: true, rail: true, numbers: true,
-        callouts: true, chips: true, field: true, scenery: true, drops: true, gains: true
+        callouts: true, chips: true, scenery: 'advanced', drops: true, gains: true
     };
     DEFAULTS.fps = 0; // frames a second, 0 for the screen's own rate
     if (PHONE) Object.assign(DEFAULTS, { fps: 30, power: 'low', shake: false }); // it runs for hours on a battery
     const cfg = Object.assign({}, DEFAULTS, store.get(SETTINGS_KEY, {}));
+    // until 0.10 there were two switches for this: one for battles on a planet and one for the places behind a worker
+    if (cfg.field === false || cfg.scenery === false) cfg.scenery = 'simple';
+    if (!/^(simple|advanced|full)$/.test(cfg.scenery)) cfg.scenery = DEFAULTS.scenery;
+    delete cfg.field;
     const saveCfg = () => store.set(SETTINGS_KEY, cfg);
 
     // ───────────────────────── gear memory ─────────────────────────
@@ -263,13 +267,24 @@
             }
             return null;
         }
+        /**
+         * Some of the game's trees are two or three in one picture. Only one of them is cut down, and so only one is wanted: [how many shapes the picture
+         * has, those that stay, what is taken out of them]. With another number of shapes it is no longer the picture we know, and stays as it is
+         */
+        const LONE = {
+            birch_tree: [15, (i) => i < 2 || (i > 5 && i < 10) || i > 13, /(m-4-12\.5L51 98)m8\.5[^"]*/], cedar_tree: [18, (i) => i < 9], redwood_tree: [32, (i) => i < 16]
+        };
+        function alone(inner, [many, stays, cut]) {
+            const shape = /<(?:path|circle|ellipse|rect)\b[^>]*\/>/g; if ((inner.match(shape) || []).length !== many) return inner;
+            let i = 0; return inner.replace(shape, (s) => (stays(i++) ? (cut ? s.replace(cut, '$1') : s) : ''));
+        }
         /** Promise of a square canvas holding the symbol, or null when the game has no such art */
         function get(kind, id, px) {
             const key = kind + '|' + id + '|' + px;
             if (images.has(key)) return images.get(key);
             const job = (async () => {
                 const sym = symbol(await text(kind), id);
-                if (!sym) return null;
+                if (!sym) return null; if (kind === 'actions' && LONE[id]) sym.inner = alone(sym.inner, LONE[id]);
                 const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" fill="none" viewBox="' +
                     sym.viewBox + '" width="' + px + '" height="' + px + '">' + sym.inner + '</svg>';
                 const blob = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -334,6 +349,20 @@
             const cast = (blur, colour, times) => { c.shadowBlur = blur * unit; c.shadowColor = colour; for (let left = times; left > 0.02; left--) { c.globalAlpha = Math.min(1, left); c.drawImage(fat.canvas, -far, 0); } }; // as often as it takes to be so strong
             cast((7 + 5 * p) * reach, col[2], (0.35 + 1.25 * p) * (reach === 1 ? 1.35 : 1)); cast((3 + 3 * p) * reach, col[2], (0.3 + 1.1 * p) * (reach === 1 ? 1.2 : 1)); cast(1.9 * reach, col[1], 0.25 + 0.95 * p); if (reach === 1) cast(0.7, col[0], 0.75 * p - 0.1);
             return c.canvas;
+        });
+    }
+    /**
+     * The light round a body: one clear line along its outline and hardly any haze, however high the level. A wide soft light, as round a weapon, made the
+     * whole figure look out of focus. A narrow dark seam parts the line from the body, so that its own edge stays sharp
+     */
+    function outlineOf(cv, tier, unit) {
+        const w = cv.width, h = cv.height, p = Math.min(1, tier.k), grown = (r, colour) => {
+            const e = paper(w, h); for (let i = 0; i < 24; i++) e.drawImage(cv, Math.cos((i / 24) * TAU) * r * unit, Math.sin((i / 24) * TAU) * r * unit);
+            e.globalCompositeOperation = 'source-in'; e.fillStyle = colour; e.fillRect(0, 0, w, h); return e.canvas;
+        };
+        return inColours(tier, (col) => {
+            const c = paper(w, h), line = grown(1.05 + 0.45 * p, col[1]); c.shadowBlur = 2.6 * unit; c.shadowColor = col[2]; c.globalAlpha = 0.55 + 0.4 * p; c.drawImage(line, 0, 0);
+            c.shadowBlur = 0; c.shadowColor = 'transparent'; c.globalAlpha = 1; c.drawImage(grown(0.42, deep(col[3])), 0, 0); return c.canvas;
         });
     }
     /** The same light on the picture itself, just inside its outline, so that it seems to come from within */
@@ -1266,7 +1295,7 @@
         await breath(); glow.off = lightOf(offArt, lv.off_hand, offDef ? offDef.s : 50, 0.8); await breath();
         { // the figure itself has one even outline, for the enhancement of its armour as a set, calmer than what it holds
             const set = ['head', 'body', 'legs', 'hands', 'feet'], mean = Math.floor(set.reduce((n, k) => n + (lv[k] || 0), 0) / set.length), tier = mean >= 5 ? tierOf(mean, 0.54) : null;
-            if (tier) { glow.body = haloOf(base.canvas, tier, RS, 0.72); glow.arms = [armR, armL].map((a) => haloOf(a, tier, RS + 1, 0.72)); }
+            if (tier) { glow.body = outlineOf(base.canvas, tier, RS); glow.arms = [armR, armL].map((a) => outlineOf(a, tier, RS + 1)); }
         }
         const baseHull = hullOf(base.canvas).map(([x, y]) => [(x / 50) * BOX - M, (y / 50) * BOX - M]);
         return {
@@ -5861,7 +5890,8 @@
      * The picture keeps its own 100×100 and is cut off at y 100. What is added goes on from there, down to 100 + ext, where the ground is.
      *   Whole.add('id id …', { ext, zoom, glide, back(b, id), front(b, id) })
      * back is drawn behind the picture, front over it. b is the kit of 76_brush.js in the units of the picture, b.tone(x, y) is the picture's own colour there,
-     * b.from and b.to say where its body begins and ends at the cut, b.runs is every piece of it there: [[x0, x1], …], b.leg is a stubby leg
+     * b.from and b.to say where its body begins and ends at the cut, b.runs is every piece of it there: [[x0, x1], …]
+     * b.leg is a stubby leg with a bare foot, b.boot a high boot, b.shoe the tip of a shoe under a hem
      * glide: it has no feet to hop with. zoom: how much larger than others it stands
      */
     const Whole = (() => {
@@ -5875,6 +5905,18 @@
             b.leg = (x, y0, y1, w, cols, foot, s = 1) => {
                 b.rect(x - w / 2, y0, w, y1 - y0 - 1, cols[0], w * 0.3); b.rect(x + w * 0.12, y0, w * 0.38, y1 - y0 - 1, cols[1], w * 0.3);
                 b.solid(`M${-w * 0.68} 0Q${-w * 0.74} ${-w * 0.5} 0 ${-w * 0.52}Q${w * 0.74} ${-w * 0.5} ${w * 0.68} 0Z`, foot[0], `M${w * 0.16} ${-w}H${w}V${w}H${w * 0.3}Z`, foot[1], x + s * w * 0.08, y1, 1);
+            };
+            /** A high boot with a turned-down top. w: how wide its shaft is, cols and cuff: [lit, dusky] */
+            b.boot = (x, y0, y1, w, cols, cuff, s = 1) => {
+                const X = x + s * w * 0.08, m = w * 0.14 - s * w * 0.08; b.rect(x - w / 2, y0, w, y1 - y0 - 2, cols[0]); b.rect(x + w * 0.14, y0, w * 0.36, y1 - y0 - 2, cols[1]);
+                b.solid(`M${-w * 0.68} 0Q${-w * 0.74} ${-w * 0.5} 0 ${-w * 0.52}Q${w * 0.74} ${-w * 0.5} ${w * 0.68} 0Z`, cols[0], `M${m} ${-w}H${w}V${w}H${m + w * 0.2}L${m} ${-w * 0.4}Z`, cols[1], X, y1);
+                b.rect(X - w * 0.68, y1 - 1.2, w * 1.36, 1.2, shade(cols[1], -0.35), 0.5);
+                b.solid(`M${-w * 0.58} 0H${w * 0.58}L${w * 0.66} 4.6Q0 6.4 ${-w * 0.66} 4.6Z`, cuff[0], `M${w * 0.14} -1H${w}V8H${w * 0.2}Z`, cuff[1], x, y0);
+            };
+            /** The front of a shoe as it looks out from under a hem. lean: where it points, -1 left, 1 right, 0 at us */
+            b.shoe = (x, y, w, cols, lean = 0) => {
+                const h = w * 0.62, q = lean * w * 0.16;
+                b.solid(`M${-w / 2} 0Q${-w * 0.58 + q} ${-h} ${q} ${-h}Q${w * 0.58 + q} ${-h} ${w / 2} 0Z`, cols[0], `M${w * 0.14} ${-h - 1}H${w}V1H${-w}V${-w * 0.09}H${w * 0.1}Q${w * 0.3} ${-h * 0.5} ${w * 0.14} ${-h - 1}Z`, cols[1], x, y);
             };
             // from where to where the picture goes at the cut, without what is thinner than 3
             const row = d.getImageData(0, Math.round(art.height * 0.985), art.width, 1).data, runs = [];
@@ -5934,7 +5976,7 @@
     /** Those that hang in the air: how far their wings close, how many beats a second, how much they bob */
     const AIRBORNE = {
         fly: [0, 0, 2.2], butterjerry: [0, 0, 2.6], luna_empress: [0.22, 1.7, 2.8], trial_dragonfly: [0, 0, 2.2], trial_firefly: [0, 0, 2.4], trial_wasp: [0, 0, 2], abyssal_imp: [0.14, 2.4, 2.6], sky_dragon: [0.13, 1.5, 2.6],
-        marine_huntress: [0.05, 0.9, 2.4], nom_nom: [0.03, 0.8, 2.6], aquahorse: [0.03, 0.8, 2.2], trial_jellyfish: [0.07, 0.9, 3.2], the_kraken: [0.05, 0.6, 2.4], swampy: [0.05, 1.4, 2.4], eye: [0.02, 0.6, 2.2], eyes: [0.02, 0.5, 1.4], siren: [0.02, 0.6, 1.8],
+        marine_huntress: [0.05, 0.9, 2.4], nom_nom: [0.03, 0.8, 2.6], aquahorse: [0.03, 0.8, 2.2], trial_jellyfish: [0.07, 0.9, 3.2], the_kraken: [0.05, 0.6, 2.4], swampy: [0.05, 1.4, 2.4], siren: [0.02, 0.6, 1.8],
     };
     /**
      * Wings that beat by themselves while the body hangs still. hz: beats a second; keep: colours that belong to the body; over: they are in front of it;
@@ -5980,7 +6022,10 @@
         }
         return { body: body.canvas, bits, over: W.over, hz: W.hz };
     }
-    const FACE_ABOUT = new Set(['giant_shoebill', 'frog', 'rat', 'turtle', 'stalactite_golem']); // drawn looking away from the party
+    /** Drawn looking away from the party, to the right: these are shown the other way round */
+    const FACE_ABOUT = new Set((
+        'giant_shoebill frog rat turtle swampy luna_empress gobo_smashy ice_sorcerer elementalist magnetic_golem stalactite_golem crystal_colossus rabid_rabbit siren trial_jellyfish'
+    ).split(' '));
     const NX = 11, NY = 13, HIDE_TRIS = Ink.weave(NX, NY), HIDE_V = new Float32Array(NX * NY * 5);
     const AILS = { burning: [1, 0.45, 0.1, 0.2], chilled: [0.5, 0.76, 1, 0.34, 0.6], corroded: [0.62, 0.82, 0.2, 0.26], cursed: [0.48, 0.25, 0.75, 0.28], smoked: [0.3, 0.27, 0.42, 0.24], stunned: [1, 0.92, 0.6, 0.1] };
     const KNOWN = new WeakMap(); // pictures that have been measured
@@ -6179,10 +6224,10 @@
                 for (let i = K.bits.length - 1; i >= 0; i--) {
                     const f = K.bits[i], c = Math.cos(f.swing * w), s = Math.sin(f.swing * w), al = 1 - f.along * (0.5 - 0.5 * w),
                         ac = 1 - f.across * (0.5 - 0.5 * w);
-                    Ink.mesh(f.img, HIDE_V, this.mesh(dpr, (x, y) => {
-                        const dx = x - f.at[0], dy = y - f.at[1], a = (dx * f.ux + dy * f.uy) * al, b = (dy * f.ux - dx * f.uy) * ac,
+                    Ink.mesh(f.img, HIDE_V, this.mesh(dpr, (X0, y) => {
+                        const x = this.about ? 100 - X0 : X0, dx = x - f.at[0], dy = y - f.at[1], a = (dx * f.ux + dy * f.uy) * al, b = (dy * f.ux - dx * f.uy) * ac,
                             X = a * f.ux - b * f.uy, Y = a * f.uy + b * f.ux;
-                        return [f.at[0] + X * c - Y * s, f.at[1] + X * s + Y * c];
+                        const wx = f.at[0] + X * c - Y * s; return [this.about ? 100 - wx : wx, f.at[1] + X * s + Y * c]; // worked out as the picture is, seen the way it stands
                     }), HIDE_TRIS, o);
                 }
             };
@@ -6502,7 +6547,8 @@
     /**
      * Everything a place is painted with. Units: x runs from the middle of the picture, y from its top; how many there are to its height
      * says the frame. f: { half, high, cx, cy, rx, ry, ground, me, it, small, arena, again }. The ground is an ellipse seen from a little
-     * above: at(x, z) is a spot on it, x and z from -1 to 1, z = -1 at the far rim and 1 at the near one.
+     * above: at(x, z) is a spot on it, x and z from -1 to 1, z = -1 at the far rim and 1 at the near one. b.full: with all the small things, or
+     * only what makes the place.
      */
     function brushFor(c, f) {
         const b = Object.assign({}, f, { c, holes: [], lights: [], marks: {} });
@@ -6577,7 +6623,9 @@
                     b.curve([[0.4, -20], [5, -25], [9, -31]], 1.1, W[1]); b.curve([[0, -16], [-5, -20], [-8, -25]], 1.1, W[1]);
                     for (const [X, Y, r, q] of [[9, -33, 6.6, 1], [-8.4, -27, 5.8, 2], [6, -21, 5, 2], [-3.6, -38, 8, 1], [3.4, -47, 7.6, 0], [-1, -30, 4.4, 0]]) { b.dot(X, Y, r, L[q]); b.dot(X - r * 0.25, Y - r * 0.28, r * 0.6, shade(L[q], 0.1)); }
                 } else if (kind === 'palm') {
-                    b.P('M-2.6 0Q-5 -20 2 -40L4.6 -39Q-.4 -20 2.4 0Z', W[0]); b.P('M.4 0Q-2 -20 3.6 -39.5L4.6 -39Q-.4 -20 2.4 0Z', W[1]); for (let i = 1; i < 7; i++) b.rect(-3.3 + i * 0.8 - (i < 3 ? 0.7 : 0), -i * 5.6, 4, 0.8, W[1], 0.3);
+                    b.P('M-2.6 0Q-5 -20 2 -40L4.6 -39Q-.4 -20 2.4 0Z', W[0]); b.P('M.4 0Q-2 -20 3.6 -39.5L4.6 -39Q-.4 -20 2.4 0Z', W[1]); for (let i = 1; i < 7; i++) { // rings, exactly as wide as the bent trunk is there
+                        const t = i / 7, on = (a, m, z) => a * (1 - t) * (1 - t) + 2 * m * t * (1 - t) + z * t * t, x0 = on(-2.6, -5, 2), x1 = on(2.4, -0.4, 4.6); b.rect(x0, -40 * t, x1 - x0, 1.1, W[1]);
+                    }
                     for (const [a, l, q] of [
                         [-2.9, 20, 2], [-0.3, 21, 2], [-2.3, 20, 1], [-0.85, 20, 1], [-1.6, 15, 0], [0.35, 15, 0], [2.85, 14, 0]
                     ])
@@ -6623,7 +6671,7 @@
         const GREY = [HUE.grey[2], HUE.grey[3], HUE.grey[4], HUE.grey[5]];
         /** A boulder with cut faces, k 1: about 16 wide. cols: light to dark, four of them. air: it floats, so it has no shadow */
         b.rock = (x, y, k = 1, cols = GREY, seed = 1, air) => {
-            const d = b.dice(seed), n = 8, R = []; for (let i = 0; i < n; i++) { const a = (i / n) * TAU - 0.4, r = 7 + d() * 2.4; R.push([Math.cos(a) * r, Math.sin(a) * r * 0.78 - (air ? 0 : 5)]); }
+            const d = b.dice(seed), n = 8, R = []; for (let i = 0; i < n; i++) { const a = (i / n) * TAU - 0.4, r = 7 + d() * 2.4; const h = Math.sin(a) * r * 0.78 - (air ? 0 : 5); R.push([Math.cos(a) * r, air ? h : Math.min(0.7, h)]); } // on the ground it lies flat
             if (!air) b.shadow(x, y + 0.6 * k, 9 * k); const m = [-1.6 + d() * 1.6, (air ? -1.6 : -7) + d() * 1.4], low = [1.4 + d(), (air ? 3 : -2)];
             b.on(x, y, k, () => { b.poly(cols[1], ...R); b.poly(cols[0], R[5], R[6], R[7], m); b.poly(cols[2], R[0], R[1], low, m, R[7]); b.poly(cols[3], R[1], R[2], R[3], low); b.poly(mix(cols[1], cols[2], 0.4), R[3], R[4], low); }, { rot: air ? d() * 6 : 0 });
         };
@@ -6648,6 +6696,7 @@
                 b.rect(x + 0.2 * k, y - o.post, 0.7 * k, o.post, '#3b2608');
                 y -= o.post - 1;
             }
+            if (!o.hang && !o.post) b.dot(x + 0.8 * k, y, 4.8 * k, 'rgba(12,13,32,.3)', 1.3 * k);
             b.light(x, y - 4 * k, (o.r || 26) * k, col, o.a || 0.4);
             b.rect(x - 3 * k, y - 1.2 * k, 6 * k, 1.4 * k, HUE.night[2], 0.4 * k);
             b.rect(x - 2.5 * k, y - 7.4 * k, 5 * k, 6.4 * k, col, 0.8 * k);
@@ -6840,16 +6889,22 @@
                     b.dot(cx - rx * 0.42, cy - ry * 0.2, rx * 0.8, S[0], ry + depth * 0.95, 0.1);
                     c.fillStyle = S[1];
                     b.dot(cx + rx * 0.12, cy + ry * 0.25, rx * 0.94, S[1], ry + depth * 0.72);
-                    b.poly(
-                        S[2], [cx + rx * 0.5, cy - 5], [cx + rx * 1.1, cy - 5], [cx + rx * 1.1, cy + depth * 3], [cx - rx * 0.05, cy + depth * 3],
-                        [cx + rx * 0.24, cy + ry + depth * 0.7], [cx + rx * 0.42, cy + ry + depth * 0.36]
-                    );
+                    // the half turned away from the light, with a round edge like the ground itself
+                    const low1 = cy + ry + depth * 1.2;
+                    c.beginPath();
+                    c.moveTo(cx + rx * 0.78, cy);
+                    c.quadraticCurveTo(cx + rx * 0.62, cy + ry * 0.86 + depth * 0.7, cx + rx * 0.02, low1);
+                    c.lineTo(cx + rx * 1.1, low1);
+                    c.lineTo(cx + rx * 1.1, cy);
+                    c.closePath();
+                    c.fillStyle = S[2];
+                    c.fill();
                     for (const [q, w] of [[0.4, 1], [0.68, 0.8]]) {
                         c.strokeStyle = veil(S[3], 0.5);
                         c.lineWidth = w;
                         c.beginPath();
                         for (let i = 3; i <= N - 3; i++) {
-                            const t = i / N, [x, y] = edge(t); c.lineTo(x, y + depth * low(t) * q + Math.sin(i * 1.3) * 0.7);
+                            const t = i / N, [x, y] = edge(t); c.lineTo(x, y + depth * low(t) * q + Math.sin(i * 0.4) * 0.6);
                         }
                         c.stroke();
                     }
@@ -6900,7 +6955,7 @@
         };
         /** Loose pieces of it that float beside and below. n: how many, cols as for a rock */
         b.crumbs = (n, cols, seed = 3) => {
-            const d = b.dice(seed);
+            if (!f.full) return; const d = b.dice(seed);
             for (let i = 0; i < n; i++) {
                 const s = i % 2 ? 1 : -1, X = f.cx + s * f.rx * (0.62 + d() * 0.5),
                     Y = f.cy + f.ry * 0.7 + 7 + d() * 20 * (1.15 - Math.abs(X - f.cx) / f.rx / 1.4);
@@ -6996,6 +7051,9 @@
      * that moves is drawn anew in every picture.
      *
      * Slices.add(name, { sky, paint(b), live(c, t, q, b), bush, turf }): name is 'milking', 'foraging/farmland', 'combat/golem_cave' and so on.
+     *
+     * There are two of each, b.full says which: Advanced is the ground, its landmark and very little else, Full has more to discover. In the Simple
+     * scenery no place is painted at all.
      */
     const Slices = (() => {
         const all = {}, S = () => FX.kit.S;
@@ -7048,11 +7106,11 @@
                 const col = sky.band || HUE.space[2], a = sky.tilt === undefined ? -0.2 : sky.tilt;
                 b.on(cx, cy - high * 0.32, 1, () => {
                     for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9 - 0.5; b.glow(t * wide * 2, Math.sin(i * 1.9) * high * 0.03, wide * 0.34, i % 3 ? col : (sky.haze || [])[0] || col, 0.15, high * (0.1 + (i % 2) * 0.05)); }
-                    for (let i = 0; i < 150; i++) { const X = (d() * 2 - 1) * wide, Y = (d() + d() + d() - 1.5) * high * 0.16; b.dot(X, Y, 0.12 + d() * 0.3, veil(i % 5 ? '#ffffff' : col, (0.25 + d() * 0.6) * (1 - Math.abs(X) / wide * 0.7))); }
+                    for (let i = 0; i < (b.full ? 110 : 60); i++) { const X = (d() * 2 - 1) * wide, Y = (d() + d() + d() - 1.5) * high * 0.16; b.dot(X, Y, 0.12 + d() * 0.3, veil(i % 5 ? '#ffffff' : col, (0.25 + d() * 0.6) * (1 - Math.abs(X) / wide * 0.7))); }
                 }, { rot: a });
             }
             const cols = ['#ffffff', HUE.space[1], HUE.orange[1], HUE.ocean[1]];
-            for (let i = 0; i < (sky.stars === undefined ? 70 : sky.stars); i++) {
+            for (let i = 0; i < (sky.stars === undefined ? 60 : sky.stars) * (b.full ? 1 : 0.55); i++) {
                 const x = (d() * 2 - 1) * half * 0.98, y = d() * high * 0.97,
                     far = 1 - Math.min(1, Math.hypot((x - cx) / (wide * 1.25), (y - cy + high * 0.1) / (high * 0.8))) * 0.75;
                 if (i % 9 === 0) b.spark(x, y, 1 + d() * 1.1, cols[i % 4], far);
@@ -7156,7 +7214,7 @@
             const place = def(o.name), f = frame(Object.assign({ ry: place.ry }, o)), k = f.u * o.d; let b = null;
             for (const [cv, draw] of [[skyCv, (q) => heaven(q, Object.assign({ glow: HUE.space[5] }, typeof place.sky === 'function' ? place.sky(o) : place.sky, place.room ? { band: null, stars: 0, paint: null } : null))], [landCv, (q) => place.paint(q)]]) {
                 cv.width = Math.round(o.w * o.d); cv.height = Math.round(o.h * o.d); const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, (o.w / 2) * o.d, 0);
-                b = brushFor(c, Object.assign(f, { kin: o.kin || '', hard: !!o.hard, art })); draw(b);
+                b = brushFor(c, Object.assign(f, { kin: o.kin || '', hard: !!o.hard, full: !!o.full, art })); draw(b);
             }
             b.place = place; b.late = late; b.stars = b.room ? [] : clear(landCv, b); b.outside = b.room && b.holes.length ? outside(b, o) : null; return b;
         }
@@ -7217,7 +7275,7 @@
         const move = { twinkle, comet, flicker, halo, spread, stamp: (...a) => FX.kit.stamp(...a), get S() { return S(); }, tongue: (...a) => FX.kit.tongue(...a), clear: (c) => { c.globalAlpha = 1; } };
         /** What moves in a place, on a canvas set to stage pixels. x: the middle of the place, y: its top. q: { busy: 0..1, p: how far the work is } */
         function live(c, b, now, x, y, q, bob = 0) {
-            if (!b) return; c.save(); c.translate(x, y); c.scale(b.u, b.u); if (!b.room) { twinkle(c, now, b); comet(c, now, b, b.place.comets || 9000); } c.translate(0, bob / b.u);
+            if (!b) return; c.save(); c.translate(x, y); c.scale(b.u, b.u); if (!b.room) { twinkle(c, now, b); if (b.full) comet(c, now, b, b.place.comets || 14000); } c.translate(0, bob / b.u);
             flicker(c, now, b); if (b.place.live) b.place.live(c, now, q, b, move); c.restore(); c.globalAlpha = 1;
         }
         return { add, all, def, forWork, forFight, paint, live, drift, stale, frame, HOMES, get names() { return Object.keys(all); } };
@@ -7294,7 +7352,7 @@
      * hand is exactly where it is put, steel: its blade is drawn on, see toolArt, pivot and close: blades that turn on a pin, and by how much each.
      */
     const TOOLS = {
-        enhancer: { n: 0, g: [14.4, 17.8], tip: [49.6, 21], s: 30, second: [6.8, 41.4], over: true, low: true }, brush: { n: -45, g: [9, 40.5], tip: [38, 28], s: 42 }, shears: { n: -45, g: [12.4, 37.2], tip: [37.4, 12.4], s: 42, pivot: [22.4, 27.1], close: 14, over: true },
+        enhancer: { n: 0, g: [8.6, 31], tip: [49.6, 21], s: 32, over: true, firm: true }, brush: { n: -45, g: [9, 40.5], tip: [38, 28], s: 42 }, shears: { n: -45, g: [12.4, 37.2], tip: [37.4, 12.4], s: 42, pivot: [22.4, 27.1], close: 14, over: true },
         hatchet: { n: -62, g: [16, 30], tip: [44.5, 25.5], s: 54, spread: 12 }, hammer: { n: -45, g: [13, 37], tip: [45.5, 26], s: 44, turn: 'axis', under: 181 }, chisel: { n: -45, g: [18, 31.8], tip: [45.3, 4.7], s: 21.6, butt: [2.6, 47.2], steel: true, over: true, wrist: 92, firm: true },
         needle: { n: 110, g: [23.4, 15.1], tip: [11.6, 49], butt: [27.3, 4.4], s: 34, band: 4.4, fist: 3, over: true },
             spatula: { n: -45, g: [7.8, 42.1], tip: [37, 13], s: 31, front: true, over: true, wrist: 176, flat: 0.62 },
@@ -7483,7 +7541,7 @@
             f('#6b4830', 'M28 82H70L73 97.5H25Z'); f('#50341f', 'M54 82H70L73 97.5H57Z'); f('#8d6240', 'M28 82H70L70.4 84.6H27.6Z'); f('#50341f', 'M26.2 90H71.8L72.2 92H25.8Z');
             f('#7a87b6', 'M4 68.4Q18 66.4 24 66.4H86V73.4Q78 74.4 72 76.4L64.6 79.4Q63 82.4 69 84.4H29Q35 82.4 33.4 79.4L28 76Q14 75.4 4 68.4Z'); f('#5f6b99', 'M54 73.4H86Q78 74.4 72 76.4L64.6 79.4Q63 82.4 69 84.4H54Z'); f('#bac5e8', 'M4 68.4Q18 66.4 24 66.4H86V69H7.4Q5.4 69 4 68.4Z');
         } },
-        bench: { at: [51, 0], size: 36, top: 73.6, hit: [33, 55], edge: 1.5, paint(f) {
+        bench: { at: [47.5, 0], size: 50, top: 73.6, hit: [33, 55], edge: 1.5, paint(f) {
             f('#7a4f2d', 'M15 79H24L21 97.5H12Z'); f('#7a4f2d', 'M76 79H85L88 97.5H79Z'); f('#5e3b20', 'M81 79H85L88 97.5H83.6Z'); f('#5e3b20', 'M20 79H24L21 97.5H16.6Z'); f('#8a5b35', 'M18 88.4H82L82.4 92H17.6Z'); f('#6c4526', 'M18 90.6H82.2L82.4 92H17.6Z');
             f('#b98249', 'M4 72.4H96L97.4 80H2.6Z');
             f('#94632f', 'M3.2 76.8H96.8L97.4 80H2.6Z');
@@ -7649,35 +7707,31 @@
         Slices.add('alchemy', {
             sky: {
                 glow: HUE.burble[5], haze: [HUE.scarlet[4], HUE.ocean[5]], band: HUE.burble[2], stars: 90, seed: 53, tilt: 0.2,
-                paint(b) { b.world(-b.rx * 1.13, 20, 5, [HUE.orange[1], HUE.orange[3], HUE.coral[3]], { bands: [[-0.1, 0.12], [0.4, 0.1]], halo: HUE.orange[4] });
+                paint(b) {
                     b.world(b.rx * 1.14, 30, 3.6, [HUE.jade[1], HUE.jade[3], HUE.jade[5]], { ring: HUE.jade[1], halo: HUE.jade[4] }); }
             },
             paint(b) {
                 const { c, cy, rx, ry } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], roomy = rx > 95, k = roomy ? 1 : 0.8, brass = [HUE.orange[2], HUE.orange[4], HUE.orange[6], HUE.orange[7]],
                     wood = [mix(HUE.orange[7], HUE.scarlet[6], 0.3), mix(HUE.orange[8], HUE.scarlet[7], 0.4), mix('#3b2608', HUE.burble[8], 0.3)];
-                const stone = [HUE.burble[2], HUE.burble[3], HUE.burble[4], HUE.burble[5]], ice = [HUE.jade[0], HUE.jade[2], HUE.jade[4]], rose = [HUE.scarlet[0], HUE.scarlet[1], HUE.scarlet[3]],
-                    lilac = [HUE.burble[0], HUE.burble[2], HUE.burble[3]], azure = [HUE.ocean[0], HUE.ocean[2], HUE.ocean[4]];
+                const stone = [HUE.burble[2], HUE.burble[3], HUE.burble[4], HUE.burble[5]], ice = [HUE.jade[0], HUE.jade[2], HUE.jade[4]], lilac = [HUE.burble[0], HUE.burble[2], HUE.burble[3]];
                 b.isle({
                     top: [HUE.burble[2], mix(HUE.burble[3], HUE.burble[4], 0.6), HUE.burble[5]], side: [HUE.burble[3], HUE.burble[4], HUE.burble[5], HUE.burble[6]], look: 'rock', depth: 19, cuts: 14,
-                        seed: 37, under: HUE.burble[3], gems: [HUE.jade[3], HUE.scarlet[2], HUE.ocean[3], HUE.jade[3], HUE.orange[3]], spots: [],
+                        seed: 37, under: HUE.burble[3], gems: b.full ? [HUE.jade[3], HUE.scarlet[2]] : [], spots: [],
                     paint() { // a round floor of dark boards is laid into the stone, with a ring of brass in it
                         b.dot(0, cy + 0.4, rx * 0.93, HUE.burble[6], ry * 0.88); b.dot(0, cy, rx * 0.92, mix(HUE.burble[5], HUE.scarlet[6], 0.3), ry * 0.86); c.save(); c.beginPath();
                         c.ellipse(0, cy, rx * 0.92, ry * 0.86, 0, 0, TAU); c.clip(); c.strokeStyle = veil(HUE.burble[7], 0.45); c.lineWidth = 0.6; c.beginPath();
                         for (let i = -14; i <= 14; i++) { c.moveTo(i * 8, cy - ry); c.lineTo(i * 10.6, cy + ry); } c.stroke(); b.glow(4, cy, 70 * k, HUE.orange[3], 0.3, 13); c.restore();
-                        c.strokeStyle = veil(brass[1], 0.75); for (const [q, w] of [[0.9, 0.8], [0.6, 0.7], [0.55, 0.4]]) { c.lineWidth = w; c.beginPath();
+                        c.strokeStyle = veil(brass[1], 0.75); for (const [q, w] of [[0.9, 0.8], [0.58, 0.6]]) { c.lineWidth = w; c.beginPath();
                             c.ellipse(0, cy, rx * q, ry * q * 0.94, 0, 0, TAU); c.stroke(); }
-                        for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU + 0.26; b.on(Math.cos(a) * rx * 0.75, cy + Math.sin(a) * ry * 0.705, k, () => { c.scale(1, 0.42);
-                            c.strokeStyle = veil(brass[1], 0.6); c.lineWidth = 0.6; c.beginPath(); if (i % 3 === 0) c.arc(0, 0, 2, 0, TAU); else if (i % 3 === 1) { c.moveTo(-2, 1.6); c.lineTo(0, -2);
-                            c.lineTo(2, 1.6); c.closePath(); } else { c.moveTo(-2, 0); c.lineTo(2, 0); c.moveTo(0, -2); c.lineTo(0, 2); } c.stroke(); }); }
                     }
                 });
-                b.crumbs(8, stone, 17);
+                b.crumbs(4, stone, 17);
                 // the dome: panes between ribs of brass, dark inside, so that everything that shines can be seen
                 const Rx = rx * 0.93, fy = Y(-0.16), Ry = fy - 5, dome = (q, d = 0) => { q.moveTo(-Rx - d, fy); q.bezierCurveTo(-Rx - d, fy - Ry * 0.94, -Rx * 0.72, 5 - d, 0, 5 - d);
                     q.bezierCurveTo(Rx * 0.72, 5 - d, Rx + d, fy - Ry * 0.94, Rx + d, fy); }, back = (q) => { dome(q); q.ellipse(0, cy, Rx, ry * 0.86, 0, 0, Math.PI, true); q.closePath(); };
                 b.inside(back, () => {
                     const g = c.createLinearGradient(0, 4, 0, fy); g.addColorStop(0, veil(HUE.space[6], 0.5)); g.addColorStop(0.6, veil(HUE.burble[6], 0.66));
-                    g.addColorStop(1, veil(mix(HUE.burble[5], HUE.scarlet[5], 0.3), 0.6)); c.fillStyle = g; c.beginPath(); c.rect(-Rx, 0, Rx * 2, Y(-0.86)); c.rect(-Rx, 0, Rx * 2, 0); c.fill();
+                    g.addColorStop(1, veil(mix(HUE.burble[5], HUE.scarlet[5], 0.3), 0.6)); c.fillStyle = g; c.fillRect(-Rx, 0, Rx * 2, cy);
                     b.glow(-2, Y(-0.8), Rx * 0.9, HUE.scarlet[3], 0.22, 24); const top = [0, 5], base = (a) => [Math.cos(a) * Rx, cy - Math.sin(a) * ry * 0.86];
                     c.strokeStyle = veil(HUE.burble[2], 0.4); c.lineWidth = 0.9; for (let i = 1; i < 8; i++) { const [x, y] = base((i / 8) * Math.PI); c.beginPath(); c.moveTo(...top);
                         c.bezierCurveTo(x * 0.74, 5, x, y - Ry * 0.88, x, y); c.stroke(); } for (const [h, w, r] of [[0.36, 0.96, 6], [0.68, 0.82, 5]]) { c.beginPath();
@@ -7690,29 +7744,23 @@
                     b.on(px, py, 1, () => { b.crystal(-5.4 * q, -0.6, q * 0.66, e, { glow: 0.3 }); b.crystal(5.6 * q, 0, q * 0.56, e, { glow: 0.3 }); b.crystal(0, 1, q, a, { glow: 0.42 }); });
                     for (const [u, r, s] of [[-8, 1.5, 0], [-3, 2, 1], [4, 1.7, 0], [8.6, 1.2, 1]]) b.poly(stone[s + 1], [px + (u - r) * q, py + 1.4], [px + (u - r * 0.3) * q, py - r * 0.8],
                     [px + (u + r) * q, py + 1.6]); };
-                cluster(-0.83, -0.1, 1.25 * k, ice, lilac); cluster(0.45, -0.62, 0.62 * k, rose, lilac);
+                if (b.full) cluster(-0.84, -0.04, 1.2 * k, ice, lilac);
                 // shelves full of things that must not be mixed
-                const sx = X(-0.565), sy = Y(-0.32), sw = 38; b.shadow(sx, sy + 0.6, 19 * k); b.on(sx, sy, k * 0.9, () => {
+                const sx = X(b.full ? -0.565 : -0.62), sy = Y(-0.32), sw = 38; b.shadow(sx, sy + 0.6, 19 * k); b.on(sx, sy, k * 0.9, () => {
                     b.rect(-sw / 2, -39, sw, 39, wood[1], 1.4); b.rect(-sw / 2 + 1.6, -37, sw - 3.2, 35, mix(HUE.burble[7], HUE.scarlet[8], 0.4)); b.rect(sw / 2 - 1.6, -39, 1.6, 39, wood[2]);
                     b.rect(-sw / 2 - 1.4, -40.6, sw + 2.8, 2.2, wood[0], 0.6); for (const y of [-26.4, -14, -1.6]) { b.rect(-sw / 2 + 1, y, sw - 2, 1.7, wood[0]);
                         b.rect(-sw / 2 + 1, y + 1.3, sw - 2, 0.7, wood[2]); } b.rect(-sw / 2 - 0.6, -1.6, sw + 1.2, 2.2, wood[0], 0.5);
-                    flask(b, -13.6, -26.4, 0.86, 'round', HUE.jade); flask(b, -5.6, -26.4, 0.8, 'tall', HUE.scarlet); flask(b, -0.6, -26.4, 0.72, 'tall', HUE.orange);
-                    flask(b, 6, -26.4, 0.84, 'cone', HUE.ocean); flask(b, 13.6, -26.4, 0.8, 'drop', HUE.burble);
-                    b.books(-17, -14, 5, 0.92, 7, 10); flask(b, 0.4, -14, 0.9, 'cone', HUE.scarlet); b.potted(8, -14, 0.6, 'fern', [HUE.ocean[3], HUE.ocean[5]]); flask(b, 14.4, -14, 0.86, 'round', HUE.orange);
-                    b.jar(-16.6, -1.6, 6.4, 8.6, HUE.jade[4]); b.dot(-13.4, -5, 1.5, HUE.grey[0]); b.dot(-13.1, -5, 0.7, HUE.grey[8]); b.jar(-9, -1.6, 6, 7.4, HUE.burble[3]);
-                    for (const [x, y] of [[-7.4, -3.4], [-5, -4.6], [-6, -2.6]]) b.spark(x, y, 1, HUE.orange[1]); b.rect(-1.6, -7.6, 8, 6, HUE.orange[7], 0.5);
-                    b.rect(-1.6, -7.6, 8, 1.8, HUE.orange[6], 0.5); b.rect(1.6, -6.4, 1.6, 1.8, HUE.orange[2], 0.3); flask(b, 12.4, -1.6, 0.86, 'cone', HUE.jade);
-                    // a small globe of a world long gone
-                    b.dot(-12, -44.4, 4.4, veil(HUE.ocean[2], 0.9)); b.inside((q) => q.arc(-12, -44.4, 4.4, 0, TAU), () => { b.puff(-13.6, -45.6, 2, HUE.jade[4], 2);
-                        b.puff(-9.6, -42.8, 1.8, HUE.jade[4], 5); b.dot(-10, -43, 4.4, veil('#0b0d20', 0.12)); }); b.line(-12, -40, -12, -39.6, 2.6, brass[2]); c.strokeStyle = brass[1];
-                    c.lineWidth = 0.7; c.beginPath(); c.arc(-12, -44.4, 5.4, 0.9, 4); c.stroke();
-                    b.rect(9, -43.2, 9.6, 2.6, HUE.scarlet[4], 0.4); b.rect(10, -45.4, 8, 2.2, HUE.jade[5], 0.4); b.rect(9.4, -42.6, 0.8, 1.4, HUE.orange[2]);
+                    flask(b, -11, -26.4, 0.94, 'round', HUE.jade); flask(b, 0.4, -26.4, 0.94, 'cone', HUE.ocean); flask(b, 11.4, -26.4, 0.94, 'drop', HUE.burble);
+                    b.books(-16.6, -14, 6, 0.98, 7, 9.6); flask(b, 8.6, -14, 0.92, 'round', HUE.orange);
+                    b.jar(-15.4, -1.6, 7, 8.4, HUE.jade[4]); b.dot(-11.9, -5, 1.6, HUE.grey[0]); b.dot(-11.6, -5, 0.75, HUE.grey[8]);
+                    b.rect(-2, -8, 10, 6.4, HUE.orange[7], 0.6); b.rect(-2, -8, 10, 2.4, HUE.orange[6], 0.6); b.rect(5.6, -5.6, 2.4, 4, HUE.orange[8]); b.rect(2.1, -6.6, 1.8, 2, HUE.orange[2], 0.3);
                 });
                 // the still: a flask over a flame, a coil, and from it one long pipe goes over everybody's head into the great bottle
                 const tx = X(0.69), ty = Y(-0.24); b.shadow(tx, ty + 0.6, 19 * k); b.on(tx, ty, k, () => {
                     for (const x of [-13, 12]) { b.rect(x - 1, -13, 2.4, 13.4, wood[1]); b.rect(x + 0.6, -13, 0.8, 13.4, wood[2]); } b.rect(-12, -5, 24, 1.4, wood[1]);
-                    b.rect(-17, -15.2, 34, 2.8, wood[0], 0.6); b.rect(-17, -13.2, 34, 1, wood[2]); b.books(-9, -5, 4, 0.7, 12, 9); b.jar(4, -5, 4.6, 5.4, HUE.scarlet[2]);
-                    b.line(-13.4, -15, -10.4, -23.4, 0.7, HUE.night[1]); b.line(-3.4, -15, -6.4, -23.4, 0.7, HUE.night[1]); b.rect(-12, -23.8, 7.2, 0.9, HUE.night[1], 0.3);
+                    b.rect(-17, -15.2, 34, 2.8, wood[0], 0.6); b.rect(-17, -13.2, 34, 1, wood[2]);
+                    b.line(-13.4, -15, -10.4, -23.4, 0.7, HUE.night[1]); b.line(-3.4, -15, -6.4, -23.4, 0.7, HUE.night[1]); b.line(-8.4, -15.4, -8.4, -23.4, 0.6, HUE.night[2]);
+                    b.rect(-12, -23.8, 7.2, 0.9, HUE.night[1], 0.3);
                     b.rect(-10, -16.6, 3.2, 1.6, brass[2], 0.4); b.glow(-8.4, -18.6, 8, HUE.orange[3], 0.8); b.P('M0 -4.2C1.8 -2.4 2 -1.2 1.6 -.2Q0 .8 -1.6 -.2C-2 -1.6 -.6 -2 0 -4.2Z', HUE.orange[4],
                         -8.4, -16.8, 1.1); b.P('M0 -2.6C1 -1.2 1 -.6 .8 -.2Q0 .3 -.8 -.2C-1 -1 -.2 -1.4 0 -2.6Z', HUE.orange[1], -8.4, -16.8, 1.1);
                     flask(b, -8.4, -23.8, 1.22, 'round', HUE.jade, 1); flask(b, 11.4, -15.2, 0.92, 'cone', HUE.orange, 1);
@@ -7729,11 +7777,12 @@
                     b.inside((q) => q.rect(-8, -12, 16, 12), () => b.dot(5, -6, 7, HUE.scarlet[3], 8)); b.dot(0, -12, 7.2, HUE.scarlet[1], 1.3); }); b.rect(-2, -20.6, 4, 4, veil(HUE.space[0], 0.42));
                     b.rect(-2.8, -21.4, 5.6, 1.4, HUE.space[0], 0.5); b.curve([[-6, -13.6], [-4.6, -16], [-2.8, -17]], 1.1, 'rgba(255,255,255,.7)'); }); b.marks.big = [bigx, bigy - 10.6 * k, k];
                 // the orrery hangs from the top of the dome
-                const ox = X(roomy ? 0.36 : 0.3), oy = 19; b.line(ox, 7, ox, oy, 0.6, brass[2]); b.glow(ox, oy, 17 * k, HUE.orange[2], 0.45); c.lineWidth = 0.5;
+                if (b.full) {
+                    const ox = X(roomy ? 0.36 : 0.3), oy = 19; b.line(ox, 5.6, ox, oy, 0.6, brass[2]); b.glow(ox, oy, 17 * k, HUE.orange[2], 0.45); c.lineWidth = 0.5;
                 for (const [r, f, a] of [[6, 0.34, 0.2], [10, 0.32, -0.12], [14, 0.3, 0.1]]) { c.strokeStyle = veil(brass[1], 0.95); c.beginPath(); c.ellipse(ox, oy, r * k, r * f * k, a, 0, TAU);
-                    c.stroke(); } b.dot(ox, oy, 2.8 * k, HUE.orange[3]); b.dot(ox - 0.7 * k, oy - 0.8 * k, 1.5 * k, HUE.orange[0]); b.marks.orrery = [ox, oy, k];
+                    c.stroke(); } b.dot(ox, oy, 2.8 * k, HUE.orange[3]); b.dot(ox - 0.7 * k, oy - 0.8 * k, 1.5 * k, HUE.orange[0]); b.marks.orrery = [ox, oy, k]; }
                 // who lives here: something like a cat, on its cushion
-                const qx = X(0.62), qy = Y(0.66); b.shadow(qx, qy + 0.8, 13 * k); b.on(qx, qy, k, () => {
+                if (b.full) { const qx = X(0.62), qy = Y(0.66); b.shadow(qx, qy + 0.8, 13 * k); b.on(qx, qy, k, () => {
                     b.dot(0, -0.6, 12.4, HUE.scarlet[5], 3.4); b.dot(0, -1.8, 12, HUE.scarlet[3], 3.2); b.dot(-1.4, -2.2, 9.6, HUE.scarlet[2], 2.2);
                     for (const s of [-1, 1]) { b.dot(s * 12, -1.4, 1.1, HUE.orange[2]); b.line(s * 12.4, -1, s * 13.4, 0.6, 0.6, HUE.orange[2]); }
                     const f = [HUE.space[2], HUE.space[3], HUE.space[4], HUE.space[5]]; b.P('M-7.4 -2.2C-9 -6.6 -5 -11 1 -11C7 -11 10 -7.4 9.4 -4C9 -1.6 6 -1.4 2 -1.4C-3 -1.4 -6.6 -1 -7.4 -2.2Z',
@@ -7744,21 +7793,8 @@
                     b.dot(-5, -5.6, 5.4, f[1], 4.3); b.dot(-6, -6.6, 3.4, f[0], 2.2); b.dot(-5.4, -3.8, 2.4, HUE.space[0], 1.6); b.curve([[-8.4, -5.4], [-7.4, -4.7], [-6.5, -5.3]], 0.5, HUE.night[8]);
                     b.curve([[-3.9, -5.3], [-3, -4.7], [-2, -5.4]], 0.5, HUE.night[8]); b.dot(-5.3, -4.5, 0.5, HUE.scarlet[3], 0.4); b.line(-5, -9.8, -4, -13, 0.4, f[2]);
                     b.glow(-3.8, -13.6, 5, HUE.jade[2], 0.7); b.dot(-3.8, -13.6, 1, HUE.jade[1]);
-                }); b.marks.cat = [qx - 3.8 * k, qy - 13.6 * k, k];
-                // its bowl, candles, a pile of books with a mug on it, a letter nobody answered
-                const wx = X(-0.62), wy = Y(0.58); b.shadow(wx, wy + 0.4, 9 * k);
-                b.on(wx, wy, k, () => { for (const [x, y, w, col] of [[-7, -2.6, 14, HUE.ocean[4]], [-6, -5, 12.6, HUE.orange[5]], [-6.6, -7.4, 11.4, HUE.jade[5]]]) { b.rect(x, y, w, 2.5, col, 0.5);
-                    b.rect(x + 0.6, y + 0.6, w - 1, 1.2, HUE.orange[0]); b.rect(x, y, 1.6, 2.5, shade(col, -0.25), 0.4); } b.rect(-4, -11, 3.6, 3.7, HUE.grey[0], 0.7);
-                    b.rect(-1.8, -11, 1.4, 3.7, HUE.grey[2], 0.5); c.strokeStyle = HUE.grey[1]; c.lineWidth = 0.6; c.beginPath(); c.arc(-4.2, -9.2, 1.1, 1.4, 4.8); c.stroke();
-                    b.dot(-2.2, -10.9, 1.4, HUE.orange[7], 0.4); });
-                b.marks.steam = [wx - 2.2 * k, wy - 12 * k]; const candle = (x, z, h) => { const [u, v] = b.at(x, z); b.dot(u, v + 0.2, 2.6 * k, brass[2], 0.9);
-                    b.rect(u - 1.2 * k, v - h * k, 2.4 * k, h * k, HUE.orange[0], 0.6); b.rect(u + 0.3 * k, v - h * k, 0.9 * k, h * k, HUE.orange[1], 0.4);
-                    b.P('M0 -3.4C1.2 -1.6 1.2 -.6 .8 0Q0 .6 -.8 0C-1.2 -.8 -.4 -1.4 0 -3.4Z', HUE.orange[3], u, v - (h + 0.4) * k, k); return [u, v - (h + 1.4) * k]; };
-                b.light(...candle(-0.77, 0.4, 6), 20 * k, HUE.orange[2], 0.42); candle(-0.735, 0.5, 3.6); b.light(...candle(0.87, 0.3, 5), 20 * k, HUE.orange[2], 0.42); candle(0.905, 0.2, 3);
-                b.light(tx - 8.4 * k, ty - 18 * k, 15 * k, HUE.orange[3], 0.3);
-                const ex = X(0.45), ey = Y(0.72); b.shadow(ex, ey + 0.2, 4 * k); b.solid('M-3.8 -2.4H3.8L3 .4H-3Z', HUE.jade[3], 'M.8 -3H4V1H.6Z', HUE.jade[5], ex, ey, k);
-                b.dot(ex, ey - 2.4 * k, 3.6 * k, HUE.jade[1], 0.9 * k); b.dot(ex, ey - 2.4 * k, 2.8 * k, HUE.coral[2], 0.6 * k);
-                cluster(0.95, -0.06, 0.6 * k, rose, lilac); cluster(-0.93, 0.26, 0.46 * k, lilac, ice);
+                }); b.marks.cat = [qx - 3.8 * k, qy - 13.6 * k, k]; }
+                b.light(tx - 8.4 * k, ty - 18 * k, 20 * k, HUE.orange[3], 0.4);
                 // the front edge of the glass, and light along it
                 c.save(); c.beginPath(); dome(c); c.strokeStyle = brass[2]; c.lineWidth = 2.6; c.stroke(); c.strokeStyle = brass[1]; c.lineWidth = 1.7; c.stroke(); c.strokeStyle = brass[0];
                 c.lineWidth = 0.5; c.beginPath(); dome(c, 0.4); c.stroke(); c.restore(); c.save(); c.lineCap = 'round'; for (const [d, w, a, u, v] of [[-3.4, 1.3, 0.3, 24, 400]]) {
@@ -7767,21 +7803,18 @@
                 for (const s of [-1, 1]) { b.rect(s * Rx - 3, fy - 2, 6, 4.4, brass[1], 1); b.rect(s * Rx + (s > 0 ? 0 : 0.4), fy - 2, 2.8, 4.4, brass[2], 1); }
             },
             live(c, t, q, b, m) {
-                const { way, big, orrery, cat, steam } = b.marks; if (!way) return; const v = 0.00007 * (1 + 0.6 * (q.busy || 0));
+                const { way, big, orrery, cat } = b.marks; if (!way) return; const v = 0.00007 * (1 + 0.6 * (q.busy || 0));
                 // bubbles run through the pipe
                 for (let i = 0; i < 9; i++) { const f = (t * v + i / 9) % 1, p = way[Math.floor(f * (way.length - 1))]; c.globalAlpha = 0.9;
                     m.stamp(c, m.S.dot, p[0], p[1], 0.5 + (i % 3) * 0.12, 0, i % 2 ? HUE.scarlet[0] : HUE.scarlet[1]); }
                 for (let i = 0; i < 4; i++) { const f = (t * 0.0005 + i / 4) % 1; c.globalAlpha = Math.sin(f * Math.PI);
                     m.stamp(c, m.S.dot, big[0] + Math.sin(i * 5) * 4 * big[2], big[1] + (5 - f * 6.4) * big[2], (0.4 + f * 0.5) * big[2], 0, HUE.scarlet[0]); }
+                if (!orrery) { m.clear(c); return; }
                 // the planets go round
                 c.globalAlpha = 1; const [x, y, k] = orrery; for (const [r, f, a, w, s, col] of [[6, 0.34, 0.2, 0.0011, 0.9, HUE.scarlet[2]], [10, 0.32, -0.12, -0.0007, 1.4, HUE.jade[3]],
-                    [14, 0.3, 0.1, 0.0004, 1.8, HUE.ocean[3]], [14, 0.3, 0.1, 0.0004, 1.1, HUE.burble[2]]]) { const u = t * w + s * 2 + (s === 1.1 ? 2.6 : 0), X = Math.cos(u) * r,
-                    Z = Math.sin(u) * r * f; m.stamp(c, m.S.dot, x + (X * Math.cos(a) - Z * Math.sin(a)) * k, y + (X * Math.sin(a) + Z * Math.cos(a)) * k, s * k, 0, col); }
+                    [14, 0.3, 0.1, 0.0004, 1.8, HUE.ocean[3]]]) { const u = t * w + s * 2, X = Math.cos(u) * r, Z = Math.sin(u) * r * f;
+                    m.stamp(c, m.S.dot, x + (X * Math.cos(a) - Z * Math.sin(a)) * k, y + (X * Math.sin(a) + Z * Math.cos(a)) * k, s * k, 0, col); }
                 c.globalAlpha = 0.4 + 0.3 * Math.sin(t * 0.0016); m.stamp(c, m.S.dot, cat[0], cat[1], 1.9 * k, 0, HUE.jade[1]); // the cat dreams of something
-                for (let i = 0; i < 2; i++) { const f = (t * 0.00022 + i / 2) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.8;
-                    m.stamp(c, i ? m.S.star : m.S.heart, cat[0] + 2 + f * 3 + Math.sin(f * 6 + i) * 0.8, cat[1] - 1 - f * 7, 0.7 + f * 0.6, 0, i ? HUE.orange[1] : HUE.jade[1]); }
-                for (let i = 0; i < 2; i++) { const f = (t * 0.00025 + i / 2) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.35;
-                    m.stamp(c, m.S.dot, steam[0] + Math.sin(f * 5 + i) * 0.8, steam[1] - f * 7, 0.6 + f * 0.8, 0, '#ffffff'); }
                 m.clear(c);
             }
         });
@@ -7808,43 +7841,37 @@
                         const x0 = roomy ? -L + 9 : -L + 5, x1 = roomy ? 44 : 35, pw = x1 - x0, pc = (x0 + x1) / 2;
                         b.port(pc, 25, 11.4, { w: pw, r: 5, frame: [NUT[0], NUT[1], NUT[3]], bars: roomy ? 3 : 2 });
                         b.rect(x0 - 3.4, 38, pw + 6.8, 2.2, NUT[0], 0.6); b.rect(x0 - 3.4, 39.4, pw + 6.8, 1, NUT[2], 0.4); b.dusk(pc, 41.4, pw / 2, 0.3, 2.4);
-                        // on the sill: books, a plant and beans in glass
-                        if (roomy) { b.books(-47, 38, 5, 0.72, 6, 8); b.potted(-32, 38, 0.6, 'leaf', [HUE.ocean[2], HUE.ocean[4]]); } else b.potted(-47, 38, 0.6, 'fern', [HUE.ocean[2], HUE.ocean[4]]);
-                        // the bar at the back with the machine on it, shelves above it
-                        const bx = roomy ? 46 : 39.6, bw = roomy ? L - 49 : 20, foot = 57; b.shadow(bx + bw / 2, foot, bw / 2 + 2, 0.4); b.rect(bx, 43, bw, foot - 43, NUT[1]);
-                        b.rect(bx, foot - 1.6, bw, 1.6, NUT[3]); for (let x = bx + 1.6; x < bx + bw - 6; x += 10.6) { b.rect(x, 46, 9, 8, NUT[2], 0.5);
-                            b.rect(x + 1, 47, 7, 6, mix(NUT[1], NUT[2], 0.5), 0.4); b.dot(x + 4.5, 46.9, 0.5, BRASS[0]); } b.rect(bx - 1, 41, bw + 2, 2.6, HUE.grey[1], 0.6);
-                        b.rect(bx - 1, 42.4, bw + 2, 1.2, HUE.space[1], 0.4); b.rect(bx, 43.6, bw, 1.2, 'rgba(11,13,32,.25)');
-                        const sy = roomy ? 20.6 : 21; b.shelf(roomy ? bx + 2 : bx, sy, roomy ? 26 : 18, [NUT[0], NUT[2]]); b.glow(bx + bw * 0.4, 31, 18, HUE.orange[3], 0.3, 12);
-                        if (roomy) {
-                            tin(b, bx + 4, sy, 5.4, 5.6, HUE.jade[5], 'green_tea_leaf'); tin(b, bx + 10.2, sy, 4.4, 4.4, HUE.burble[3], 'burble_tea_leaf');
-                            cup(b, bx + 18.6, sy, 0.86, HUE.grey[0], HUE.grey[2]); cup(b, bx + 18.6, sy - 3.3, 0.8, HUE.orange[1], HUE.orange[2]); tin(b, bx + 23.4, sy, 4, 5.2, HUE.scarlet[4], 'red_tea_leaf');
-                        } else { cup(b, bx + 4, sy, 0.8, HUE.jade[2], HUE.jade[3]); tin(b, bx + 8.6, sy, 4.2, 4.6, HUE.scarlet[4], 'red_tea_leaf'); b.jar(bx + 13.6, sy, 3, 3.6, HUE.coral[7], BRASS[1]); }
+                        // the bar at the back, the machine stands on it
+                        const bx = roomy ? 46 : 39.6, bw = roomy ? L - 49 : 20, foot = 57, n = roomy ? 5 : 2, dw = (bw - 1.6) / n;
+                        b.dot(bx + bw / 2, foot + 0.2, bw / 2 + 2, 'rgba(12,13,32,.4)', 2.2); b.rect(bx, 43, bw, foot - 43, NUT[1]); b.rect(bx, foot - 1.6, bw, 1.6, NUT[3]);
+                        for (let i = 0; i < n; i++) { const x = bx + 1.6 + i * dw, w = dw - 1.6; b.rect(x, 46, w, 8, NUT[2], 0.5); b.rect(x + 1, 47, w - 2, 6, mix(NUT[1], NUT[2], 0.5), 0.4);
+                            b.dot(x + w / 2, 47.8, 0.6, BRASS[0]); }
+                        b.rect(bx - 1, 41, bw + 2, 2.6, HUE.grey[1], 0.6); b.rect(bx - 1, 42.4, bw + 2, 1.2, HUE.space[1], 0.4); b.rect(bx, 43.6, bw, 1.2, 'rgba(11,13,32,.25)');
+                        b.glow(bx + bw * 0.4, 31, 18, HUE.orange[3], 0.3, 12);
+                        const mx = bx + (roomy ? 15 : 10), mk = roomy ? (b.full ? 1 : 1.1) : 0.84;
+                        if (b.full) { // tea and cups on a board above it
+                            const sy = 20.6, sx = roomy ? bx + 3.4 : bx; b.shelf(sx, sy, roomy ? 27 : 19, [NUT[0], NUT[2]]);
+                            if (roomy) { tin(b, sx + 2.6, sy, 5.4, 5.6, HUE.jade[5], 'green_tea_leaf'); tin(b, sx + 10.4, sy, 5, 4.6, HUE.scarlet[4], 'red_tea_leaf'); cup(b, sx + 21, sy, 0.95, HUE.grey[0], HUE.grey[2]);
+                            } else { tin(b, sx + 2, sy, 4.6, 5, HUE.jade[5], 'green_tea_leaf'); cup(b, sx + 12.6, sy, 0.86, HUE.grey[0], HUE.grey[2]); }
+                        }
                         // the machine: copper and cream, two spouts, a dial and an eagle's place taken by a small cow
-                        const mx = bx + (roomy ? 13 : 9), mk = roomy ? 1 : 0.76; b.on(mx, 41, mk, () => {
+                        b.on(mx, 41, mk, () => {
                             b.dot(0.5, 0, 11, 'rgba(11,13,32,.25)', 1); b.rect(-10, -1.8, 20, 1.8, HUE.night[1], 0.6); b.rect(-8.6, -10, 4, 9, HUE.scarlet[5]); b.rect(4.6, -10, 4, 9, HUE.scarlet[5]);
                             b.rect(-5, -8, 10, 6.4, HUE.night[4]); b.solid('M-10 -7V-11Q-10 -13.6 -7 -13.6H7Q10 -13.6 10 -11V-7Z', HUE.scarlet[3], 'M3 -14H11V-6H3Z', HUE.scarlet[4]);
                             b.rect(-10, -8.4, 20, 1.4, BRASS[1]); b.rect(-8.6, -12.4, 6, 1, HUE.scarlet[1], 0.5);
                             for (const x of [-3, 3]) { b.rect(x - 1.3, -7.2, 2.6, 1.2, HUE.grey[2]); b.rect(x - 0.4, -6.2, 0.8, 0.9, HUE.grey[3]);
                                 b.solid('M-1.4 -2.4H1.4L1 0H-1Z', HUE.grey[0], 'M.3 -3H2V1H.3Z', HUE.grey[2], x, -1.8, 1); } b.dot(6.6, -10.6, 1.4, HUE.grey[0]);
                             b.line(6.6, -10.6, 7.3, -11.2, 0.3, HUE.scarlet[4]); b.rect(-8, -14.8, 16, 1.2, BRASS[0], 0.4);
-                            for (const x of [-5.6, -2.4]) b.solid('M-1.4 -2.4H1.4L1 0H-1Z', HUE.grey[0], 'M.3 -3H2V1H.3Z', HUE.grey[2], x, -14.8, 1);
+                            if (!b.full) for (const x of [-5.6, -2.4]) b.solid('M-1.4 -2.4H1.4L1 0H-1Z', HUE.grey[0], 'M.3 -3H2V1H.3Z', HUE.grey[2], x, -14.8, 1);
                         }); b.marks.spouts = [[mx - 3 * mk, 41 - 5.3 * mk, 2.2 * mk], [mx + 3 * mk, 41 - 5.3 * mk, 2.2 * mk]];
-                        if (roomy) { cup(b, bx + 30, 41, 1, HUE.jade[2], HUE.jade[3]); b.icon('items', 'donut', bx + 39, 38.4, 6.4); b.rect(bx + 35, 40.2, 8, 0.8, HUE.grey[2], 0.4);
-                            // the board, with what there is today
-                            const X = L - 13, Y = 27.4; b.rect(X - 8, Y - 9, 15.4, 18.4, NUT[0], 0.6); b.rect(X - 6.8, Y - 7.8, 13, 16, HUE.jade[8]); b.dot(X - 2, Y - 1, 6, veil(HUE.jade[6], 0.25), 4);
-                            const chalk = HUE.grey[1]; b.curve([[X - 4, Y - 1], [X - 3.4, Y + 3.4], [X, Y + 3.4], [X + 0.8, Y - 1], [X - 4, Y - 1]], 0.55, chalk);
-                            b.curve([[X + 0.8, Y], [X + 3.4, Y + 0.4], [X + 0.4, Y + 2.4]], 0.5, chalk);
-                            for (const q of [-2.8, -0.8]) b.curve([[X + q, Y - 2.4], [X + q + 1, Y - 3.6], [X + q - 0.6, Y - 4.6], [X + q + 0.4, Y - 6]], 0.45, HUE.scarlet[1]);
-                            b.spark(X + 4, Y - 4.8, 1.5, HUE.orange[2]); for (let i = 0; i < 3; i++) b.dot(X - 3.6 + i * 3.6, Y + 6, 0.7, [HUE.jade[2], HUE.orange[2], HUE.burble[2]][i]);
-                            b.curve([[X - 5, Y + 4.6], [X, Y + 5], [X + 5, Y + 4.5]], 0.35, veil(chalk, 0.6)); }
-                        // the corner to sit in: a rug, a soft chair with a blanket and a cat, a little table
-                        const ax = roomy ? -L + 24 : -45, ay = 64, k = roomy ? 1 : 0.74; b.rug(ax + (roomy ? 7 : 5), ay + 1, 27 * k, [HUE.burble[5], HUE.orange[3], HUE.burble[4], HUE.burble[5], HUE.scarlet[4]], 0.16);
+                        // the corner to sit in: a rug, a soft chair with a blanket and a cat
+                        const ax = roomy ? -L + 24 : -45, ay = 64, k = roomy ? 1 : 0.74;
+                        b.rug(ax + (b.full && roomy ? 7 : 1), ay + 1, (b.full && roomy ? 27 : 23) * k, [HUE.burble[5], HUE.orange[3], HUE.burble[4], HUE.burble[5], HUE.scarlet[4]], 0.16);
                         b.shadow(ax, ay, 16 * k, 0.4); b.on(ax, ay, k, () => {
                             for (const x of [-10, 9]) b.poly(NUT[1], [x - 1, -3], [x + 1.4, -3], [x + 0.8, 0.6], [x - 0.4, 0.6]);
                             b.solid('M-12 -4V-22Q-12 -29 -5 -29H5Q12 -29 12 -22V-4Z', VELVET[0], 'M4 -30H14V0H5Q8 -14 4 -30Z', VELVET[1]);
                             for (const [x, y] of [[-5, -22], [0, -18.6], [5, -22]]) b.dot(x, y, 0.6, VELVET[2]);
-                            b.rect(-9, -7, 18, 5, VELVET[1]); b.rect(-9, -7, 18, 0.9, VELVET[3]); b.rect(3, -6.1, 6, 4.1, VELVET[2]);
+                            b.rect(-9, -7, 18, 5, VELVET[1]); b.rect(-9, -7, 18, 0.9, VELVET[3]);
                             b.solid('M-9 -13H9Q11 -13 11 -10V-7H-11V-10Q-11 -13 -9 -13Z', shade(VELVET[0], 0.18), 'M-12 -8H12V0H-12Z', VELVET[1]);
                             for (const s of [-1, 1]) b.solid('M-3.6 -2V-14Q-3.6 -18 0 -18Q3.6 -18 3.6 -14V-2Z', s < 0 ? VELVET[0] : VELVET[1], 'M1 -19H5V0H1Z', s < 0 ? VELVET[1] : VELVET[2], s * 11.4, 0,
                                 1); b.dot(11, -14.2, 2.1, VELVET[0]); b.dot(11, -14.2, 0.6, VELVET[2]);
@@ -7858,22 +7885,21 @@
                             b.poly(F[0], [-4.4, -6.4], [-2.6, -8], [-2.2, -5.2]); b.dot(-5.4, -3.2, 3.5, F[0], 2.9);
                             for (const x of [-7, -4.2]) b.curve([[x - 0.7, -3.4], [x, -2.8], [x + 0.7, -3.4]], 0.35, NUT[3]); b.dot(-5.6, -2.3, 0.4, HUE.scarlet[2]);
                             b.curve([[7, -1], [6, 1.6], [0, 1.4], [-3, 0.4]], 1.7, F[1]); });
-                        const tx = ax + (roomy ? 22 : 15.6), ty = ay + 1.6, tk = roomy ? 1 : 0.8; b.shadow(tx, ty, 5.6 * tk); b.rect(tx - 0.7, ty - 12 * tk, 1.4, 12 * tk, NUT[2]);
-                        b.poly(NUT[2], [tx - 3.6, ty + 0.4], [tx, ty - 2], [tx + 3.6, ty + 0.4]); b.dot(tx, ty - 12 * tk, 6.6 * tk, NUT[1], 1.7); b.dot(tx, ty - 12.6 * tk, 6.6 * tk, NUT[0], 1.6);
-                        b.rect(tx - 5.4 * tk, ty - 14.2 * tk, 5 * tk, 1.2 * tk, HUE.ocean[4], 0.3); b.rect(tx - 5 * tk, ty - 15.3 * tk, 4.6 * tk, 1.1 * tk, HUE.scarlet[3], 0.3);
-                        cup(b, tx + 1.8 * tk, ty - 12.8 * tk, 0.95 * tk, HUE.jade[2], HUE.jade[4]); b.marks.cup = [tx + 1.8 * tk, ty - 17.4 * tk];
-                        // sacks of beans by the bar, greenery from the roof
-                        if (roomy) { const sack = (x, y, k, id, tone) => { b.shadow(x, y, 7 * k);
-                            b.solid('M-5 0Q-7.4 -4 -5.4 -8.4Q-3 -10 0 -9.6Q3 -10 5.4 -8.4Q7.4 -4 5 0Q0 1.2 -5 0Z', tone[0], 'M2 -11Q4.4 -5 1.6 2H9V-11Z', tone[1], x, y, k);
-                            b.dot(x, y - 8.8 * k, 4.7 * k, NUT[3], 1.5 * k); b.icon('items', id, x, y - 4 * k, 6.4 * k); b.icon('items', id, x - 1.6 * k, y - 9.6 * k, 4 * k);
-                            b.icon('items', id, x + 1.6 * k, y - 9.4 * k, 3.6 * k, { flip: true }); }; sack(L - 14, 63, 1.12, 'arabica_coffee_bean', [HUE.orange[2], HUE.orange[4]]);
-                            sack(L - 27, 66.6, 0.92, 'liberica_coffee_bean', [HUE.orange[1], HUE.orange[2]]); }
-                        const vine = (x, n, s) => { const d = b.dice(s); b.dot(x, roof + 1.8, 4.6, HUE.jade[6], 2.6); for (let i = 0; i < n; i++) { const X = x - 5 + i * (10 / (n - 1)), h = 6 + d() * 11;
-                            b.curve([[x + (X - x) * 0.6, roof + 1], [X, roof + 3], [X + d() * 2 - 1, roof + h]], 0.5, HUE.jade[6]);
-                            for (let y = 3; y < h; y += 2.1) b.dot(X + (Math.round(y) % 2 ? 0.8 : -0.8), roof + y, 1.05, HUE.jade[Math.round(y + i) % 3 + 4], 0.75, Math.round(y) % 2 ? 0.6 : -0.6); } };
-                        vine(roomy ? -L + 9 : -L + 5, 6, 3); vine(roomy ? 41 : 32.6, 5, 8);
-                        b.marks.lamps = roomy ? [[-60, 6.4], [-36, 3.6], [15, 2.8], [30, 6]] : [[-32, 3.4], [24, 3]];
-                        for (const [x, h] of b.marks.lamps) { b.light(x, roof + h + 3, 24, HUE.orange[2], 0.42); b.glow(x, back + 6, 26, HUE.orange[3], 0.16, 9); }
+                        if (b.full && roomy) { // beside it a little round table with a cup
+                            const tx = ax + 23, ty = ay + 1.6; b.shadow(tx, ty, 5.6); b.rect(tx - 0.8, ty - 12, 1.6, 12, NUT[2]);
+                            b.solid('M-3.8 .4Q-3.6 -1 -.8 -2H.8Q3.6 -1 3.8 .4Q0 1.4 -3.8 .4Z', NUT[2], 'M.4 -2H4V2H.4Z', NUT[3], tx, ty, 1);
+                            b.dot(tx, ty - 12, 6.6, NUT[1], 1.7); b.dot(tx, ty - 12.6, 6.6, NUT[0], 1.6);
+                            cup(b, tx - 0.4, ty - 12.4, 1.1, HUE.jade[2], HUE.jade[4]); b.marks.cup = [tx - 0.4, ty - 17.6];
+                        }
+                        if (b.full) { // a sack of beans before the bar
+                            const x = roomy ? L - 17 : 55, y = roomy ? 64 : 63; b.shadow(x, y, 9);
+                            b.solid('M-5 0Q-7.4 -4 -5.4 -8.4Q-3 -10 0 -9.6Q3 -10 5.4 -8.4Q7.4 -4 5 0Q0 1.2 -5 0Z', HUE.orange[2], 'M2 -11Q4.4 -5 1.6 2H9V-11Z', HUE.orange[4], x, y, 1.25);
+                            b.dot(x, y - 11, 5.9, NUT[3], 1.7); for (const [u, v] of [[-3.4, 0], [-1, 0.6], [1.6, 0.4], [3.6, -0.1], [-1.8, -0.7], [0.8, -0.6]]) b.dot(x + u, y - 11 + v, 1, NUT[0], 0.6, u * 0.3);
+                            b.icon('items', 'arabica_coffee_bean', x, y - 5, 8);
+                        }
+                        // lamps on cords, one over the chair
+                        b.marks.lamps = [[roomy ? -58 : -42, roomy ? 6 : 4]]; if (b.full) b.marks.lamps.push(roomy ? [14, 3] : [24, 3]);
+                        for (const [x, h] of b.marks.lamps) { b.light(x, roof + h + 3, 24, HUE.orange[2], 0.42); b.glow(x, back + 6, 26, HUE.orange[3], 0.16, 9); b.rect(x - 1.6, roof + 0.3, 3.2, 1.1, BRASS[2], 0.4); }
                 } });
                 b.frameRoom();
             },
@@ -7885,8 +7911,8 @@
                     } c.fillStyle = BRASS[2]; c.fillRect(X - 1.3, Y - 3.6, 2.6, 1.5); });
                 // coffee runs into the small cups, and the one on the table steams
                 c.fillStyle = NUT[2]; for (const [x, y, h] of b.marks.spouts) c.fillRect(x - 0.2 + Math.sin(t * 0.02) * 0.05, y, 0.4, h * (0.8 + 0.2 * Math.sin(t * 0.004)));
-                const [x, y] = b.marks.cup; c.strokeStyle = HUE.grey[0]; c.lineCap = 'round';
-                for (let i = 0; i < 3; i++) { const f = (t * 0.00016 + i / 3) % 1, X = x + (i - 1) * 0.9, Y = y - f * 6, w = Math.sin(t * 0.0013 + i * 2) * 1.1;
+                const [x, y] = b.marks.cup || []; c.strokeStyle = HUE.grey[0]; c.lineCap = 'round';
+                if (y) for (let i = 0; i < 3; i++) { const f = (t * 0.00016 + i / 3) % 1, X = x + (i - 1) * 0.9, Y = y - f * 6, w = Math.sin(t * 0.0013 + i * 2) * 1.1;
                     c.globalAlpha = Math.sin(f * Math.PI) * 0.45; c.lineWidth = 0.7 - f * 0.3; c.beginPath(); c.moveTo(X, Y); c.bezierCurveTo(X + 1.3 + w, Y - 1.6, X - 1.3 + w, Y - 3.2, X + w, Y - 5);
                     c.stroke(); } m.clear(c);
             }
@@ -7897,13 +7923,9 @@
     {
         const CHEESE = [HUE.orange[0], HUE.orange[1], HUE.orange[2], HUE.orange[3], HUE.orange[4], HUE.orange[5]],
         BRICK = [HUE.coral[3], mix(HUE.coral[3], HUE.coral[5], 0.5), HUE.coral[5], HUE.coral[6], HUE.coral[7]], OAK = [HUE.orange[6], HUE.orange[7], HUE.orange[8]],
-        STEEL = [HUE.grey[2], HUE.grey[4], HUE.grey[5]], SMOKE = [mix(HUE.scarlet[1], HUE.burble[6], 0.55), mix(HUE.scarlet[1], HUE.burble[6], 0.68)], FIRE = [HUE.orange[0], HUE.orange[3], HUE.coral[4]];
+        SMOKE = [mix(HUE.scarlet[1], HUE.burble[6], 0.55), mix(HUE.scarlet[1], HUE.burble[6], 0.68)], FIRE = [HUE.orange[0], HUE.orange[3], HUE.coral[4]];
         /** A hole in cheese: dark within, its lower edge in the light */
         const hole = (b, x, y, r, ry, cols) => { b.dot(x, y, r, cols[1], ry); b.inside((q) => q.ellipse(x, y, r, ry, 0, 0, TAU), () => { b.dot(x + r * 0.16, y + ry * 0.3, r * 0.96, cols[0], ry * 0.94); }); };
-        /** A wheel of cheese on its edge, seen a little from the side */
-        const wheel = (b, x, y, r, rind) => { b.dot(x + r * 0.34, y - r, r, rind[1]); b.rect(x, y - r * 2, r * 0.34, r * 2, rind[1]); b.dot(x, y - r, r, rind[0]); b.dot(x, y - r, r * 0.82, CHEESE[1]);
-            b.inside((q) => q.arc(x, y - r, r * 0.82, 0, TAU), () => { b.dot(x - r * 0.2, y - r * 1.2, r * 0.76, CHEESE[0]);
-                for (const [X, Y, q] of [[-0.3, -1.3, 0.16], [0.3, -0.8, 0.2], [-0.2, -0.6, 0.11], [0.34, -1.42, 0.09]]) b.dot(x + X * r, y + Y * r, q * r, CHEESE[2]); }); };
         /** A wheel that lies, with wax round it */
         const drum = (b, x, y, r, h, rind) => { b.dot(x, y, r, rind[1], r * 0.26); b.rect(x - r, y - h, r * 2, h, rind[0]); b.rect(x + r * 0.3, y - h, r * 0.7, h + r * 0.1, rind[1]);
             b.dot(x, y - h, r, CHEESE[1], r * 0.26); b.dot(x - r * 0.2, y - h - r * 0.03, r * 0.66, CHEESE[0], r * 0.16); };
@@ -7912,15 +7934,16 @@
                 glow: mix(HUE.scarlet[6], HUE.burble[6], 0.5), haze: [HUE.scarlet[5], HUE.burble[4]], band: HUE.scarlet[2], tilt: 0.16, stars: 90, seed: 47,
                 paint(b) { const W = Math.min(b.half * 0.98, b.rx * 1.16);
                     b.world(b.cx + W * 0.8, 15, 7, [CHEESE[0], CHEESE[1], CHEESE[3]], { spots: [[-0.4, -0.3, 0.26], [0.24, -0.5, 0.17], [0.2, 0.2, 0.32], [-0.4, 0.42, 0.16]], halo: HUE.orange[3] });
-                    b.world(b.cx - W * 0.86, 24, 3.4, [HUE.burble[1], HUE.burble[3], HUE.burble[4]], { bands: [[0, 0.16]], halo: HUE.burble[3] }); }
+                    if (b.full) b.world(b.cx - W * 0.86, 24, 3.4, [HUE.burble[1], HUE.burble[3], HUE.burble[4]], { bands: [[0, 0.16]], halo: HUE.burble[3] }); }
             },
             paint(b) {
-                const { rx, cy, ry, c } = b, X = (x) => x * rx, roomy = rx > 95, d = b.dice(14), pit = [CHEESE[4], CHEESE[5]];
-                b.isle({ top: b.evening([CHEESE[0], mix(CHEESE[1], CHEESE[2], 0.4), CHEESE[3]], HUE.orange[6], 0.14), side: [CHEESE[1], CHEESE[2], CHEESE[3], mix(CHEESE[2], CHEESE[3], 0.6)], depth: 18, under: HUE.orange[4],
-                    seed: 21, spots: [[-0.7, 0.42, 6, 1], [0.62, 0.62, 8, 1], [0.1, 0.8, 5, 1], [-0.34, 0.7, 3, 1], [0.9, 0.1, 4, 1], [-0.94, 0.02, 3.4, 1]] });
+                const { rx, cy, ry, c } = b, X = (x) => x * rx, roomy = rx > 95;
+                b.isle({ top: b.evening([CHEESE[0], mix(CHEESE[1], CHEESE[2], 0.4), CHEESE[3]],
+                    HUE.orange[6], 0.14), side: [CHEESE[1], CHEESE[2], CHEESE[3], mix(CHEESE[2], CHEESE[3], 0.6)], depth: 18, under: HUE.orange[4],
+                    seed: 21, spots: [[-0.66, 0.5, 6, 1], [0.62, 0.6, 8, 1]] });
                 // holes all through its side, and cheese that melts over the rim
-                for (const [x, y, r] of [[-0.72, 15.4, 4], [-0.5, 23, 5.4], [-0.3, 17.6, 2.4], [-0.08, 26, 4.2], [0.14, 19.6, 6.2], [0.36, 24.4, 3], [0.52, 18, 4.6], [0.74, 13.6, 3.6],
-                    [-0.86, 9, 2.2], [0.3, 15.4, 1.6]]) hole(b, X(x), cy + y, r, r * 0.82, x > 0.3 ? [CHEESE[4], HUE.orange[6]] : [CHEESE[4], CHEESE[5]]);
+                for (const [x, y, r] of [[-0.72, 15.4, 4], [-0.44, 23, 5.4], [0.14, 20, 6.2], [0.42, 23.4, 3], [0.66, 16, 4.4]])
+                    hole(b, X(x), cy + y, r, r * 0.82, x > 0.3 ? [CHEESE[4], HUE.orange[6]] : [CHEESE[4], CHEESE[5]]);
                 const edge = (t) => { const a = Math.PI * (1 - t); return [b.cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; }, n = Math.round(rx / 5.4),
                 melt = (col, dx, grow) => { const q = b.dice(33); c.fillStyle = col; c.beginPath(); c.moveTo(...edge(0));
                     for (let i = 2; i < n - 1; i++) { const [x, y] = edge(i / n), h = (2 + Math.pow(q(), 2) * 13) * (0.3 + 0.7 * Math.sin(Math.PI * i / n)) * grow,
@@ -7928,20 +7951,18 @@
                         c.bezierCurveTo(x - w * 0.8 + dx, y + 2, x - w * 0.66 + dx, y + h, x + dx, y + h); c.bezierCurveTo(x + w * 0.66 + dx, y + h, x + w * 0.8 + dx, y + 2, x + w + dx, y + 0.8);
                     } c.lineTo(...edge(1)); for (let i = 40; i >= 0; i--) { const [x, y] = edge(i / 40); c.lineTo(x, y - 0.8); } c.fill(); };
                 melt(veil(CHEESE[5], 0.55), 0.9, 1.1); melt(CHEESE[1], 0, 1); b.curve([-0.97, -0.8, -0.5, -0.2, 0.1, 0.4, 0.7, 0.9].map((x) => [X(x), cy + Math.sqrt(1 - x * x) * ry - 0.2]), 0.9, veil('#ffffff', 0.6));
-                b.crumbs(4, [CHEESE[0], CHEESE[1], CHEESE[3], CHEESE[4]], 8); b.icon('items', 'cheese', X(-0.93), cy + 24, 6.6, { rot: -0.5 }); b.icon('items', 'cheese', X(0.94), cy + 20, 5.2, { rot: 0.7 });
+                b.crumbs(3, [CHEESE[0], CHEESE[1], CHEESE[3], CHEESE[4]], 8);
                 // the hill of cheese at the right: somebody small lives in it
-                const hx = X(roomy ? 0.66 : 0.72), hy = b.at(0, -0.5)[1], hk = roomy ? 1 : 0.72; b.shadow(hx, hy + 1, 31 * hk, 0.24); b.on(hx, hy, hk, () => {
+                const hx = X(roomy ? 0.65 : 0.64), hy = b.at(0, -0.4)[1], hk = roomy ? 1 : 0.72; b.shadow(hx, hy + 1, 31 * hk, 0.24); b.on(hx, hy, hk, () => {
                     b.solid('M-30 2L-29 -13L20 -31Q31 -27 32 -14L31 2Z', CHEESE[2], [['M16 -34L18 4H36V-34Z', CHEESE[3]], ['M-31 -12L20 -32Q31 -27 32 -15Z', CHEESE[1]], ['M-31 -12L20 -32L12 -24Z', CHEESE[0]]], '');
                     b.rect(-29, -13.4, 47, 1.4, CHEESE[1]); b.poly(CHEESE[2], [17.4, -13.6], [32, -15.4], [32, -14], [17.6, -12]);
                     for (const [x, y, r] of [[-26, -8.6, 1.8], [24, -8, 3.2], [-26, -2.6, 1.1], [-5.4, -2.6, 0.9], [28, -3, 1.4], [20.6, -4, 1.1]]) b.dot(x, y, r, x > 17 ? CHEESE[5] : CHEESE[4],
                         r * 0.88); for (const [x, y, r] of [[4, -19, 2.4], [16, -22.6, 2.8], [-9, -15.6, 1.8], [23, -18.4, 2]]) { b.dot(x, y, r, CHEESE[3], r * 0.52);
                             b.dot(x + 0.2, y + r * 0.12, r * 0.8, CHEESE[4], r * 0.36); }
-                    // a round window with somebody's lamp behind it, a stove pipe, little lights along the slope
+                    // a round window with somebody's lamp behind it, and a stove pipe
                     b.dot(1.6, -6.4, 3.7, HUE.orange[7]); b.dot(1.6, -6.4, 2.9, HUE.scarlet[5]); b.dot(1.2, -6, 2.5, HUE.orange[3]); b.dot(1, -5.8, 1.5, HUE.orange[0]);
                     b.rect(1.3, -9.3, 0.6, 5.8, HUE.orange[7]); b.rect(-1.3, -6.7, 5.8, 0.6, HUE.orange[7]); b.glow(1.6, -6.4, 9, HUE.orange[2], 0.3); b.rect(-2.6, -2.8, 8.4, 1.5, OAK[1], 0.4);
-                    for (const [i, x] of [-1.4, 0.4, 2.4, 4.4].entries()) { b.dot(x, -3.6, 1, HUE.jade[5]); b.dot(x, -4, 0.6, i % 2 ? HUE.scarlet[2] : HUE.burble[2]); }
                     b.rect(-3.4, -27, 2.6, 7.6, HUE.night[0]); b.rect(-2, -27, 1.2, 7.6, HUE.night[2]); b.rect(-4.2, -28, 4.2, 1.5, HUE.night[2], 0.4);
-                    b.fairy([[-28.6, -13.8], [-4, -22.4]], 3.4, undefined, 5.4); b.fairy([[0, -23.4], [20, -30.6]], 3, undefined, 5.4);
                     b.on(-21.6, 0, 1, () => {
                         b.dot(7.6, -4.6, 6, HUE.orange[7], 6.4); b.rect(1.6, -4.6, 12, 6.4, HUE.orange[7]);
                         b.inside((q) => { q.arc(7.6, -4.6, 5, Math.PI, 0); q.lineTo(12.6, 1.6); q.lineTo(2.6, 1.6); }, () => { b.rect(0, -12, 16, 16, HUE.orange[8]); b.glow(7.6, -2, 9, HUE.orange[2], 0.8); });
@@ -7959,7 +7980,7 @@
                     const bricks = (path, x0, x1, y0, y1, s) => b.inside(path, () => { const q = b.dice(s); b.rect(x0, y0, x1 - x0, y1 - y0, BRICK[3]);
                         for (let y = y0, j = 0; y < y1; y += 3.1, j++) for (let x = x0 - (j % 2) * 3; x < x1; x += 6) b.rect(x + 0.25, y + 0.25, 5.5, 2.6, mix(BRICK[q() < 0.3 ? 0 : 1], BRICK[2], q() * 0.8), 0.4); });
                     const stack = new Path2D('M1 -26L3 -42H14L16 -26Z'); bricks(stack, 0, 18, -43, -24, 3); b.inside(stack, () => b.rect(10, -50, 10, 30, 'rgba(38,10,30,.3)'));
-                    b.rect(1.6, -44.4, 13.8, 3.6, BRICK[2], 0.6); b.rect(9.6, -44.4, 5.8, 3.6, BRICK[3], 0.6); b.dot(8.4, -44.4, 5.2, HUE.night[5], 1);
+                    b.rect(1.6, -44.4, 13.8, 3.6, BRICK[2], 0.6); b.rect(9.6, -44.4, 5.8, 3.6, BRICK[3], 0.6); b.rect(1.6, -41.6, 13.8, 0.8, BRICK[4], 0.3);
                     const oven = new Path2D('M-21 1V-14Q-21 -31 0 -31Q21 -31 21 -14V1Z'); bricks(oven, -22, 22, -32, 2, 5);
                     b.inside(oven, () => { b.P('M8 -33Q17 -16 14 3H24V-33Z', 'rgba(38,10,30,.3)'); b.P('M-22 -12Q-20 -30 0 -32H-22Z', veil(HUE.orange[2], 0.16)); });
                     // a lid of melted cheese on its shoulders
@@ -7973,39 +7994,38 @@
                         b.dot(0, 1, 8, HUE.orange[3], 2.6); }); b.rect(-13.4, 0, 26.8, 2.4, HUE.grey[5], 0.6); b.rect(3, 0, 10.4, 2.4, HUE.grey[6], 0.6);
                 });
                 b.light(fx, fy - 6 * fk, 28 * fk, HUE.orange[3], 0.5); b.glow(fx, fy + 6, 32 * fk, HUE.orange[4], 0.35, 7); b.marks.fire = [fx, fy + 0.4 * fk, fk]; b.marks.smoke = [fx + 8.4 * fk, fy - 45 * fk, fk];
-                // wood for the fire, a barrel of brine, moulds, a tub of milk
-                const log = (x, y, k, t) => { b.rect(x - 7 * k, y - 3.4 * k, 14 * k, 3.4 * k, OAK[1], 1.6 * k); b.rect(x - 7 * k, y - 1.4 * k, 14 * k, 1.4 * k, OAK[2], 0.7 * k);
-                    b.dot(x + 6.6 * k, y - 1.7 * k, 1.2 * k, HUE.orange[t], 1.7 * k); b.dot(x + 6.6 * k, y - 1.7 * k, 0.6 * k, OAK[0], 0.9 * k); };
-                const lx = X(-0.84), ly = b.at(0, 0.02)[1]; b.shadow(lx, ly, 11, 0.3); log(lx - 1, ly, 0.9, 1); if (roomy) log(lx + 11, ly + 0.8, 0.9, 1); log(lx + (roomy ? 5 : 1), ly - 2.7, 0.9, 2);
-                if (roomy) { b.barrel(X(-0.76), b.at(0, -0.36)[1], 0.95); b.icon('items', 'milk', X(-0.76), b.at(0, -0.36)[1] - 15.4, 8); }
-                // the rack with wheels that ripen
-                const rk = roomy ? 1 : 0.76, qx = X(roomy ? 0.86 : 0.83), qy = b.at(0, 0.3)[1]; b.shadow(qx, qy + 0.6, 14 * rk, 0.34);
-                b.on(qx, qy, rk, () => { for (const x of [-12, 10]) { b.rect(x, -24, 2, 24, OAK[1]); b.rect(x + 1.2, -24, 0.8, 24, OAK[2]);
-                } for (const y of [-3.4, -13.6]) { b.rect(-13, y, 26, 1.6, OAK[0], 0.3); b.rect(-13, y + 1, 26, 0.8, OAK[2], 0.3);
-                } b.poly(HUE.scarlet[3], [-15, -23], [-11, -27.6], [11, -27.6], [15, -23]); b.poly(HUE.scarlet[4], [2, -23], [1.6, -27.6], [11, -27.6], [15, -23]);
-                    for (let i = 0; i < 5; i++) b.dot(-12 + i * 6, -23, 3, i % 2 ? HUE.orange[0] : HUE.scarlet[3], 1.9);
-                    wheel(b, -6.6, -13.6, 3.7, [HUE.scarlet[3], HUE.scarlet[5]]); wheel(b, 3.8, -13.6, 3.1, [HUE.jade[3], HUE.jade[5]]); drum(b, -5.6, -4, 4.8, 3.4, [HUE.burble[3], HUE.burble[4]]);
-                    drum(b, 5.2, -4, 4.2, 5, [HUE.orange[4], HUE.orange[6]]); });
-                // things at the near rim
-                const m1 = b.at(-0.56, 0.62), mk = roomy ? 1 : 0.8; b.shadow(...m1, 7 * mk, 0.3);
-                b.on(...m1, mk, () => { b.rect(-6, -5, 12, 5, STEEL[1], 0.8); b.rect(1.6, -5, 4.4, 5, STEEL[2], 0.8); b.dot(0, -5, 6, STEEL[0], 1.7); b.dot(0, -4.8, 4.8, HUE.orange[3], 1.2);
-                    b.dot(-1, -5, 3, HUE.orange[1], 0.6); }); b.glow(m1[0], m1[1] - 5, 9, HUE.orange[3], 0.4);
-                const p1 = b.at(-0.4, 0.8), pk = 0.86 * mk; b.shadow(...p1, 5 * pk, 0.3); b.solid('M-4 -6.4H4L3 0Q0 1 -3 0Z', HUE.ocean[3], 'M1 -7H5V1H.8Z', HUE.ocean[4], ...p1, pk);
-                b.dot(p1[0], p1[1] - 6.4 * pk, 4 * pk, HUE.ocean[5], 1.2 * pk); b.dot(p1[0], p1[1] - 6.1 * pk, 3.2 * pk, HUE.ocean[1], 0.8 * pk);
-                b.curve([[p1[0] - 4 * pk, p1[1] - 6.2 * pk], [p1[0] - 5.4 * pk, p1[1] - 1.6 * pk], [p1[0] + 1, p1[1] - 1.4 * pk], [p1[0] + 4 * pk, p1[1] - 6 * pk]], 0.5, HUE.space[1]);
-                const l1 = b.at(0.56, 0.66); b.lantern(...l1, 0.8); b.shadow(l1[0] + 9, l1[1] + 1, 5, 0.3); b.icon('items', 'azure_cheese', l1[0] + 9, l1[1] - 1.8, 8);
-                if (roomy) b.lantern(X(-0.93), b.at(0, 0.3)[1], 0.74, { post: 11 });
+                // wood for the fire: three logs, two in the hollows between them, one on top. We look at their ends
+                const lr = 2.5, lx = X(roomy ? -0.81 : -0.83), ly = b.at(0, 0.16)[1]; b.shadow(lx, ly + 0.2, lr * 3.6, 0.32);
+                for (const [u, v] of [[-2, 0], [0, 0], [2, 0], [-1, 1], [1, 1], [0, 2]]) { const x = lx + u * lr, y = ly - lr - v * lr * 1.732; b.dot(x, y, lr, OAK[1]);
+                    b.inside((q) => q.arc(x, y, lr, 0, TAU), () => b.dot(x + 1.2, y + 1.2, lr, OAK[2])); 
+                    b.dot(x, y, lr * 0.76, HUE.orange[2]); b.dot(x, y, lr * 0.5, HUE.orange[3]); b.dot(x, y, lr * 0.3, HUE.orange[2]); }
+                if (b.full) {
+                    // the rack with wheels that ripen: they lie on two boards. On a phone it would hide the house
+                    const qx = X(0.85), qy = b.at(0, 0.22)[1]; if (roomy) { b.shadow(qx, qy + 0.4, 13.4, 0.34); b.on(qx, qy, 1, () => {
+                        b.rect(-11, -22, 22, 20, mix(OAK[2], HUE.night[4], 0.45)); for (const x of [-12.4, 10.4]) { b.rect(x, -23.4, 2, 23.6, OAK[1]); b.rect(x + 1.2, -23.4, 0.8, 23.6, OAK[2]); }
+                        for (const y of [-3.4, -13.4]) { b.rect(-12.4, y, 24.8, 1.8, OAK[0], 0.3); b.rect(-12.4, y + 1.1, 24.8, 0.8, OAK[2], 0.3); }
+                        b.rect(-13.6, -24.6, 27.2, 1.9, OAK[0], 0.5); b.rect(-13.6, -23.4, 27.2, 0.8, OAK[2], 0.3);
+                        drum(b, -5, -13.8, 4.5, 3.4, [HUE.scarlet[3], HUE.scarlet[5]]); drum(b, 5, -13.8, 4.2, 4.6, [HUE.jade[3], HUE.jade[5]]);
+                        drum(b, -5, -3.8, 4.6, 4.4, [HUE.orange[4], HUE.orange[6]]); drum(b, 5, -3.8, 4.4, 3.2, [HUE.burble[3], HUE.burble[4]]); }); }
+                    // a pail of milk near the rim, and a lamp on its post
+                    const p1 = b.at(-0.48, 0.66), pk = roomy ? 1 : 0.84; b.shadow(...p1, 5 * pk, 0.3);
+                    b.solid('M-4 -6.4Q0 -5 4 -6.4L3 -.4Q0 .8 -3 -.4Z', HUE.ocean[3], 'M1 -7H5V1H.8Z', HUE.ocean[4], ...p1, pk);
+                    b.dot(p1[0], p1[1] - 6.4 * pk, 4 * pk, HUE.ocean[2], 1.1 * pk); b.dot(p1[0], p1[1] - 6.3 * pk, 3.4 * pk, HUE.grey[0], 0.8 * pk);
+                    b.curve([[p1[0] - 4 * pk, p1[1] - 6.2 * pk], [p1[0] - 4.6 * pk, p1[1] - 2 * pk], [p1[0] + 1, p1[1] - 1.8 * pk], [p1[0] + 4 * pk, p1[1] - 6.2 * pk]], 0.5, HUE.space[1]);
+                    b.lantern(X(-0.945), b.at(0, 0.2)[1], 0.8, { post: 12 });
+                }
             },
             live(c, t, q, b, m) {
                 const [x, y, k] = b.marks.fire;
                 for (const [i, X, w, h] of [[0, -4.6, 3, 8], [1, 4.4, 3, 7.4], [2, 0, 3.8, 11]]) m.tongue(c, x + X * k, y, w * k, h * k * (0.9 + 0.2 * (q ? q.busy || 0 : 0)), t * 0.6, i * 2.1, FIRE);
                 const [sx, sy, sk] = b.marks.smoke; for (let i = 0; i < 6; i++) { const f = (t * 0.00011 + i / 6) % 1; c.globalAlpha = (1 - f * f) * 0.8 * Math.min(1, f * 7);
                     c.fillStyle = SMOKE[i % 2]; c.beginPath(); c.arc(sx + Math.sin(f * 5 + i) * 2 + f * 9, sy - f * 13, (1.4 + f * 3.4) * sk, 0, TAU); c.fill(); }
-                for (let i = 0; i < 5; i++) { const f = (t * 0.00023 + m.spread(i, 0, 1)) % 1; c.globalAlpha = 1 - f;
+                if (!b.full) { m.clear(c); return; }
+                for (let i = 0; i < 4; i++) { const f = (t * 0.00023 + m.spread(i, 0, 1)) % 1; c.globalAlpha = 1 - f;
                     m.stamp(c, m.S.ember, sx + m.spread(i * 3, -3, 3) + Math.sin(f * 8 + i) * 2, sy - f * 17, 0.7, 0, HUE.orange[2]); }
                 // drops of cheese let go of the rim, one after the other
                 c.fillStyle = CHEESE[1];
-                for (let i = 0; i < 3; i++) { const f = (t * 0.00012 + i * 0.37) % 1, X = [-0.44, 0.2, 0.62][i], Y = b.cy + Math.sqrt(1 - X * X) * b.ry + 7, g = Math.max(0, f - 0.5) * 2;
+                for (let i = 0; i < 2; i++) { const f = (t * 0.00012 + i * 0.37) % 1, X = [-0.44, 0.2, 0.62][i], Y = b.cy + Math.sqrt(1 - X * X) * b.ry + 7, g = Math.max(0, f - 0.5) * 2;
                     c.globalAlpha = 1 - g; c.beginPath(); c.ellipse(X * b.rx, Y + g * g * 16, 0.95 * Math.min(1, f * 4), 1.4 * Math.min(1, f * 4), 0, 0, TAU); c.fill(); } m.clear(c);
             }
         });
@@ -8022,10 +8042,6 @@
         const pie = (b, x, y, k, col) => { b.solid('M-6 -2H6L4.6 0H-4.6Z', HUE.grey[2], 'M1 -3H7V1H1Z', HUE.grey[3], x, y, k);
             b.solid('M-6.4 -2Q-6.6 -3.4 -5.4 -3.6Q-3 -6 0 -6Q3 -6 5.4 -3.6Q6.6 -3.4 6.4 -2Z', HUE.orange[3], 'M1 -7Q4 -5 3.4 -1H8V-7Z', HUE.orange[5], x, y, k);
             for (const q of [-2.8, 0, 2.8]) b.dot(x + q * k, y - (4.6 - Math.abs(q) * 0.2) * k, 0.8 * k, col, 0.5 * k); };
-        /** An onion with its tuft */
-        const onion = (b, x, y, r, col) => { b.dot(x, y, r, col[0], r * 0.94);
-            b.inside((q) => q.ellipse(x, y, r, r * 0.94, 0, 0, TAU), () => { b.dot(x + r * 0.8, y + r * 0.5, r, col[1]); b.dot(x - r * 0.4, y - r * 0.4, r * 0.3, 'rgba(255,255,255,.4)'); });
-            b.poly(col[1], [x - r * 0.3, y - r * 0.85], [x, y - r * 1.6], [x + r * 0.3, y - r * 0.85]); };
         Slices.add('cooking', {
             room: true, sky: { glow: HUE.jade[6], haze: [HUE.orange[7], HUE.ocean[5]] },
             paint(b) {
@@ -8042,94 +8058,76 @@
                         for (let i = -15; i < 15; i++) if ((i + j) % 2) b.poly(mix(HUE.jade[6], CREAM[2], 0.14), [i * 11 * p, rows[j]], [(i + 1) * 11 * p, rows[j]], [(i + 1) * 11 * q, rows[j + 1]],
                             [i * 11 * q, rows[j + 1]]); }
                     b.dusk(0, back + 1, R, 0.4, 5);
-                    // the big window of three arches
-                    const arches = roomy ? [-52, -32, -12] : [-45, -25];
+                    // the big window: arches side by side
+                    const arches = roomy ? [-59, -36.4, -13.8] : [-46, -23];
                     for (const x of arches) b.port(x, 24.8, 10.6, { w: 16.6, r: 7.6, frame: [HUE.orange[5], HUE.orange[6], HUE.orange[7]] });
-                    // the counter below it: cupboards, a niche with bowls, and what has just come out of the oven
-                    const x0 = arches[0] - (roomy ? 12 : 9.6), x1 = 2, foot = 56; b.shadow((x0 + x1) / 2, foot + 0.4, (x1 - x0) / 2 + 2, 0.4); b.rect(x0, 42, x1 - x0, foot - 42, HUE.jade[5]);
-                    b.rect(x0, foot - 1.6, x1 - x0, 1.6, HUE.jade[7]);
-                    for (let x = x0 + 1.4, i = 0; x < x1 - 9; x += 12, i++) { if (i === 1) { b.rect(x, 45, 10.6, 8.6, HUE.jade[8], 0.6);
-                        b.solid('M-3.6 -3.4H3.6Q3.4 0 0 0Q-3.4 0 -3.6 -3.4Z', HUE.orange[1], 'M1 -4H5V1H0Z', HUE.orange[2], x + 5.2, 53.4, 1.1); b.rect(x + 1.6, 48.6, 7.2, 1.1, HUE.coral[2], 0.5);
-                        b.rect(x + 2.2, 47.4, 6, 1.1, HUE.ocean[2], 0.5); } else { b.rect(x, 45, 10.6, 8.6, HUE.jade[4], 0.6); b.rect(x + 1.2, 46.2, 8.2, 6.2, mix(HUE.jade[4], HUE.jade[5], 0.6), 0.5);
-                            b.dot(x + 8.6, 46.8, 0.7, HUE.orange[2]); } }
+                    // the counter below it, with what has just come out of the oven
+                    const x0 = arches[0] - (roomy ? (b.full ? 16 : 18) : 10), x1 = 2, foot = 56, n = Math.round((x1 - x0) / 12), dw = (x1 - x0 - 1.6) / n;
+                    b.dot((x0 + x1) / 2, foot + 0.4, (x1 - x0) / 2 + 2, 'rgba(12,13,32,.4)', 2.2); b.rect(x0, 42, x1 - x0, foot - 42, HUE.jade[5]); b.rect(x0, foot - 1.6, x1 - x0, 1.6, HUE.jade[7]);
+                    for (let i = 0; i < n; i++) { const x = x0 + 1.6 + i * dw, w = dw - 1.6; b.rect(x, 45, w, 8.6, HUE.jade[4], 0.6); b.rect(x + 1.2, 46.2, w - 2.4, 6.2, mix(HUE.jade[4], HUE.jade[5], 0.6), 0.5);
+                        b.dot(x + (i % 2 ? 1.9 : w - 1.9), 47.4, 0.7, HUE.orange[2]); }
                     b.rect(x0 - 1.4, 40, x1 - x0 + 2.8, 2.6, OAK[0], 0.5); b.rect(x0 - 1.4, 41.5, x1 - x0 + 2.8, 1.1, OAK[1], 0.4); b.rect(x0, 42.6, x1 - x0, 1.4, 'rgba(11,13,32,.22)');
-                    const s = roomy ? 1 : 0.86; b.marks.warm = x0 + 7; b.glow(x0 + 16, 36, 20, HUE.orange[2], 0.24); b.rect(x0 + 1.6, 39.2, 20 * s, 1, OAK[2], 0.4);
-                    loaf(b, x0 + 8.4 * s, 39.4, 1.02 * s); loaf(b, x0 + 17.4 * s, 39.6, 0.74 * s, [HUE.orange[5], HUE.orange[6]]); pie(b, x0 + 28 * s, 40.2, 0.95, HUE.scarlet[4]);
-                    if (roomy) { b.rect(x0 + 35, 38.6, 13, 0.7, HUE.grey[2]); for (const q of [36, 47]) b.rect(x0 + q, 38.8, 0.6, 1.4, HUE.grey[3]);
-                        b.icon('items', 'spaceberry_cake', x0 + 38.6, 35.2, 7); b.icon('items', 'cupcake', x0 + 45, 35.4, 6.4); }
+                    const lx = x0 + (roomy ? 15 : 9), px = lx + (roomy ? 19 : 15); b.marks.warm = [lx, px]; b.rect(lx - 7.6, 39.3, 15.2, 1.1, OAK[2], 0.4);
+                    loaf(b, lx, 39.4, 1.1); pie(b, px, 40.4, 1.05, HUE.scarlet[4]);
                     // the hood over the stove, of hammered copper, with a light under it
                     b.rect(hx - 6, roof, 12, 10, COPPER[1]); b.rect(hx + 1.6, roof, 4.4, 10, COPPER[2]); b.rect(hx - 4.6, roof, 1.6, 10, COPPER[0]); b.rect(hx - 7, 18, 14, 1.8, HUE.orange[3], 0.5);
                     b.solid('M-7 0H7Q8.6 7 17.4 9.6H-17.4Q-8.6 7 -7 0Z', COPPER[1], [['M2 0H9V7L18 9.6H6Q3 6 2 0Z', COPPER[2]], ['M-6 0H-4Q-5 6 -11 9.6H-14Q-7 7 -6 0Z', COPPER[0]]], '', hx, 19.4, 1);
                     b.rect(hx - 18.4, 28.4, 36.8, 2.8, HUE.orange[3], 0.7); b.rect(hx + 3, 28.4, 15.4, 2.8, HUE.orange[5], 0.7);
                     for (let i = -4; i <= 4; i++) b.dot(hx + i * 4.1, 29.8, 0.5, HUE.orange[1]); b.light(hx, 35, 20, HUE.orange[2], 0.34);
-                    // to the right of it: a rail for the pans, spices, and a table for two
-                    if (roomy) { b.icon('skills', 'cooking', 42, 21.4, 7.6, { rot: 0.12 }); b.dot(42.6, 18.2, 0.75, HUE.orange[5]); b.dot(42.5, 18, 0.35, HUE.orange[1]); }
-                    const rx = roomy ? 47 : 39, rw = roomy ? 27 : 18; b.line(rx, 15.4, rx + rw, 15.4, 0.9, HUE.orange[3]); for (const q of [rx + 1, rx + rw - 1]) b.dot(q, 15.4, 1, HUE.orange[5]);
-                    b.marks.rail = [rx, rw, roomy];
-                    b.shelf(rx, 38.8, rw, [OAK[0], OAK[2]]);
-                    [HUE.scarlet[3], HUE.orange[3], HUE.jade[3], HUE.coral[4], HUE.burble[3], HUE.orange[4]].slice(0,
-                        roomy ? 4 : 3).forEach((col, i) => b.jar(rx + 1.4 + i * 5.5, 38.8, 4, 5.4 + (i * 7 % 3) * 0.8, col, i % 2 ? HUE.orange[6] : HUE.scarlet[4]));
-                    const tx = roomy ? 57 : 46.6, ty = 67, tk = roomy ? 1 : 0.62; b.shadow(tx, ty, 13 * tk, 0.36); b.rect(tx - 1.2, ty - 9 * tk, 2.4, 9 * tk, OAK[2]);
-                    b.poly(OAK[3], [tx - 5 * tk, ty + 0.4], [tx, ty - 3 * tk], [tx + 5 * tk, ty + 0.4]);
-                    const top = ty - 13.5 * tk;
-                    b.on(tx, top, tk, () => { const cloth = new Path2D('M-14 0Q-14 -3 0 -3Q14 -3 14 0L15.4 7Q12 9.4 9 7.6Q5.6 10.2 2 8.2Q-2 10.4 -5.4 8Q-9 10 -12 7.8Q-14 8.6 -15.4 7Z');
-                        b.P(cloth, HUE.orange[0]);
-                        b.inside(cloth, () => { for (let i = -5; i <= 5; i++) b.poly(veil(HUE.scarlet[3], 0.75), [i * 4 - 1, 0], [i * 4 + 1, 0], [i * 4.5 + 1, 11], [i * 4.5 - 1, 11]);
-                            for (const y of [1.6, 5.4]) b.rect(-16, y, 32, 1.7, veil(HUE.scarlet[3], 0.6)); b.rect(5, 0, 12, 12, 'rgba(11,13,32,.16)'); b.dot(0, 0, 14, HUE.orange[0], 3);
-                            for (let i = -3; i <= 3; i++) b.poly(veil(HUE.scarlet[2], 0.5), [i * 4 - 1, 3], [i * 3.2 - 0.8, -3], [i * 3.2 + 0.8, -3], [i * 4 + 1, 3]);
-                            b.rect(-14, -0.8, 28, 1.3, veil(HUE.scarlet[2], 0.4)); }); });
-                    b.solid('M-5 -2.6H5Q4.6 0.8 0 0.8Q-4.6 0.8 -5 -2.6Z', HUE.ocean[3], 'M1 -4H6V2H0Z', HUE.ocean[4], tx - 3 * tk, top, tk);
-                    for (const [id, x, y, q] of [['orange', -5.4, -5, 5.4], ['apple', -0.8, -5.2, 5.6], ['peach', -3.2, -7.6, 5]]) b.icon('items', id, tx + x * tk, top + y * tk, q * tk);
-                    b.rect(tx + 7 * tk, top - 5 * tk, 1.6 * tk, 5 * tk, HUE.orange[0]); b.dot(tx + 7.8 * tk, top - 6.2 * tk, 0.8 * tk, HUE.orange[2], 1.4 * tk);
-                    b.light(tx + 7.8 * tk, top - 6 * tk, 17, HUE.orange[2], 0.5);
-                    if (roomy) {
-                        // a round old icebox with a picture on its door
-                        const x = L - 13.5, y = 60; b.shadow(x, y, 11, 0.4); b.rect(x - 9, y - 1.4, 3, 1.8, HUE.night[2]); b.rect(x + 5, y - 1.4, 3, 1.8, HUE.night[2]);
-                        b.rect(x - 10, y - 36, 19, 35, HUE.scarlet[2], 4);
-                        b.inside((q) => q.roundRect(x - 10, y - 36, 19, 35, 4), () => { b.rect(x + 3.4, y - 40, 8, 42, HUE.scarlet[3]); b.rect(x - 10, y - 25.4, 19, 0.8, HUE.scarlet[4]);
-                            b.rect(x - 8.6, y - 34, 1.4, 6, HUE.scarlet[1], 0.7); }); b.rect(x - 7.4, y - 23, 1.3, 6, HUE.grey[1], 0.6); b.rect(x - 7.4, y - 31, 1.3, 4, HUE.grey[1], 0.6);
-                        b.on(x + 1, y - 15, 1, () => { b.rect(-3.6, -4, 7.2, 8, HUE.grey[0], 0.3); b.icon('misc', 'purple_cow_hello', 0, 0.2, 6.4); b.dot(0, -3.8, 0.7, HUE.jade[4]); }, { rot: 0.08 });
-                        b.potted(x + 1, y - 35.6, 0.62, 'fern', [HUE.ocean[3], HUE.ocean[4]]);
-                        // the pantry on the other side
+                    // a round old icebox; in the full kitchen with a picture on its door and a plant on top
+                    const ix = roomy ? (b.full ? L - 13.5 : 64) : 49, iy = 60; b.shadow(ix, iy, 11, 0.4); b.rect(ix - 8, iy - 1.6, 3, 2, HUE.night[2]); b.rect(ix + 4, iy - 1.6, 3, 2, HUE.night[2]);
+                    b.rect(ix - 10, iy - 36, 19, 35, HUE.scarlet[2], 4);
+                    b.inside((q) => q.roundRect(ix - 10, iy - 36, 19, 35, 4), () => { b.rect(ix + 4.6, iy - 40, 8, 42, HUE.scarlet[3]); b.rect(ix - 10, iy - 25.4, 19, 0.8, HUE.scarlet[4]);
+                        b.rect(ix - 10, iy - 2.4, 19, 2, HUE.scarlet[4]); }); b.rect(ix - 7.6, iy - 22.6, 1.3, 7, HUE.grey[1], 0.6); b.rect(ix - 7.6, iy - 31.4, 1.3, 4.4, HUE.grey[1], 0.6);
+                    if (b.full) {
+                        b.on(ix, iy - 14, 1, () => { b.rect(-3.6, -4, 7.2, 8, HUE.grey[0], 0.3); b.icon('misc', 'purple_cow_hello', 0, 0.2, 6.4); b.dot(0, -3.6, 0.7, HUE.jade[4]); }, { rot: 0.08 });
+                        b.potted(ix, iy - 35.8, 0.62, 'fern', [HUE.ocean[3], HUE.ocean[4]]);
+                    }
+                    if (b.full && roomy) {
+                        // a rail for the pans, they hang from it on hooks, see live
+                        const rx = 47, rw = 26; for (const q of [rx, rx + rw]) b.dot(q, 15.4, 1.2, HUE.orange[5]); b.line(rx, 15.4, rx + rw, 15.4, 0.9, HUE.orange[3]); b.marks.rail = rx;
+                        // a small round table with fruit
+                        const tx = 57, ty = 67, top = ty - 13.5; b.shadow(tx, ty, 11, 0.36); b.rect(tx - 1.2, ty - 9, 2.4, 8.4, OAK[2]); b.rect(tx + 0.2, ty - 9, 1, 8.4, OAK[3]);
+                        b.solid('M-5.6 .6Q-5.6 -.8 -1.4 -2.4H1.4Q5.6 -.8 5.6 .6Q0 2 -5.6 .6Z', OAK[2], 'M.6 -3H6V2H.6Z', OAK[3], tx, ty, 1);
+                        b.on(tx, top, 1, () => { const cloth = new Path2D('M-14 0Q-14 -3 0 -3Q14 -3 14 0L15.4 7Q12 9.4 9 7.6Q5.6 10.2 2 8.2Q-2 10.4 -5.4 8Q-9 10 -12 7.8Q-14 8.6 -15.4 7Z');
+                            b.P(cloth, HUE.orange[0]);
+                            b.inside(cloth, () => { for (let i = -5; i <= 5; i++) b.poly(veil(HUE.scarlet[3], 0.75), [i * 4 - 1, 0], [i * 4 + 1, 0], [i * 4.5 + 1, 11], [i * 4.5 - 1, 11]);
+                                for (const y of [1.6, 5.4]) b.rect(-16, y, 32, 1.7, veil(HUE.scarlet[3], 0.6)); b.rect(5, 0, 12, 12, 'rgba(11,13,32,.16)'); b.dot(0, 0, 14, HUE.orange[0], 3);
+                                for (let i = -3; i <= 3; i++) b.poly(veil(HUE.scarlet[2], 0.5), [i * 4 - 1, 3], [i * 3.2 - 0.8, -3], [i * 3.2 + 0.8, -3], [i * 4 + 1, 3]);
+                                b.rect(-14, -0.8, 28, 1.3, veil(HUE.scarlet[2], 0.4)); }); });
+                        for (const [id, x, y, q] of [['peach', 0.2, -7.4, 5], ['orange', -2.4, -5, 5.4], ['apple', 2.4, -5, 5.6]]) b.icon('items', id, tx + x, top + y, q);
+                        b.dot(tx, top + 0.7, 3.2, 'rgba(11,13,32,.2)', 0.7); b.solid('M-5.6 -3.4H5.6Q5 0.8 0 0.8Q-5 0.8 -5.6 -3.4Z', HUE.ocean[3], 'M1.6 -4H7V2H0.6Z', HUE.ocean[4], tx, top, 1);
+                        // the pantry on the other side: three boards, a few large things on each
                         const px = -L + 14.5, pw = 21; b.shadow(px, 57, 13, 0.4); b.rect(px - pw / 2, 18, pw, 39, OAK[2], 1.4);
                         b.rect(px - pw / 2 + 1.4, 19.6, pw - 2.8, 36, mix(OAK[3], HUE.night[4], 0.5), 0.8);
-                        for (const y of [30, 40.4, 50.8]) { b.rect(px - pw / 2 + 1, y, pw - 2, 1.5, OAK[1]); b.rect(px - pw / 2 + 1.4, y + 1.5, pw - 2.8, 1, 'rgba(11,13,32,.3)');
-                        } b.rect(px - pw / 2 - 1, 16.8, pw + 2, 2.2, OAK[0], 0.7);
-                        b.jar(px - 9, 30, 4.6, 7, HUE.scarlet[3]); b.jar(px - 3.4, 30, 4.4, 5.6, HUE.orange[2]);
-                        for (let i = 0; i < 3; i++) b.dot(px + 3.4 + i * 1.3, 26.4, 3.4, [HUE.ocean[2], HUE.ocean[1], HUE.ocean[0]][i], 3.5); b.icon('items', 'milk', px - 6.6, 36.4, 7.6);
-                        b.icon('items', 'cheese', px + 2.2, 36.8, 7.4); b.icon('items', 'egg', px + 7.4, 37.8, 4.8); loaf(b, px - 4.8, 50.6, 0.82);
-                        b.solid('M-3.6 -5H3.6L3 0H-3Z', COPPER[1], 'M1 -6H5V1H1Z', COPPER[2], px + 5.4, 50.6, 1.1);
-                        // flour on the floor
-                        const fx = -L + 25, fy = 66.4; b.shadow(fx, fy, 8);
+                        for (const y of [30, 42, 54]) { b.rect(px - pw / 2 + 1, y, pw - 2, 1.5, OAK[1]); b.rect(px - pw / 2 + 1.4, y + 1.5, pw - 2.8, 1, 'rgba(11,13,32,.3)'); }
+                        b.rect(px - pw / 2 - 1, 16.8, pw + 2, 2.2, OAK[0], 0.7);
+                        b.jar(px - 7.6, 30, 5, 7.4, HUE.scarlet[3]); b.jar(px + 0.8, 30, 5, 6, HUE.orange[2]);
+                        b.icon('items', 'milk', px - 4.6, 38, 8); b.icon('items', 'cheese', px + 3.8, 38.7, 7.4); loaf(b, px, 54.1, 1.1, [HUE.orange[5], HUE.orange[6]]);
+                    } else if (b.full) {
+                        // on a phone there is room for a sack of flour only
+                        const fx = -51, fy = 65; b.shadow(fx, fy, 8);
                         b.solid('M-5.6 0Q-7.4 -5 -5.4 -9Q-6.4 -11.4 -4 -11.4H4Q6.4 -11.4 5.4 -9Q7.4 -5 5.6 0Q0 1.2 -5.6 0Z', HUE.orange[0], 'M2 -12Q4.4 -6 2.4 1H8V-12Z', HUE.orange[1], fx, fy, 1);
                         b.dot(fx, fy - 11.2, 4.4, HUE.grey[0], 1.2); b.icon('items', 'wheat', fx - 0.6, fy - 4.8, 7);
                     }
-                    // onions and garlic on a string, beside the window
-                    const ox = roomy ? -67 : -35; b.line(ox, roof, ox, 32, 0.6, HUE.orange[1]);
-                    [[-1.4, 17.4, 0], [1.5, 20, 1], [-1.5, 22.8, 0], [1.4, 25.6, 0], [-1.3, 28.2, 1],
-                        [0.6, 31, 0]].forEach(([x, y, g]) => onion(b, ox + x, y, 1.9, g ? [HUE.burble[1], HUE.burble[2]] : [HUE.orange[4], HUE.coral[3]]));
-                    // a beam under the roof with herbs drying on it, and a saucer of milk for whoever comes by
+                    // a beam under the roof, on both sides of the hood
                     b.dusk(0, roof - 2, L, 0.34, 12); for (const [x0, x1] of [[-R, hx - 6], [hx + 6, R]]) { b.rect(x0, roof, x1 - x0, 2, OAK[1]); b.rect(x0, roof + 1.4, x1 - x0, 0.7, OAK[3]); }
-                    const herb = (x, h, cols, k) => { b.line(x, roof + 1.6, x, roof + 4, 0.4, HUE.orange[1]);
-                        for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.24; b.line(x, roof + 3.6, x + Math.sin(a) * h, roof + 3.6 + Math.cos(a) * h, 0.9 * k, HUE.jade[i % 2 ? 4 : 5]);
-                            b.dot(x + Math.sin(a) * h, roof + 3.6 + Math.cos(a) * h, 1.05 * k, cols[i % 2], 1.6 * k, -a); } b.rect(x - 0.9, roof + 3.4, 1.8, 0.9, HUE.scarlet[3], 0.4); };
-                    if (roomy) { herb(hx - 11.4, 5.4, [HUE.burble[2], HUE.burble[3]], 1); herb(hx + 11.6, 4.8, [HUE.jade[3], HUE.jade[4]], 1.1); }
-                    const mx = roomy ? -43 : -47, my = 66.4; b.shadow(mx, my, 5.4); b.solid('M-4.6 -2.4H4.6L3.8 0.5Q0 1.4 -3.8 0.5Z', HUE.ocean[2], 'M1 -3H6V2H0.6Z', HUE.ocean[4], mx, my, 1);
-                    b.dot(mx, my - 2.4, 4.6, HUE.ocean[1], 1.2); b.dot(mx, my - 2.3, 3.7, HUE.grey[0], 0.85); b.dot(mx - 1.4, my + 0.7 - 1.4, 0.5, HUE.grey[0]);
                 } });
                 b.frameRoom();
             },
             live(c, t, q, b, m) {
-                // the pans on their rail sway with the ship
-                const [rx, , roomy] = b.marks.rail, pans = roomy ? [[5, 4.7, 6], [14.6, 3.6, 5], [22.6, 2.7, 4.4]] : [[4.6, 3.8, 5], [12.8, 2.8, 4.6]];
-                pans.forEach(([x, r, h], i) => { const a = Math.sin(t * 0.0011 + i * 0.7) * 0.07, X = rx + x + Math.sin(a) * (h + r), Y = 15.8 + Math.cos(a) * (h + r); c.strokeStyle = HUE.night[1];
-                    c.lineWidth = 1; c.lineCap = 'round'; c.beginPath(); c.moveTo(rx + x, 15.4); c.lineTo(X, Y - r); c.stroke();
-                    for (const [col, k, s] of [[HUE.coral[5], 1, 0], [HUE.coral[3], 0.86, -0.1], [HUE.coral[2], 0.62, -0.14]]) { c.fillStyle = col; c.beginPath();
-                        c.arc(X + r * s, Y + r * s, r * k, 0, TAU); c.fill(); } c.strokeStyle = HUE.coral[0]; c.lineWidth = 0.5; c.beginPath(); c.arc(X, Y, r * 0.74, 3.5, 4.5); c.stroke(); });
+                // the pans on their rail sway with the ship, each on its hook
+                const rx = b.marks.rail; if (rx) [[5, 4.7, 7], [14.4, 3.6, 6], [22.4, 2.7, 5.4]].forEach(([x, r, h], i) => {
+                    const a = Math.sin(t * 0.0011 + i * 0.7) * 0.05, s = Math.sin(a), k = Math.cos(a), at = (l) => [rx + x + s * l, 15.4 + k * l], [X, Y] = at(h + r); c.lineCap = 'round';
+                    for (const [w, col, l0, l1] of [[1.2, HUE.night[1], 2.6, h + 0.6], [0.5, HUE.grey[2], 0, 3]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...at(l0));
+                        c.lineTo(...at(l1)); c.stroke(); }
+                    c.beginPath(); c.arc(rx + x, 15.4, 0.8, Math.PI, TAU); c.stroke();
+                    for (const [col, q, d] of [[HUE.coral[5], 1, 0], [HUE.coral[3], 0.86, -0.1], [HUE.coral[2], 0.62, -0.14]]) { c.fillStyle = col; c.beginPath(); c.arc(X + r * d, Y + r * d, r * q, 0, TAU); c.fill(); }
+                });
                 // what comes out of the oven steams
                 c.strokeStyle = HUE.orange[0]; c.lineCap = 'round';
-                for (let i = 0; i < 5; i++) { const f = (t * 0.00014 + i * 0.37) % 1, x = b.marks.warm + (i % 2) * (roomy ? 20 : 16) + (i % 3) * 1.8, y = 33.4 - f * 7,
-                    w = Math.sin(t * 0.0012 + i * 2) * 1.2; c.globalAlpha = Math.sin(f * Math.PI) * 0.34; c.lineWidth = 0.9 - f * 0.4; c.beginPath(); c.moveTo(x, y);
+                for (let i = 0; i < 4; i++) { const f = (t * 0.00014 + i * 0.37) % 1, x = b.marks.warm[i % 2] + (i < 2 ? -1.4 : 1.4), y = 33.4 - f * 6,
+                    w = Math.sin(t * 0.0012 + i * 2) * 1.2; c.globalAlpha = Math.sin(f * Math.PI) * 0.3; c.lineWidth = 0.9 - f * 0.4; c.beginPath(); c.moveTo(x, y);
                     c.bezierCurveTo(x + 1.6 + w, y - 2, x - 1.6 + w, y - 4, x + w, y - 6.4); c.stroke(); }
                 m.clear(c);
             }
@@ -8139,10 +8137,6 @@
     // ───────────────────────── crafting: the workshop on board the rocket ─────────────────────────
     {
         const PINE = [HUE.orange[1], HUE.orange[2], HUE.orange[4], HUE.orange[6], HUE.orange[7], HUE.orange[8]], STEEL = [HUE.space[1], HUE.space[2], HUE.space[4], HUE.space[6]];
-        const NUT = HUE.coral[7];
-        /** The colours of the game's kinds of wood: [light, dark] */
-        const WOODS = [[HUE.orange[6], HUE.orange[7]], [HUE.orange[1], HUE.orange[2]], [HUE.coral[4], HUE.coral[6]], [HUE.burble[2], HUE.burble[3]], [HUE.orange[4], HUE.orange[5]],
-            [HUE.scarlet[3], HUE.scarlet[5]], [HUE.ocean[2], HUE.ocean[3]]];
         Slices.add('crafting', {
             room: true, sky: { glow: HUE.ocean[6], haze: [HUE.orange[7], HUE.space[4]] },
             paint(b) {
@@ -8153,10 +8147,8 @@
                         for (const y of [16, 28, 40, 48]) for (const s of [-1.6, 1.6]) b.dot(x + s, y, 0.42, mix(wall[0], HUE.space[2], 0.35)); }
                     b.rect(-R, 45.8, R * 2, 6, mix(wall[1], HUE.space[8], 0.35)); b.rect(-R, 45.4, R * 2, 0.8, mix(wall[0], HUE.space[2], 0.3));
                     // the big hatch: a pane as high as the wall, stripes on the sill
-                    const hw = roomy ? 48 : 27, hx = roomy ? -L + 36 : -L + 16.4, hy = 32.6, hr = 18.4;
+                    const hw = roomy ? 52 : 27, hx = roomy ? -L + 37 : -L + 16.4, hy = 32.6, hr = 18.4;
                     b.port(hx, hy, hr, { w: hw, r: roomy ? 9 : 7, frame: [HUE.orange[3], HUE.orange[5], HUE.night[3]] });
-                    for (const s of [-1, 1]) { const x = hx + s * (hw / 2 + 4.6); b.rect(x - 1.6, 15, 3.2, 36, STEEL[2], 0.6); b.rect(x + 0.4, 15, 1.2, 36, STEEL[3], 0.5);
-                        for (const y of [18, 27, 36, 45]) b.dot(x - 0.6, y, 0.5, STEEL[0]); }
                     const stripes = (x0, x1, y, h) => b.inside((q) => q.rect(x0, y, x1 - x0, h), () => { b.rect(x0, y, x1 - x0, h, HUE.orange[3]);
                         for (let x = x0 - 6; x < x1 + 6; x += 6) b.poly(HUE.night[3], [x, y + h], [x + 3, y + h], [x + 6, y], [x + 3, y]); }); stripes(hx - hw / 2 - 6.4, hx + hw / 2 + 6.4, 51.2, 2.6);
                     b.rect(hx - hw / 2 - 6.4, 53.8, hw + 12.8, 1.2, 'rgba(11,13,32,.3)'); b.glow(hx, 57, hw * 0.6, HUE.jade[3], 0.2, 7);
@@ -8164,43 +8156,40 @@
                     const bx = 1, bw = roomy ? 39.6 : 36, by = 15.4, bh = 20.6; b.rect(bx - 0.6, by + 0.8, bw + 2, bh + 0.8, 'rgba(11,13,32,.3)', 1); b.rect(bx, by, bw, bh, HUE.orange[7], 1);
                     b.rect(bx + 1.2, by + 1.2, bw - 2.4, bh - 2.4, mix(HUE.orange[6], HUE.coral[5], 0.3), 0.5);
                     for (let x = bx + 3; x < bx + bw - 2; x += 3) for (let y = by + 3; y < by + bh - 2; y += 3) b.dot(x, y, 0.28, HUE.orange[8]);
-                    const hung = (x, y, k, rot, d) => { b.on(x + 0.7, y + 0.8, k, () => d(true), { rot }); b.on(x, y, k, () => d(false), { rot }); }, S = (dim, col) => (dim ? 'rgba(40,24,6,.4)' : col);
-                    hung(bx + 7, by + 3.4, 1, 0, (q) => { b.rect(-0.9, 2, 1.8, 11, S(q, PINE[1]), 0.8); b.P('M-4 -.4H2.6L4.4 1.4V2.8H-4Z', S(q, STEEL[1]));
-                        if (!q) { b.rect(-4, 1.6, 8.4, 1.2, STEEL[2]); b.rect(0.2, 2.8, 0.7, 10, PINE[2], 0.3); } });
-                    hung(bx + 14.4, by + 3.6, 1, 0.06, (q) => { b.P('M0 3L3.4 2.2L3 14H1Z', S(q, STEEL[0]));
-                        if (!q) { b.P('M2.2 2.6L3.4 2.2L3 14H2Z', STEEL[1]); } b.P('M-1 -1.4H4.4L4.2 3.4H-.6Z', S(q, HUE.scarlet[3])); if (!q) b.rect(0.8, 0, 2.2, 1.6, HUE.orange[8], 0.6); });
-                    hung(bx + 24, by + 3.4, 1, 0, (q) => { b.P('M-2.6 -.6L-1.2 .6V2.4H1.2V.6L2.6 -.6Q3.4 3 1.2 4.4V12Q0 14 -1.2 12V4.4Q-3.4 3 -2.6 -.6Z', S(q, STEEL[1]));
-                        if (!q) { b.P('M.3 2.4H1.2V.6L2.6 -.6Q3.4 3 1.2 4.4V12Q.8 13 .3 13Z', STEEL[2]); } });
-                    for (const [i, col] of [HUE.jade[3], HUE.ocean[3]].slice(0, roomy ? 2 : 1).entries()) hung(bx + 30.6 + i * 4, by + 3.6 + (i % 2) * 0.6, 1, 0,
-                        (q) => { b.rect(-1.1, 0, 2.2, 5.4, S(q, col), 0.9); b.rect(-0.45, 5.2, 0.9, 5.6 - i, S(q, STEEL[0])); if (!q) b.rect(0.3, 0.4, 0.8, 4.6, 'rgba(11,13,32,.2)', 0.4); });
-                    const plan = (px, py) => b.on(px, py, roomy ? 0.86 : 0.76, () => { b.rect(-5.8, -7.4, 12.4, 15.6, 'rgba(11,13,32,.25)'); b.rect(-6.2, -7.8, 12.4, 15.6, HUE.ocean[4]);
-                        b.poly(HUE.ocean[2], [6.2, 4.6], [6.2, 7.8], [3, 7.8]); for (let i = -4; i <= 4; i += 2) { b.rect(i - 0.1, -7, 0.2, 14, veil(HUE.ocean[0], 0.25));
-                            b.rect(-5.6, i * 1.5 - 0.1, 11.2, 0.2, veil(HUE.ocean[0], 0.25)); } b.curve([[-2, 4], [-2.8, -1], [0, -6], [2.8, -1], [2, 4], [-2, 4]], 0.5, HUE.ocean[0]);
-                        b.line(-2.2, 1.4, -4.4, 5, 0.5, HUE.ocean[0]); b.line(2.2, 1.4, 4.4, 5, 0.5, HUE.ocean[0]); b.dot(0, -0.8, 0.9, HUE.ocean[0]); }, { rot: -0.05 });
-                    // boards that lean in the corner by the hatch
-                    const lx = hx + hw / 2 + (roomy ? 9 : 4.6); b.shadow(lx + 8, 54, 10, 0.36);
-                    for (const [i, x, y0, w, lean] of [[2, 6.4, 20, 3.4, 2], [1, 3, 24, 3.8, 1.6], [3, 0, 18, 3, 1], [0, 9.6, 27, 3.6, 2.6]].slice(0, roomy ? 4 : 2)) { const X = lx + x;
-                        b.poly(WOODS[i][0], [X, 54], [X + lean, y0], [X + lean + w, y0], [X + w, 54]); b.poly(WOODS[i][1], [X + w * 0.7, 54], [X + lean + w * 0.7, y0], [X + lean + w, y0], [X + w, 54]);
-                        b.line(X + w * 0.35, 48, X + lean * 0.7 + w * 0.3, y0 + 8, 0.35, WOODS[i][1]); }
-                    // the chest of drawers, one of them open; on it a lamp on an arm, a clamp and a tin friend
-                    const dx = roomy ? 42 : 39.4, dw = roomy ? 21 : 17.6, dy = 58, top = 41; b.shadow(dx + dw / 2, dy, dw / 2 + 2, 0.4); b.rect(dx, top, dw, dy - top, PINE[3]);
-                    b.rect(dx + dw * 0.7, top, dw * 0.3, dy - top, PINE[4]); b.rect(dx - 1, top - 1.4, dw + 2, 2, PINE[2], 0.5); b.rect(dx - 1, top, dw + 2, 0.8, PINE[4]);
-                    for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) { const x = dx + 1.2 + i * (dw / 2 - 0.4), y = top + 2 + j * 5, w = dw / 2 - 2, open = i === 0 && j === 1;
-                        if (open) { b.rect(x, y, w, 4.2, HUE.night[4]); b.poly(HUE.jade[3], [x + 1, y + 2.6], [x + 2.4, y - 0.6], [x + 4, y + 2.6]); b.rect(x + 4, y + 0.4, 2.4, 2, HUE.scarlet[2]);
-                            b.rect(x - 0.7, y + 1.8, w + 1.4, 4.4, PINE[1], 0.4); b.rect(x - 0.7, y + 5.4, w + 1.4, 0.8, PINE[2], 0.4); b.dot(x + w / 2, y + 4, 0.7, HUE.night[2]);
-                        } else { b.rect(x, y, w, 4.2, i ? mix(PINE[2], PINE[3], 0.6) : PINE[2], 0.4); b.dot(x + w / 2, y + 2.1, 0.7, HUE.night[2]); } }
-                    plan(dx + (roomy ? 8.6 : 7), top - (roomy ? 8 : 7)); const [ax, ay] = [dx + dw - 3, top - 1.4], el = [ax + 1.4, ay - 16.6], hd = [dx + 1, ay - 14.4]; b.marks.lamp = hd;
-                    b.dot(ax, ay, 3.4, HUE.scarlet[5], 1.1); b.line(ax, ay - 0.6, ...el, 1.2, HUE.scarlet[3]); b.line(...el, ...hd, 1.2, HUE.scarlet[3]); b.dot(...el, 1.2, HUE.orange[2]);
-                    b.on(...hd, 1, () => { b.solid('M-1.8 -2.4Q0 -3.6 1.8 -2.4Q4.4 0 4.8 3H-4.8Q-4.4 0 -1.8 -2.4Z', HUE.scarlet[3], 'M1 -4Q3 0 2 4H6V-4Z', HUE.scarlet[5]);
-                        b.dot(0, 3, 4, HUE.orange[0], 1); }, { rot: 0.62 });
-                    b.inside((q) => q.rect(-L, roof, L * 2, front - roof),
-                        () => { b.on(...hd, 1, () => { const g = c.createLinearGradient(0, 3, 0, 32); g.addColorStop(0, veil(HUE.orange[1], 0.42)); g.addColorStop(1, veil(HUE.orange[2], 0));
-                            c.fillStyle = g; c.globalCompositeOperation = 'screen'; c.beginPath(); c.moveTo(-4, 3); c.lineTo(4, 3); c.lineTo(17, 33); c.lineTo(-17, 33); c.fill(); }, { rot: 0.62 }); });
-                    b.light(hd[0] - 1, hd[1] + 3, 20, HUE.orange[2], 0.46);
-                    const robot = (x, y, k) => b.on(x, y, k, () => { b.rect(-2.6, -1.2, 2, 1.2, HUE.night[1]); b.rect(0.6, -1.2, 2, 1.2, HUE.night[1]); b.rect(-3, -5.6, 6, 4.6, HUE.jade[3], 0.7);
+                    // every tool hangs on pegs of its own: hammer and saw on two and one, the wrench by the hole in its end
+                    const hung = (x, y, rot, d) => { b.on(x + 0.7, y + 0.8, 1, () => d(true), { rot }); b.on(x, y, 1, () => d(false), { rot }); }, S = (dim, col) => (dim ? 'rgba(40,24,6,.4)' : col);
+                    const peg = (x, y) => { b.dot(x + 0.3, y + 0.4, 0.75, 'rgba(40,24,6,.5)'); b.dot(x, y, 0.7, STEEL[2]); b.dot(x - 0.15, y - 0.15, 0.4, STEEL[0]); },
+                        gap = bw / 3.4, h0 = bx + gap * 0.7;
+                    hung(h0, by + 4, 0, (q) => { b.rect(-0.9, 2, 1.8, 11.4, S(q, PINE[1]), 0.8); b.P('M-4 -.4H2.6L4.4 1.4V2.8H-4Z', S(q, STEEL[1]));
+                        if (!q) { b.rect(-4, 1.6, 8.4, 1.2, STEEL[2]); b.rect(0.2, 2.8, 0.7, 10.4, PINE[2], 0.3); } }); peg(h0 - 2, by + 7.5); peg(h0 + 2, by + 7.5);
+                    hung(h0 + gap - 1.8, by + 4.4, 0, (q) => { b.P('M0 3L3.6 2.6L3.2 14H1L.4 12.4L1 12L.1 10.4L.7 10L-.1 8.4L.5 8L-.4 6.4L.2 6L-.6 4.4Z', S(q, STEEL[0]));
+                        if (!q) b.P('M2.3 2.6L3.6 2.6L3.2 14H2.1Z', STEEL[1]); b.P('M-1 -1.4H4.6V3.4H-.6Z', S(q, HUE.scarlet[3]));
+                        if (!q) b.rect(0.6, -0.2, 2.6, 2, HUE.orange[8], 0.7); }); peg(h0 + gap + 0.1, by + 4.9);
+                    hung(h0 + gap * 2, by + 17, Math.PI, (q) => { b.P('M-2.6 -.6L-1.2 .6V2.4H1.2V.6L2.6 -.6Q3.4 3 1.2 4.4V12.6Q0 15 -1.2 12.6V4.4Q-3.4 3 -2.6 -.6Z', S(q, STEEL[1]));
+                        if (!q) b.P('M-.3 2.4H-1.2V.6L-2.6 -.6Q-3.4 3 -1.2 4.4V12.6Q-.8 13.4 -.3 13.6Z', STEEL[2]); }); peg(h0 + gap * 2, by + 4.6);
+                    /** The shade of a lamp and its light, d: which way it looks */
+                    const shone = (x, y, rot) => {
+                        b.on(x, y, 1, () => { b.solid('M-1.8 -2.4Q0 -3.6 1.8 -2.4Q4.4 0 4.8 3H-4.8Q-4.4 0 -1.8 -2.4Z', HUE.scarlet[3], 'M1 -4Q3 0 2 4H6V-4Z', HUE.scarlet[5]);
+                            b.dot(0, 3, 4, HUE.orange[0], 1); }, { rot });
+                        b.inside((q) => q.rect(-R, roof, R * 2, front - roof), () => { b.on(x, y, 1, () => { const g = c.createLinearGradient(0, 3, 0, 32); g.addColorStop(0, veil(HUE.orange[1], 0.42));
+                            g.addColorStop(1, veil(HUE.orange[2], 0)); c.fillStyle = g; c.globalCompositeOperation = 'screen'; c.beginPath();
+                            c.moveTo(-4, 3); c.lineTo(4, 3); c.lineTo(17, 33); c.lineTo(-17, 33); c.fill(); }, { rot }); });
+                        b.light(x - rot * 1.6, y + 3, 20, HUE.orange[2], 0.46); b.marks.lamp = [x, y, rot];
+                    };
+                    if (roomy) { // a chest of drawers with a lamp on an arm that lights the bench
+                        const dx = 43, dw = 21, dy = 58, top = 41, ax = dx + dw - 5, ay = top - 1.4, el = [ax + 1.4, ay - 16.6], hd = [dx + 2, ay - 14.4];
+                        b.dot(dx + dw / 2, dy + 0.2, dw / 2 + 2, 'rgba(12,13,32,.4)', 2.2); b.rect(dx, top, dw, dy - top, PINE[3]); b.rect(dx + dw - 1.6, top, 1.6, dy - top, PINE[4]);
+                        b.rect(dx, dy - 1.2, dw, 1.2, PINE[4]); b.rect(dx - 1, top - 1.4, dw + 2, 2, PINE[2], 0.5); b.rect(dx - 1, top, dw + 2, 0.8, PINE[4]);
+                        for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) { const x = dx + 1.4 + i * (dw / 2 - 0.6), y = top + 1.8 + j * 4.8, w = dw / 2 - 1.6;
+                            b.rect(x, y, w, 4, i ? mix(PINE[2], PINE[3], 0.5) : PINE[2], 0.4);
+                            b.dot(x + w / 2, y + 2, 0.7, HUE.night[2]); }
+                        b.dot(ax, ay, 3.4, HUE.scarlet[5], 1.1); b.line(ax, ay - 0.6, ...el, 1.2, HUE.scarlet[3]); b.line(...el, ...hd, 1.2, HUE.scarlet[3]); b.dot(...el, 1.2, HUE.orange[2]); shone(...hd, 0.62);
+                    }
+                    const robot = (x, y, k) => { b.shadow(x, y, 4.6 * k); b.on(x, y, k, () => {
+                        b.rect(-2.6, -1.2, 2, 1.2, HUE.night[1]); b.rect(0.6, -1.2, 2, 1.2, HUE.night[1]); b.rect(-3, -5.6, 6, 4.6, HUE.jade[3], 0.7);
                         b.rect(1.2, -5.6, 1.8, 4.6, HUE.jade[4], 0.6); b.rect(-1.6, -4.4, 2.4, 1.8, HUE.orange[1], 0.3); b.rect(-2.5, -9.6, 5, 3.6, HUE.jade[2], 0.9);
                         b.dot(-1, -7.8, 0.62, HUE.night[4]); b.dot(1.1, -7.8, 0.62, HUE.night[4]); b.line(0, -9.6, 0, -11, 0.4, STEEL[1]); b.dot(0, -11.4, 0.7, HUE.scarlet[3]);
-                        b.line(-3, -5, -4.4, -3, 0.8, STEEL[1]); b.line(3, -5, 4.4, -6.6, 0.8, STEEL[2]); }); if (roomy) { b.shadow(40.6, 67, 5); robot(40.6, 67, 1.08); }
+                        b.line(-3, -5, -4.4, -3, 0.8, STEEL[1]); b.line(3, -5, 4.4, -6.6, 0.8, STEEL[2]); }); };
                     // the model of the ship: planked below, bare ribs above
                     const model = (x, y, k) => {
                         b.shadow(x, y + 0.6, 12 * k, 0.4); b.on(x, y, k, () => {
@@ -8215,32 +8204,21 @@
                                 b.poly('rgba(16,18,43,.22)', [3, -30], [12, -30], [12, 0], [2.4, 0]); });
                             const oar = new Path2D('M-6.4 -17Q-14 -13 -13.4 -3Q-10 -8.4 -5.6 -9Z'); b.P(oar, HUE.orange[3]); b.on(0, 0, 1, () => { b.P(oar, HUE.orange[5]); }, { flip: true });
                             b.dot(-0.6, -20, 3.2, HUE.orange[4]); b.dot(-0.6, -20, 2.3, HUE.ocean[6]); b.dot(-1.3, -20.8, 0.8, HUE.ocean[2]);
-                            // a clamp that holds the last board
-                            b.curve([[-3.4, -30.6], [-11.4, -31], [-11.4, -24.6], [-8.6, -24.6]], 1.1, HUE.jade[4]); b.line(-8.6, -24.6, -6.6, -24.6, 0.7, STEEL[1]);
                         });
-                    }; if (roomy) model(L - 16.5, 65, 1.02); else model(50.6, 66.8, 0.44);
-                    // boards on the floor, the pot of paint, shavings under the bench
-                    if (roomy) { const x = -L + 22, y = 67; b.shadow(x, y, 17, 0.4);
-                        const plank = (X, Y, w, i) => { b.rect(X, Y - 2.6, w, 2.6, WOODS[i][0], 0.3); b.rect(X, Y - 0.9, w, 0.9, WOODS[i][1], 0.3);
-                            b.rect(X + w - 2, Y - 2.6, 2, 2.6, shade(WOODS[i][0], 0.35), 0.3); b.line(X + 3, Y - 1.8, X + w * 0.6, Y - 1.8, 0.3, WOODS[i][1]); }; plank(x - 15, y, 30, 0);
-                        plank(x - 13, y - 2.7, 28, 4); plank(x - 15.4, y - 5.4, 27, 6); b.icon('skills', 'crafting', x - 5, y - 11.8, 8);
-                        b.curve([[x + 9, y - 11.4], [x + 11.4, y - 11], [x + 9, y - 9.2]], 0.7, HUE.scarlet[3]); b.rect(x + 5, y - 12.4, 4.2, 4.3, HUE.scarlet[2], 0.6);
-                        b.rect(x + 7.6, y - 12.4, 1.6, 4.3, HUE.scarlet[3], 0.5); b.dot(x + 7.1, y - 12.3, 2, NUT, 0.5);
-                        const p = L - 35.4; b.shadow(p, 66, 5); b.solid('M-3.4 -6H3.4V-.6Q0 .8 -3.4 -.6Z', STEEL[1], 'M1 -7H4V1H1Z', STEEL[2], p, 66, 1); b.dot(p, 60, 3.4, HUE.scarlet[4], 1);
-                        b.poly(HUE.scarlet[3], [p - 3.4, 60.2], [p - 1.4, 60.8], [p - 1.8, 63.6], [p - 2.6, 63.6]); b.line(p + 1, 60, p + 4.6, 54.4, 0.9, PINE[1]); }
-                    const d = b.dice(6); for (let i = 0; i < 64; i++) { const a = d() * TAU, r = Math.sqrt(d()) * (0.4 + d() * 0.8);
-                        b.dot(21 + Math.cos(a) * r * 17, 62.6 + Math.sin(a) * r * 3.2, 0.24 + d() * 0.4, mix(HUE.orange[1 + i % 2], HUE.orange[4], d() * 0.5), 0.2 + d() * 0.16); }
-                    const heap = (x, y, w) => b.solid('M-5 0Q-2.5 -1 -1 -2.1Q0 -2.5 1.2 -1.8Q3 -.8 5 0Q0 1 -5 0Z', HUE.orange[1], 'M.5 -5Q1.5 -1 .5 1.5H5V-5Z', HUE.orange[2], x, y, w / 5); heap(26, 63, 5);
-                    heap(12.6, 64.2, 3);
-                    const curl = (x, y, k, r) => b.on(x, y, k, () => { c.strokeStyle = HUE.orange[2]; c.lineWidth = 1.1; c.lineCap = 'round'; c.beginPath();
-                        for (let i = 0; i <= 20; i++) { const a = i * 0.42; c.lineTo(Math.cos(a) * (0.5 + i * 0.11), Math.sin(a) * (0.5 + i * 0.11)); } c.stroke(); c.strokeStyle = HUE.orange[1];
-                        c.lineWidth = 0.45; c.stroke(); }, { rot: r }); curl(31.4, 66.2, 0.72, 1); curl(6, 66.4, 0.62, 3); curl(18.4, 66.8, 0.5, 5);
-                    b.marks.cranes = roomy ? [[-L + 26, 21, 1.15, 0], [-L + 48, 8, 1, 1], [66.6, 7, 1, 2]] : [[-L + 9, 17, 0.9, 1], [-L + 24, 6, 0.8, 0]];
+                    };
+                    if (roomy) model(L - (b.full ? 16.5 : 20), 65, 1.02); else { const x = 47, y = roof + 8; b.rect(x - 2, roof + 0.4, 4, 1.2, HUE.scarlet[5], 0.4); b.line(x, roof + 1, x, y - 2, 0.7, HUE.night[1]);
+                        model(x, 64, 0.8); shone(x, y, 0); }
+                    if (b.full) { // a helper made of tin, and a pot of paint for the ship
+                        robot(roomy ? -L + 34 : -46, roomy ? 66 : 65, roomy ? 1.4 : 1.1);
+                        if (roomy) { const p = L - 33.4; b.shadow(p, 66, 5); b.line(p + 1.4, 60, p + 4.2, 54.6, 0.9, PINE[1]); b.solid('M-3.4 -6H3.4V-.6Q0 .8 -3.4 -.6Z', STEEL[1], 'M1 -7H4V1H1Z', STEEL[2], p, 66, 1);
+                            b.dot(p, 60, 3.4, STEEL[0], 1); b.dot(p, 60.1, 2.8, HUE.scarlet[4], 0.7); b.line(p + 1.7, 59.6, p + 4.2, 54.6, 0.9, PINE[1]); }
+                    }
+                    b.marks.cranes = b.full ? [roomy ? [hx - 8, 17, 1.2, 0] : [hx, 15, 0.9, 0]] : []; for (const [x] of b.marks.cranes) b.dot(x, roof + 1.4, 0.7, STEEL[1]);
                 } });
                 b.frameRoom();
             },
             live(c, t, q, b, m) {
-                // cranes of paper hang on threads and beat their wings
+                // a crane of paper hangs on its thread and beats its wings
                 b.marks.cranes.forEach(([x, h, k, tint], i) => {
                     const a = Math.sin(t * 0.0008 + i * 2) * 0.09, y0 = b.roof + 2, X = x + Math.sin(a) * h, Y = y0 + h, F = k * (0.86 + 0.14 * Math.cos(t * 0.0005 + i * 1.7)),
                     up = 0.8 + 0.3 * Math.sin(t * 0.0022 + i * 2.2), [lit, mid, low] = [[HUE.grey[0], HUE.space[0], HUE.space[2]], [HUE.scarlet[0], HUE.scarlet[1], HUE.scarlet[2]],
@@ -8250,8 +8228,8 @@
                         [lit, [-2.4, 2], [2.4, 1.6], [-3.6, -6 * up]]]) { c.fillStyle = col; c.beginPath(); p.forEach(([u, v], j) => (j ? c.lineTo(X + u * F, Y + v * k) : c.moveTo(X + u * F, Y + v * k))); c.fill(); }
                 });
                 // sawdust in the light of the lamp
-                const [x, y] = b.marks.lamp; for (let i = 0; i < 8; i++) { const f = (t * 0.00007 * (1 + (i % 3) * 0.4) + m.spread(i, 0, 1)) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.75;
-                    m.stamp(c, m.S.dot, x - 4 - f * 9 + m.spread(i * 3, -9, 7) * (0.4 + f), y + 5 + f * 20, 0.3, 0, HUE.orange[1]); } m.clear(c);
+                const [x, y, rot] = b.marks.lamp; for (let i = 0; i < 6; i++) { const f = (t * 0.00007 * (1 + (i % 3) * 0.4) + m.spread(i, 0, 1)) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.7;
+                    m.stamp(c, m.S.dot, x - (4 + f * 9) * (rot ? 1 : 0) + m.spread(i * 3, -9, 7) * (0.4 + f), y + 5 + f * 20, 0.3, 0, HUE.orange[1]); } m.clear(c);
             }
         });
     }
@@ -8266,11 +8244,8 @@
             comets: 7000,
             sky: {
                 glow: mix(HUE.ocean[6], HUE.space[5], 0.4), haze: [mix(HUE.burble[4], HUE.scarlet[5], 0.35), HUE.ocean[4]], band: HUE.ocean[1], stars: 130, seed: 61, tilt: -0.34,
-                paint(b) { // a star that is being born, and a few that are old friends
-                    const x = b.rx * 0.93, S = [[0, 0], [8, -4], [15, 1], [22, -3], [24, 6], [15, 9]].map(([u, v]) => [-b.rx * 1.02 + u * 1.1, 13 + v]); b.glow(x, 13, 16, HUE.orange[2], 0.6);
-                    b.spark(x, 13, 7, HUE.orange[1]); b.spark(x, 13, 3.4, '#ffffff'); b.glow(x, 13, 26, HUE.ocean[3], 0.3, 8);
-                    for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 2]]) b.line(...S[i], ...S[j], 0.3, veil(HUE.ocean[1], 0.45));
-                    for (const [u, v] of S) { b.glow(u, v, 3.4, HUE.ocean[2], 0.6); b.dot(u, v, 0.7, '#ffffff'); }
+                paint(b) { // a star that is being born
+                    const x = b.rx * (b.rx > 95 ? 0.93 : 0.84); b.glow(x, 13, 16, HUE.orange[2], 0.6); b.spark(x, 13, 7, HUE.orange[1]); b.spark(x, 13, 3.4, '#ffffff'); b.glow(x, 13, 26, HUE.ocean[3], 0.3, 8);
                 }
             },
             paint(b) {
@@ -8293,7 +8268,7 @@
                     b.poly(HUE.jade[0], [0, -1.6], [0, 2], [-1.2, 0.2]); }, { rot: a * RAD + Math.PI / 2 });
                 b.isle({
                     top: [blue[0], mix(blue[1], blue[2], 0.35), blue[3]], side: [blue[1], blue[2], blue[3], blue[4]], look: 'rock', depth: 20, cuts: 12, seed: 71, under: HUE.ocean[3],
-                        gems: [HUE.orange[3], HUE.ocean[2], HUE.orange[3], HUE.jade[3]],
+                        gems: b.full ? [HUE.ocean[2], HUE.orange[3]] : [],
                     paint() { // old flagstones
                         c.strokeStyle = veil(blue[4], 0.4); c.lineWidth = 0.6; for (const q of [0.66, 0.84]) { c.beginPath(); c.ellipse(0, cy, rx * q, ry * q, 0, 0, TAU); c.stroke(); } for (let i = 0;
                             i < 26; i++) { const a = (i / 26) * TAU, u = i % 2 ? 0.84 : 0.66, v = i % 2 ? 1.02 : 0.84; b.line(Math.cos(a) * rx * u, cy + Math.sin(a) * ry * u, Math.cos(a) * rx * v,
@@ -8301,22 +8276,17 @@
                         for (const [x, z, w] of [[-0.8, 0.44, 7], [0.76, 0.5, 8], [0.92, 0, 4], [-0.94, 0.02, 4]]) b.dot(X(x), Y(z), w * k, veil(blue[0], 0.24), w * 0.22);
                     }
                 });
-                b.crumbs(8, [blue[0], blue[1], blue[2], blue[3]], 23);
-                // a carved band runs along the edge, with gold in it. Pieces of it have broken off
-                const rim = (x) => cy + Math.sqrt(Math.max(0, 1 - x * x)) * ry, band = (x0, x1) => { const P = [], Q = [], L = []; for (let i = 0; i <= 14; i++) { const x = lerp(x0, x1, i / 14);
-                    P.push([X(x), rim(x) + 0.3]); Q.unshift([X(x) * 0.995, rim(x) + 4.6]); L.push([X(x), rim(x) + 0.3]); } b.poly(blue[2], ...P, ...Q); b.curve(Q, 0.6, blue[4]);
-                    b.curve(L, 0.7, blue[0]); const n = Math.max(2, Math.round((X(x1) - X(x0)) / 7.4)); for (let i = 0; i < n; i++) { const x = lerp(x0, x1, (i + 0.5) / n);
-                    b.P(SIGNS[(i * 3 + Math.round(x0 * 10) + 30) % 7], veil(brass[1], 0.85), X(x), rim(x) + 2.5, 0.92, 0.92); } };
-                band(-0.93, -0.5); band(-0.47, 0.1); band(0.15, 0.5); band(0.545, 0.94);
+                b.crumbs(4, [blue[0], blue[1], blue[2], blue[3]], 23);
+                // a band of cut stone runs along the edge, with a line of gold in it
+                const along = (d) => Array.from({ length: 41 }, (_, i) => { const a = Math.PI * (1 - i / 40), s = Math.sin(a); return [X(Math.cos(a)), cy + s * ry + 0.2 + d * Math.sqrt(s)]; });
+                b.poly(blue[2], ...along(0), ...along(4.4).reverse()); b.curve(along(4.4), 0.6, blue[4]); b.curve(along(2.5), 0.6, brass[1]); b.curve(along(0), 0.7, blue[0]);
                 // the round step on which the work is done, and a warm rug on it
                 const sr = rx * 0.6, sy = cy + 0.4; b.dot(4, sy + 3.2, sr + 2, veil('#0b0d20', 0.26), ry * 0.62); b.dot(4, sy + 1.8, sr, blue[3], ry * 0.6);
                 b.dot(4, sy, sr, mix(blue[1], blue[0], 0.22), ry * 0.6); c.strokeStyle = veil(brass[1], 0.8); c.lineWidth = 0.7; c.beginPath(); c.ellipse(4, sy, sr - 2.4, ry * 0.6 - 0.7, 0, 0, TAU); c.stroke();
-                const mx = b.me - 1, my = b.ground + 0.9; b.dot(mx, my + 0.6, 24 * k, veil('#0b0d20', 0.3), 5); for (let i = 0; i < 2; i++) for (const s of [-1, 1]) b.line(mx + s * 22.6 * k,
-                    my - 1 + i * 2, mx + s * 25.4 * k, my - 0.8 + i * 2.2, 0.6, HUE.orange[2]);
+                const mx = b.me - 1, my = b.ground + 0.9; b.dot(mx, my + 0.6, 24 * k, veil('#0b0d20', 0.3), 5);
                 b.rug(mx, my, 23.4 * k, [HUE.scarlet[5], HUE.orange[3], HUE.scarlet[5], mix(HUE.scarlet[4], HUE.scarlet[5], 0.4)], 0.2);
-                for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU, u = mx + Math.cos(a) * 18.8 * k, v = my + Math.sin(a) * 3.55 * k;
-                    b.poly(HUE.orange[2], [u - 1, v], [u, v - 0.42], [u + 1, v], [u, v + 0.42]); } b.glow(mx, my, 34 * k, HUE.orange[2], 0.24, 8);
-                // pillars of a temple that nobody remembers. Their upper halves have not quite fallen
+                b.glow(mx, my, 34 * k, HUE.orange[2], 0.24, 8);
+                // pillars of a temple that nobody remembers
                 const pillar = (x, z, w, h, seed) => {
                     const [px, py] = b.at(x, z), d = b.dice(seed); b.shadow(px, py + 0.4, w * 1.1 * k); b.on(px, py, k, () => {
                         const e = [[h, h + 3 + d() * 2, h - 2, h + 1.6], [h - 5, h - 3.4, h + 0.6, h + 2.4 + d()], [h + 2.6 + d(), h + 0.4, h - 3.6, h - 2.4]][seed % 3];
@@ -8327,11 +8297,9 @@
                         b.rect(w * 0.38, -h - 8, w * 0.2, h + 8, pale[3]); for (const u of [-0.2, 0.06, 0.3]) b.rect(w * u, -h - 8, 0.5, h + 8, veil(pale[3], 0.7));
                         b.rect(-w / 2, -h * 0.74, w, 2, brass[1]); b.rect(w * 0.16, -h * 0.74, w, 2, brass[2]); c.restore();
                         b.curve([[-w * 0.4, -h * 0.5], [-w * 0.1, -h * 0.44], [-w * 0.2, -h * 0.34]], 0.4, pale[3]);
-                    }); return [px, py - h * k];
+                    });
                 };
-                const p1 = pillar(-0.46, -0.6, 8.4, 28, 3), p2 = pillar(-0.93, -0.12, 7.4, 17, 5), p3 = pillar(0.6, -0.56, 8.6, 21, 4), p4 = pillar(0.95, -0.12, 7.4, 25, 8);
-                b.marks.stones = [[p1[0], p1[1] - 10 * k, 3.4 * k], [p2[0] - 1, p2[1] - 9 * k, 2.6 * k], [p3[0] + 1, p3[1] - 9.4 * k, 3 * k], [p4[0], p4[1] - 10 * k, 3.2 * k]];
-                if (roomy) b.fairy([[p3[0] + 3, p3[1] + 5], [p4[0] - 3, p4[1] + 5]], 5, [HUE.orange[2], HUE.ocean[1], HUE.orange[1]], 5.4);
+                if (b.full) { pillar(-0.44, -0.62, 8.4, 28, 3); pillar(0.93, -0.16, 7.8, 25, 8); }
                 // the forge: a small star in a cage of brass. It was glad to come in from the cold
                 const fx = X(-0.7), fy = Y(-0.06), st = fy - 24 * k; b.shadow(fx, fy + 0.6, 15 * k); b.glow(fx, st, 44 * k, HUE.coral[4], 0.42); b.glow(fx, st, 26 * k, HUE.orange[3], 0.5); b.on(fx, fy, k, () => {
                     b.poly(blue[3], [-11, 0], [-8, -5], [8, -5], [11, 0]); b.poly(blue[4], [2, 0], [2, -5], [8, -5], [11, 0]); b.poly(blue[1], [-8, -5], [-5.4, -12], [5.4, -12], [8, -5]);
@@ -8341,50 +8309,23 @@
                         c.stroke(); } c.strokeStyle = brass[2]; c.beginPath(); c.ellipse(0, -24, 9.6, 2.6, 0, Math.PI, 0); c.stroke();
                     b.rect(-1.2, -36.6, 2.4, 3.4, brass[1], 0.6); b.dot(0, -37.4, 1.4, brass[0]);
                 }); b.light(fx, st, 32 * k, HUE.orange[2], 0.5); b.marks.star = [fx, st, k];
-                // tools for it: bellows, tongs in a bucket
-                const bx = X(-0.51), by = Y(0.44); b.shadow(bx, by + 0.2, 5 * k); b.on(bx, by, k, () => { b.line(-1.2, -4, -3.4, -13, 0.9, HUE.grey[4]); b.line(0.2, -4, -1.4, -13.6, 0.9, HUE.grey[3]);
-                    b.line(1.6, -4, 3.8, -12, 1, HUE.orange[7]); b.rect(1.6, -14.4, 5, 3.2, HUE.grey[4], 0.6); b.rect(4.4, -14.4, 2.2, 3.2, HUE.grey[5], 0.6);
-                    b.poly(blue[2], [-4.2, -6.4], [4.2, -6.4], [3.4, 0], [-3.4, 0]); b.poly(blue[3], [1, -6.4], [4.2, -6.4], [3.4, 0], [0.8, 0]); b.rect(-4.6, -7, 9.2, 1.2, brass[1], 0.4);
-                    b.rect(-3.9, -2.4, 7.8, 0.9, brass[2]); });
+                if (b.full) { // a bucket with its tongs and a hammer
+                    const bx = X(-0.5), by = Y(0.44); b.shadow(bx, by + 0.2, 5 * k); b.on(bx, by, k, () => { b.dot(0, -6.4, 4.2, HUE.night[4], 1); b.line(-2.4, -6, -4, -14, 0.9, HUE.grey[4]);
+                        b.line(-1, -6, -2.2, -14.4, 0.9, HUE.grey[3]); b.line(1.4, -6, 3, -13, 1.1, HUE.orange[7]);
+                        b.on(3, -13.2, 1, () => { b.rect(-2.8, -1.8, 5.6, 3.2, HUE.grey[4], 0.6); b.rect(0.6, -1.8, 2.2, 3.2, HUE.grey[5], 0.6); }, { rot: 0.22 });
+                        b.solid('M-4.2 -6.4Q0 -4.8 4.2 -6.4L3.4 -.2Q0 1 -3.4 -.2Z', blue[2], 'M1 -7H5V1H.8Z', blue[3]); b.curve([[-4.2, -6.4], [0, -4.9], [4.2, -6.4]], 0.8, brass[1]);
+                        b.curve([[-3.8, -2.8], [0, -1.5], [3.8, -2.8]], 0.7, brass[2]); });
+                }
                 // the telescope, aimed at the star that is being born
-                const tx = X(0.75), ty = Y(0.1); b.shadow(tx, ty + 0.4, 12 * k); b.on(tx, ty, k, () => {
-                    b.line(0, -17, 1.4, -1.6, 1.3, HUE.orange[8]); b.line(0, -17, -8, 0.6, 1.5, HUE.orange[7]); b.line(0, -17, 8.6, 0.4, 1.5, HUE.orange[8]);
-                    b.line(-4.4, -7.4, 4.6, -7.4, 0.7, brass[2]); b.dot(0, -17.4, 2.4, brass[2]);
+                const tx = X(b.full ? 0.7 : 0.74), ty = Y(0.16), aim = Math.atan2(13 - (ty - 19.6 * k), rx * (roomy ? 0.93 : 0.84) - tx); b.shadow(tx, ty + 0.4, 12 * k); b.on(tx, ty, k, () => {
+                    b.line(0, -17, 1.4, -2, 1.3, HUE.orange[8]); b.line(0, -17, -8, 0.6, 1.5, HUE.orange[7]); b.line(0, -17, 8.6, 0.4, 1.5, HUE.orange[8]); b.dot(0, -17.4, 2.4, brass[2]);
                     b.on(0, -19.6, 1, () => { b.rect(-12.6, -1.5, 5, 3, brass[2], 0.6); b.rect(-13.8, -2.1, 1.8, 4.2, HUE.night[2], 0.6); b.rect(-8.4, -2.4, 9, 4.8, brass[1], 0.6);
                         b.rect(-8.4, 0.4, 9, 2, brass[2], 0.5); b.rect(-8.4, -1.8, 9, 0.8, brass[0], 0.4); b.rect(0, -3.2, 13, 6.4, brass[1], 0.7); b.rect(0, 0.6, 13, 2.6, brass[2], 0.6);
-                        b.rect(0.4, -2.4, 12, 1, brass[0], 0.5); b.rect(-0.8, -3.8, 1.9, 7.6, brass[2], 0.6); b.rect(12.4, -4, 2.2, 8, brass[2], 0.7); b.dot(14.4, 0, 0.9, HUE.ocean[1], 3.2);
-                        b.rect(-5, -4.2, 7, 1.2, brass[3], 0.5); }, { rot: -0.66 }); b.dot(0, -18.4, 1.3, brass[0]);
+                        b.rect(0.4, -2.4, 12, 1, brass[0], 0.5); b.rect(-0.8, -3.8, 1.9, 7.6, brass[2], 0.6); b.rect(12.4, -4, 2.2, 8, brass[2], 0.7); }, { rot: aim }); b.dot(0, -18.4, 1.3, brass[0]);
                 });
-                // books, candles, a map of the stars, a mug; and a very young star that wanted to stay up
-                const ux = X(0.56), uy = Y(0.56); b.shadow(ux, uy + 0.4, 10 * k); b.on(ux, uy, k, () => {
-                    for (const [x, y, w, col] of [[-8, -2.7, 15, HUE.burble[4]], [-6.8, -5.2, 13.4, HUE.scarlet[4]], [-7.4, -7.7, 12.4, HUE.jade[5]]]) { b.rect(x, y, w, 2.6, col, 0.5);
-                        b.rect(x + 0.7, y + 0.6, w - 1.2, 1.3, HUE.orange[0]); b.rect(x, y, 1.8, 2.6, shade(col, -0.25), 0.4); b.rect(x + 0.4, y + 0.9, 1, 0.7, brass[1]); }
-                    b.glow(-1, -12, 9, HUE.orange[2], 0.7); b.on(-1, -11.4, 1,
-                        () => {
-                            b.P(
-                            'M0 -4.8C.7 -4.8 1.2 -2.4 1.9 -1.9C2.6 -1.5 4.8 -1.8 4.8 -1C4.8 -.2 2.8 .8 2.5 1.6C2.3 2.4 3.4 4 2.7 4.3C2 4.6 .8 3.2 0 3.2' +
-                            'C-.8 3.2 -2 4.6 -2.7 4.3C-3.4 4 -2.3 2.4 -2.5 1.6C-2.8 .8 -4.8 -.2 -4.8 -1C-4.8 -1.8 -2.6 -1.5 -1.9 -1.9C-1.2 -2.4 -.7 -4.8 0 -4.8Z',
-                            HUE.orange[2]); b.P('M1 -4C1.4 -3 1.4 -2.2 1.9 -1.9C2.6 -1.5 4.8 -1.8 4.8 -1C4.8 -.2 2.8 .8 2.5 1.6C2.3 2.4 3.4 4 2.7 4.3C2.2 4.4 1.6 4 1 3.6Q2.4 0 1 -4Z', HUE.orange[3]);
-                            b.dot(-1, 0, 0.45, HUE.night[8], 0.65); b.dot(1.1, 0, 0.45, HUE.night[8], 0.65); b.curve([[-0.5, 1], [0.05, 1.5], [0.6, 1]], 0.35, HUE.night[8]);
-                            b.dot(-1.9, 0.9, 0.5, HUE.scarlet[2], 0.35); b.dot(2, 0.9, 0.5, HUE.scarlet[2], 0.35); b.P('M-1.9 -2.2Q-.6 -6.4 3.8 -5.4Q1.8 -4.4 1.9 -2.4Q0 -3.2 -1.9 -2.2Z',
-                            HUE.ocean[3]); b.curve([[-1.9, -2.2], [0, -3.1], [1.9, -2.4]], 0.8, HUE.grey[0]); b.dot(4, -5.2, 0.8, HUE.grey[0]); });
-                });
-                const lx = X(0.88), ly = Y(0.44); b.shadow(lx, ly, 6 * k); b.on(lx, ly, k, () => { b.poly(HUE.orange[1], [-6, -1.8], [5, -2.6], [6.6, 0.4], [-5, 1.2]);
-                    b.rect(-7, -2.4, 1.6, 4, HUE.orange[2], 0.8); b.rect(5.2, -3.2, 1.6, 4.2, HUE.orange[3], 0.8); for (const [x, y] of [[-3, -0.6], [-0.4, -1.4], [2, -0.2], [3.8, -1.2]]) b.dot(x, y,
-                    0.45, HUE.ocean[5], 0.35); b.curve([[-3, -0.6], [-0.4, -1.4], [2, -0.2], [3.8, -1.2]], 0.3, HUE.ocean[4]); });
-                const candle = (x, z, h) => { const [u, v] = b.at(x, z); b.dot(u, v + 0.2, 2.6 * k, brass[2], 0.9); b.rect(u - 1.2 * k, v - h * k, 2.4 * k, h * k, HUE.orange[0], 0.6);
-                    b.rect(u + 0.3 * k, v - h * k, 0.9 * k, h * k, HUE.orange[1], 0.4); b.P('M0 -3.4C1.2 -1.6 1.2 -.6 .8 0Q0 .6 -.8 0C-1.2 -.8 -.4 -1.4 0 -3.4Z', HUE.orange[3], u, v - (h + 0.4) * k,
-                    k); return [u, v - (h + 1.4) * k]; };
-                b.light(...candle(-0.86, 0.36, 6), 18 * k, HUE.orange[2], 0.42); candle(-0.825, 0.46, 3.4); candle(-0.9, 0.26, 4); b.light(...candle(0.68, 0.62, 4.6), 18 * k, HUE.orange[2], 0.42);
-                candle(0.71, 0.56, 7); b.light(...candle(0.47, -0.3, 5), 14 * k, HUE.orange[2], 0.36);
-                // a mug, moss between the stones, little lamps from pillar to pillar
-                const vx = X(-0.6), vy = Y(0.66); b.on(vx, vy, k, () => { b.shadow(0, 0.2, 3); b.rect(-2, -4, 4, 4.2, HUE.jade[4], 0.8); b.rect(0.5, -4, 1.5, 4.2, HUE.jade[5], 0.6);
-                    b.dot(0, -3.9, 1.7, HUE.orange[7], 0.4); c.strokeStyle = HUE.jade[4]; c.lineWidth = 0.7; c.beginPath(); c.arc(-2.2, -2, 1.2, 1.4, 4.9); c.stroke(); });
-                for (const [x, z, q] of [[-0.97, 0.06, 0.6], [0.64, -0.42, 0.7], [0.98, 0.04, 0.6]]) b.tuft(X(x), Y(z), q, [HUE.jade[4], HUE.jade[6]]);
-                b.fairy([[p2[0], p2[1] + 5 * k], [fx, fy - 37 * k], [p1[0] - 3 * k, p1[1] + 5 * k]], 3.4, [HUE.orange[2], HUE.ocean[1], HUE.orange[1]], 5.4);
             },
             live(c, t, q, b, m) {
-                const { ring, star, stones } = b.marks; if (!ring) return; const [x, y, r] = ring, busy = q.busy || 0, turn = t * 0.00006, low = (47 - y) / r, a0 = Math.PI - Math.asin(low),
+                const { ring, star } = b.marks; if (!ring) return; const [x, y, r] = ring, busy = q.busy || 0, turn = t * 0.00006, low = (47 - y) / r, a0 = Math.PI - Math.asin(low),
                     span = Math.PI + 2 * Math.asin(low);
                 // the ring turns, and as the work goes on the light goes round it from sign to sign
                 for (let i = 0; i < N; i++) {
@@ -8396,11 +8337,6 @@
                 // the star in the forge breathes, and burns brighter while there is work
                 const [sx, sy, k] = star, s = 1 + 0.06 * Math.sin(t * 0.003) + busy * 0.08; c.globalAlpha = 1; m.stamp(c, m.S.dot, sx, sy, 4.6 * k * s, 0, HUE.orange[3]);
                 m.stamp(c, m.S.star, sx, sy, 8.4 * k * s, -t * 0.0002, HUE.orange[2]); m.stamp(c, m.S.dot, sx - 0.3, sy - 0.3, 3.1 * k * s, 0, HUE.orange[0]);
-                // the stones do not come down
-                stones.forEach(([u, v, w], i) => { const h = Math.sin(t * 0.0008 + i * 1.7) * 1.1, g = i * 1.3 + Math.sin(t * 0.0003 + i) * 0.16; m.stamp(c, m.S.chip, u, v + h, w, g, HUE.space[1]);
-                    m.stamp(c, m.S.chip2, u, v + h, w, g, HUE.space[3]); });
-                for (let i = 0; i < 2; i++) { const f = (t * 0.00022 + i / 2) % 1; c.globalAlpha = Math.sin(f * Math.PI);
-                    m.stamp(c, m.S.ember, sx + Math.sin(f * 5 + i * 2) * 5 * k, sy - (8 + f * 16) * k, 0.55, 0, HUE.orange[1]); }
                 m.clear(c);
             }
         });
@@ -8408,21 +8344,18 @@
     // The pearl fishery, under one last bubble of air
     Slices.add('combat/aqua_planet', {
         sky: {
-            glow: HUE.ocean[5], haze: [HUE.jade[4], HUE.space[4]], band: HUE.ocean[1], seed: 19, tilt: -0.34,
+            glow: HUE.ocean[5], haze: [HUE.jade[4], HUE.space[4]], band: HUE.ocean[1], stars: 23, seed: 19, tilt: -0.34,
             paint(b) {
                 const { rx, cy, high, c } = b, B = HUE.ocean;
-                b.icon('actions', 'aqua_planet', rx * 0.8, high * 0.14, Math.min(rx * 0.37, 35));
+                b.icon('actions', 'aqua_planet', rx * 0.44, high * 0.125, Math.min(rx * 0.21, 21));
                 // Refraction at the crown
                 b.inside(p => p.ellipse(0, cy, rx, cy * 1.05, 0, 0, TAU), () => {
                     b.dot(0, cy, rx, veil(B[4], 0.21), cy * 1.05);
-                    b.glow(-rx * 0.35, high * 0.14, rx * 0.64, HUE.jade[1], 0.5);
+                    b.glow(-rx * 0.35, high * 0.14, rx * 0.64, HUE.jade[1], 0.29);
                     for (const [x, w] of [[-0.48, 0.06], [-0.39, 0.15], [-0.2, 0.035], [0.34, 0.06]]) {
                         b.poly(veil(B[0], 0.09), [x * rx, 0], [(x + w) * rx, 0], [(x + w * 2 - 0.2) * rx, cy], [(x - 0.25) * rx, cy]);
                     }
                 });
-                for (const [x, z, r] of [[-0.42, 0.1, 3.2], [-0.48, 0.08, 2.2], [-0.49, 0.12, 1.7], [0.59, 0.21, 2.3], [0.64, 0.24, 1.6]]) {
-                    b.P('M-1 0Q0 -0.9 1 0Q0 0.9 -1 0L-1.6 0.6V-0.6Z', veil(B[7], 0.5), x * rx, z * high, r);
-                }
                 for (const [a, z, width] of [[0, 1, 0.5], [0.13, 0.25, 1.6], [0.27, 0.29, 1.1], [0.79, 0.87, 0.8]]) {
                     c.beginPath(); c.ellipse(0, cy, rx - 1, cy * 1.05 - 1, 0, Math.PI * (1 + a), Math.PI * (1 + z));
                     c.strokeStyle = veil(B[0], 0.52); c.lineWidth = width; c.stroke();
@@ -8431,31 +8364,22 @@
         },
         paint(b) {
             const { ocean: B, burble: V, jade: J, scarlet: R, coral: C, orange: O, space: S, grey: G } = HUE;
-            const k = Math.min(b.rx / 118, b.high / 174, 1), y = b.at(0, -0.86)[1], d = b.dice(76);
-            // Shallows, bands of bright sand, and a reef under the rim
+            const y = b.at(0, -0.91)[1], k = Math.min(1, (y - b.high * 0.075) / 44, b.rx / 117);
+            // Sand ripples in the shallows
             b.isle({
-                top: b.evening([mix(J[0], B[0], 0.4), mix(B[1], J[1], 0.22), mix(B[3], S[4], 0.45)], HUE.ocean[5], 0.46), side: [B[3], B[4], B[5], B[6]],
-                depth: b.high * 0.104, under: B[3], rim: 'snow', rimCol: B[1], seed: 93,
+                top: b.evening([B[2], mix(B[3], J[4], 0.29), S[5]], B[8], 0.38), side: [B[4], B[5], B[6], B[7]],
+                depth: b.high * 0.104, under: B[3], lip: 2.4, seed: 93,
                 paint() {
                     b.on(0, b.cy, 1, () => {
                         b.c.scale(b.rx / 100, b.ry / 50);
-                        for (const [x, z, s] of [[-80, -17, 1], [-6, 9, 1.1], [-110, 28, 1.5], [22, -22, 1], [30, 40, 0.74]]) {
-                            b.P('M0 0Q21 -9 38 -2T86 -4Q62 11 39 2T0 0', veil(G[0], 0.19), x, z, s);
+                        for (const [x, z, s] of [[-80, -17, 1], [-6, 9, 1.1], [-102, 34, 1.2]]) {
+                            b.P('M0 0Q21 -9 38 -2T86 -4Q62 11 39 2T0 0', veil(G[0], 0.1), x, z, s);
                         }
                     });
-                    for (let i = 0; i < 47; i++) {
-                        const [x, y] = b.at(d() * 2 - 1, d() * 2 - 1);
-                        b.dot(x, y, 0.5 + d() * 1.9, veil(B[6], 0.14), 0.6);
-                    }
                 }
             });
-            // Bubbles caught in the blue glass below
-            for (const [x, h, r] of [[-0.6, 6, 2.4], [-0.56, 9, 1.3], [-0.08, 10, 3.4], [-0.03, 7, 1.8], [0.54, 6, 2]]) {
-                const [X, Y] = b.at(x, Math.sqrt(1 - x * x));
-                b.dot(X, Y + h, r, veil(B[0], 0.34)); b.dot(X - r * 0.33, Y + h - r * 0.45, 0.27 * r, B[0]);
-            }
             // Fan of fluted shell, and the lure between the teeth
-            b.shadow(0, y + 3, 23 * k, 0.17);
+            b.shadow(0, y + 4 * k, 20 * k, 0.17);
             b.on(0, y, k, () => {
                 for (let i = -3; i <= 3; i++) {
                     const a = i * 0.32;
@@ -8480,105 +8404,73 @@
                 b.curve([[-30, -6], [0, 2], [30, -6]], 1.6, R[0]);
             });
             b.light(0, y - 14 * k, 26 * k, O[2], 0.65);
-            // Staghorn corals, tube sponges and fronds
-            function reef(x, z, s, colors) {
-                const [X, Y] = b.at(x, z);
-                b.shadow(X, Y, 11 * s * k, 0.18);
-                b.on(X, Y, s * k, () => {
+            // A frond rooted in the sand
+            const [x, y0] = b.at(0.91, -0.065), s = b.deep(-0.065) * 0.77;
+            b.shadow(x, y0, 7 * s);
+            for (const i of [-1, 1]) b.P('M0 0C-4 -9 4 -14 -10 -22C5 -21 1 -6 5 0', i < 0 ? J[6] : J[5], x, y0, i * s, s * (1 + 0.2 * i));
+            b.marks.kelp = [x, y0, s];
+            if (b.full) {
+                // One branching coral and its tube sponges
+                const [X, Y] = b.at(-0.877, 0.017), scale = Math.min(0.84, b.rx / 168);
+                b.shadow(X, Y, 13 * scale, 0.22);
+                b.on(X, Y, scale, () => {
                     const branches = [
                         [[[0, 0], [-2, -14], [1, -20], [-1, -29]], 4],
                         [[[-1, -7], [-10, -10], [-9, -21]], 3.6], [[[-9, -14], [-15, -16], [-15, -20]], 2.5],
                         [[[0, -18], [7, -20], [6, -26]], 3], [[[-1, -24], [-5, -26], [-5, -29]], 2.4],
                         [[[0, -4], [10, -8], [11, -18]], 3.8], [[[9, -10], [16, -10], [16, -14]], 2.5]
                     ];
-                    for (const [points, w] of branches) b.curve(points, w, colors[1]);
-                    for (const [points, w] of branches) b.curve(points.map(([a, h]) => [a - 0.55, h - 0.25]), w * 0.69, colors[0]);
+                    for (const [points, w] of branches) b.curve(points, w, C[3]);
+                    for (const [points, w] of branches) b.curve(points.map(([a, h]) => [a - 0.55, h - 0.25]), w * 0.69, O[2]);
                     for (const [a, h] of [[-6, 7], [-10, 4], [4, 6]]) {
                         b.line(a, 0, a, -h, 4.6, V[3]); b.dot(a, -h, 2.4, V[1], 1.3); b.dot(a, -h, 1.6, V[5], 0.8);
                     }
                 });
-            }
-            const rose = [R[2], R[4]], peach = [O[2], C[3]];
-            b.marks.kelp = [];
-            for (const [x, z, s] of [[-0.51, -0.75, 1.1], [0.86, -0.34, 1.2], [-0.92, 0.17, 0.8], [0.82, 0.44, 0.66]]) {
-                const [X, Y] = b.at(x, z);
-                b.shadow(X, Y, 8 * k, 0.16);
-                for (const i of [-1, 1]) b.P('M0 0C-4 -9 4 -14 -10 -22C5 -21 1 -6 5 0', i < 0 ? J[6] : J[5], X, Y, i * k * s, k * s * (1 + 0.2 * i));
-                b.marks.kelp.push([X, Y, s * k]);
-            }
-            reef(-0.39, -0.81, 0.67, [V[2], V[4]]); reef(0.46, -0.77, 1.04, peach);
-            reef(-0.83, -0.28, 0.97, peach); reef(0.87, 0.14, 0.71, rose); reef(-0.39, 0.88, 0.41, rose);
-            // A little brass-bound chest
-            const [tx, ty] = b.at(-0.8, 0.48);
-            b.shadow(tx, ty, 10 * k);
-            b.on(tx, ty, k, () => {
-                b.rect(-9, -15, 18, 10, C[6], 3); b.rect(-8, -13, 16, 7, S[8], 2);
-                for (let i = 0; i < 11; i++) b.dot(-7 + d() * 14, -6 - d() * 4, 2, i % 2 ? O[2] : O[4], 1.4);
-                b.rect(-9, -7, 18, 7, O[7], 1); b.rect(-9, -7, 18, 1.6, O[3]);
-                for (const a of [-7, 5]) b.rect(a, -6, 2, 6, O[4]);
-                b.spark(4, -11, 2.5, O[0]);
-                b.rect(-1.6, -7, 3.2, 3.5, O[2], 0.6); b.dot(0, -5.4, 0.65, O[8]);
-            });
-            b.light(tx, ty - 9 * k, 16 * k, O[2]);
-            for (const [x, z, s] of [[0.26, 0.86, 1.1], [-0.22, 0.87, 0.68], [0.9, 0.31, 0.74]]) {
-                const [X, Y] = b.at(x, z);
-                b.shadow(X, Y, 6 * s * k);
-                b.on(X, Y, s * k, () => {
-                    for (let j = 0; j < 5; j++) b.on(0, 0, 1, () => {
-                        b.P('M-3 1Q0 -13 3 1Z', C[3]); b.dot(0, -3.8, 0.58, O[1]);
-                    }, { rot: j * TAU / 5 + x });
-                    b.dot(0, 0, 2, C[3]); b.dot(-0.7, -0.6, 0.85, O[1]);
+                // Brass-bound chest with a visible ledge under the coins
+                const [tx, ty] = b.at(-0.07, 0.87);
+                b.shadow(tx, ty, 10);
+                b.on(tx, ty, 1, () => {
+                    b.rect(-9, -15, 18, 10, C[6], 3); b.rect(-8, -13, 16, 7, S[8], 2);
+                    b.rect(-9, -9, 18, 4, O[5], 1);
+                    for (const [a, h] of [[-5, -9], [-1, -9.5], [4, -9.5], [6, -8], [1, -8], [-4, -8]]) b.dot(a, h, 2, a % 2 ? O[2] : O[4], 1.25);
+                    b.rect(-9, -7, 18, 7, O[7], 1); b.rect(-9, -7, 18, 1.6, O[3]);
+                    for (const a of [-7, 5]) b.rect(a, -6, 2, 6, O[4]);
+                    b.spark(4, -11, 2.5, O[0]);
+                    b.rect(-1.6, -7, 3.2, 3.5, O[2], 0.6); b.dot(0, -5.4, 0.65, O[8]);
                 });
             }
         },
         live(c, t, q, b, m) {
-            b.marks.kelp.forEach(([x, y, s], i) => {
-                const w = Math.sin(t * 0.0018 + i * 2) * 5;
-                c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = HUE.jade[4]; c.beginPath(); c.moveTo(-2, 0);
-                c.bezierCurveTo(-7, -12, w + 6, -20, w - 2, -34); c.bezierCurveTo(w + 12, -23, 0, -12, 2, 0); c.fill(); c.restore();
-                for (let n = 0; n < 4; n++) {
-                    const f = (t * 0.00012 + i * 0.37 + n * 0.24) % 1, r = 0.8 + n * 0.46;
+            const [x, y, s] = b.marks.kelp, w = Math.sin(t * 0.0018) * 4;
+            c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = HUE.jade[4]; c.beginPath(); c.moveTo(-2, 0);
+            c.bezierCurveTo(-7, -12, w + 6, -20, w - 2, -34); c.bezierCurveTo(w + 12, -23, 0, -12, 2, 0); c.fill(); c.restore();
+            if (b.full) {
+                for (let n = 0; n < 3; n++) {
+                    const f = (t * 0.00012 + n / 3) % 1, r = 0.9 + n * 0.5;
                     const X = x + 5 * Math.sin(f * 6 + n), Y = y - 6 - f * 49;
                     c.globalAlpha = Math.sin(f * Math.PI) * 0.8; c.strokeStyle = HUE.ocean[0]; c.lineWidth = 0.45;
                     c.beginPath(); c.arc(X, Y, r, 0, TAU); c.stroke();
                     c.fillStyle = HUE.grey[0]; c.beginPath(); c.arc(X - r * 0.4, Y - r * 0.4, r * 0.26, 0, TAU); c.fill();
                 }
-            });
+            }
             m.clear(c);
         }
     });
     // Bear With It | the honey caves
     Slices.add('combat/bear_with_it', {
         sky: {
-            glow: HUE.space[6], haze: [HUE.orange[4], HUE.jade[6]], band: HUE.orange[1], tilt: 0.13, seed: 48,
+            glow: HUE.space[6], haze: [HUE.orange[4], HUE.jade[6]], band: HUE.orange[1], tilt: 0.13, stars: 32, seed: 48,
             paint(b) {
                 b.glow(-b.rx * 0.78, b.high * 0.13, 30, HUE.orange[3], 0.45);
-                b.icon('actions', 'bear_with_it', -b.rx * 0.78, b.high * 0.114, Math.min(b.high * 0.21, 36));
+                b.icon('actions', 'bear_with_it', -b.rx * 0.78, b.high * 0.114, Math.min(b.rx * 0.26, 26));
             }
         },
         paint(b) {
-            const { orange: g, coral: c, jade: j, scarlet: r, night: n } = HUE;
-            const wood = mix(g[8], c[7], 0.47), leaf = [j[3], j[5], j[7]];
-            const pool = (u, z, scale) => b.on(...b.at(u, z), scale, () => {
-                const puddle = 'M-16 0Q-15 -5 -5 -4C3 -9 19 -6 15 0C21 7 4 8 -2 5Q-16 6 -16 0';
-                b.P(puddle, g[7]); b.P(puddle, g[4], 0, 1, 0.96, 0.87);
-                b.dot(-5, -1, 6, g[2], 1); b.dot(6, 3, 3, g[1], 0.7); b.dot(-12, 1, 1, g[0], 0.54);
-                b.glow(0, 0, 23, g[3], 0.56, 10);
-            });
+            const { orange: g, coral: c, scarlet: r, night: n, burble: v } = HUE;
+            const wood = mix(g[8], c[7], 0.47);
             b.isle({
-                top: b.evening([g[1], mix(g[3], c[2], 0.46), mix(g[6], c[5], 0.48)], HUE.scarlet[7], 0.2), side: [g[6], wood, c[8], n[7]],
-                under: g[4], rim: 'melt', rimCol: g[4], depth: 18, seed: 78,
-                paint() {
-                    pool(-0.84, 0.08, 0.9); pool(0.75, -0.37, 0.99); pool(0.395, 0.844, 0.69);
-                    // The path is worn by very large paws
-                    for (const [u, z, angle] of [[0.06, -0.59, 0.12], [-0.08, -0.24, 0.42], [0.1, 0.02, 0.28], [-0.04, 0.41, 0.52], [0, 0.71, 0.34]]) {
-                        b.on(...b.at(u, z), b.deep(z), () => {
-                            const ink = veil(c[6], 0.16);
-                            b.dot(0, -2, 7, ink, 3.6);
-                            for (const x of [-6, -2, 2, 6]) b.dot(x, 5 - Math.abs(x) * 0.36, 1.6, ink, 1.24);
-                        }, { rot: angle });
-                    }
-                }
+                top: b.evening([g[1], mix(g[3], c[2], 0.46), mix(g[6], c[5], 0.48)], mix(n[5], v[6], 0.3), 0.46), side: [g[6], wood, c[8], n[7]],
+                under: g[4], rim: 'melt', rimCol: g[5], depth: b.high * 0.103, seed: 78
             });
             const comb = (x, y, k) => b.on(x, y, k, () => {
                 for (const [a, h] of [[-5, 0], [0, -3], [5, 0], [0, 3], [5, 6]]) {
@@ -8588,9 +8480,8 @@
                 b.rect(-6, 1, 2.5, 8, g[4], 1.2); b.rect(4, 6, 2, 6, g[4], 1);
                 b.dot(-5.3, 7, 0.56, g[1], 0.97);
             });
-            for (const u of [-0.52, 0.04, 0.68]) comb(...b.at(u, Math.sqrt(1 - u * u) + 0.11), 0.84);
             // The den has honey in its ears and a very hungry tenant
-            const y = b.at(0, -0.87)[1], k = Math.min(1.15, b.rx / 104, (y - 12) / 42);
+            const y = b.at(0, -0.905)[1], k = Math.min(1, b.rx / 123, (y - b.high * 0.075) / 42);
             b.on(0, y, k, () => {
                 b.dot(0, 0, 42, veil(n[6], 0.35), 7);
                 for (const x of [-24, 24]) {
@@ -8611,10 +8502,13 @@
                     b.dot(sign * 3, -4, 1.6, g[3], 0.85, -sign * 0.4);
                     b.glow(sign * 3, -4, 6, c[3], 0.4);
                 }
-                comb(26, -25, 0.96); comb(-29, -11, 0.74);
+                comb(23, -20, 0.8);
             });
-            // Skep hives among the clover
-            const hive = (u, z, size) => b.on(...b.at(u, z), size * b.deep(z), () => {
+            b.glow(0, y - 4 * k, 12 * k, g[2], 0.42);
+            // One skep and its keeper
+            const [hx, hy] = b.at(-0.88, 0.025), hive = b.deep(0.025);
+            b.marks.hive = [hx, hy];
+            b.on(hx, hy, hive, () => {
                 b.shadow(0, 0, 11);
                 for (let i = 0; i < 5; i++) {
                     const w = 9.6 - i * i * 0.32;
@@ -8624,48 +8518,35 @@
                 }
                 b.dot(1, -6, 3.2, wood); b.dot(1.5, -5.5, 2.6, n[6]);
             });
-            b.light(...b.at(-0.27, 0.87), 30, g[2], 0.5);
-            b.tree(...b.at(0.69, -0.69), 0.74, { kind: 'twin', cols: leaf });
-            b.bush(...b.at(-0.57, -0.79), 0.9, leaf, 21);
-            b.bush(...b.at(0.45, -0.84), 0.77, leaf, 15);
-            hive(-0.82, -0.42, 1.13); hive(0.815, -0.43, 0.85); hive(0.91, 0.14, 0.75);
-            for (const [u, z, scale] of [[-0.9, -0.18, 0.58], [0.88, 0.34, 0.72], [-0.8, 0.47, 0.72], [0.64, 0.73, 0.53]]) {
-                const [x, h] = b.at(u, z);
-                b.bush(x, h, scale, leaf, Math.round(100 + u * 30));
-                b.flower(x - 3, h, 1.15, g[0], g[4]); b.flower(x + 1, h + 1, 0.8, r[1]);
-            }
-            // Clover at the cave mouth and highlights on the honey
-            for (const [u, z] of [[-0.31, -0.88], [0.32, -0.87], [0.77, 0.52], [-0.78, 0.32]]) {
-                const [x, h] = b.at(u, z);
-                b.tuft(x, h, 0.92, [j[5], j[6]]); b.flower(x + 3, h, 1.3, g[0], g[4]);
-                b.flower(x + 6, h + 1, 0.78, g[0], g[4]);
-            }
-            b.spark(...b.at(0.41, 0.84), 2.2, g[0]); b.spark(...b.at(-0.88, 0.07), 2.6, g[0]);
-            // Checked blanket, open pots and a sticky dipper
-            b.on(...b.at(-0.245, 0.831), Math.min(1, b.rx / 124), () => {
-                b.rect(-18, -5, 36, 13, r[5], 1.4); b.rect(-18, -6, 36, 13, g[0], 1.3);
-                for (let x = -17; x < 18; x += 6) b.rect(x, -6, 3, 13, veil(r[4], 0.58));
-                for (let h = -5; h < 7; h += 5) b.rect(-18, h, 36, 2.6, veil(r[4], 0.58));
-                for (const [x, h, size, color] of [[-7, 1, 1, c[5]], [2, 4, 0.74, j[6]]]) b.on(x, h, size, () => {
-                    b.shadow(0, 0, 6); b.dot(0, -5, 5.5, shade(color, -0.24)); b.dot(-1, -5.6, 4.5, color);
-                    b.rect(-4.6, -10, 9.2, 2.6, g[1], 1.2); b.dot(0, -9.7, 4, g[4], 1.1);
-                    b.rect(-3, -10, 2.1, 5, g[4], 1); b.dot(-2.2, -6.4, 0.4, g[0]);
+            if (b.full) {
+                // A pot of honey on a level checked blanket
+                const [px, py] = b.at(0, 0.844);
+                b.on(px, py, Math.min(1, b.ry / 66), () => {
+                    // it lies on the ground: narrower at the back, its checks run together that way
+                    const far = 12, near = 18, y0 = -5, y1 = 7, row = (v) => lerp(y0, y1, v), side = (v) => lerp(far, near, v);
+                    const quad = (col, u0, u1, v0, v1) => b.poly(col, [u0 * side(v0), row(v0)], [u1 * side(v0), row(v0)], [u1 * side(v1), row(v1)],
+                        [u0 * side(v1), row(v1)]);
+                    b.poly(r[5], [-near, y1], [near, y1], [near, y1 + 1], [-near, y1 + 1]);
+                    quad(g[0], -1, 1, 0, 1);
+                    for (let i = 0; i < 5; i++) quad(veil(r[4], 0.5), -1 + i * 0.444, -0.778 + i * 0.444, 0, 1);
+                    for (const [v0, v1] of [[0, 0.17], [0.36, 0.56], [0.78, 1]]) quad(veil(r[4], 0.5), -1, 1, v0, v1);
+                    b.on(2, 2, 1.2, () => {
+                        b.shadow(0, 0, 6); b.dot(0, -5, 5.5, shade(c[5], -0.24)); b.dot(-1, -5.6, 4.5, c[5]);
+                        b.rect(-4.6, -10, 9.2, 2.6, g[1], 1.2); b.dot(0, -9.7, 4, g[4], 1.1);
+                        b.line(0, -9.5, -6, -16, 1, wood);
+                        b.dot(-6, -16, 2, g[6], 3, -0.74);
+                        for (const a of [-0.8, 0.6]) b.line(-7 + a, -15 + a, -5 + a, -17 + a, 0.6, g[3]);
+                        b.rect(-3, -10, 2.1, 5, g[4], 1); b.dot(-2.2, -6.4, 0.4, g[0]);
+                    });
                 });
-                b.line(-7, -9.3, -14, -14, 1, wood); b.dot(-14, -14, 2, g[6], 3, -1);
-                for (const a of [-1, 0.46]) b.line(-15 + a, -12.4 + a, -13 + a, -15.6 + a, 0.6, g[3]);
-            }, { rot: 0.13 });
-            b.lantern(...b.at(-0.48, 0.83), 0.88, { post: 8 });
+            }
         },
         live(c, t, q, b, m) {
-            // Bees return to the hives
-            for (let i = 0; i < 4; i++) {
-                const sign = i < 2 ? -1 : 1, a = t * 0.0014 + i * 2.7;
-                const [x, y] = b.at(sign * (0.8 + 0.12 * Math.sin(a)), -0.5 - 0.1 * Math.cos(a * 2));
-                c.save(); c.translate(x, y - 15 + 7 * (i % 2)); c.rotate(0.24 * Math.sin(3 * a));
-                c.fillStyle = HUE.grey[0]; c.beginPath(); c.ellipse(0, -1.9, 1.4, 1.2 + Math.sin(t * 0.032) * 0.6, 0, 0, TAU); c.fill();
-                c.fillStyle = HUE.orange[3]; c.beginPath(); c.ellipse(0, 0, 2.6, 1.6, 0, 0, TAU); c.fill();
-                c.fillStyle = HUE.night[6]; c.fillRect(-1.1, -1.5, 1.1, 3); c.fillRect(1, -1.3, 1, 2.6); c.restore();
-            }
+            const [x, y] = b.marks.hive, a = t * 0.0016;
+            c.save(); c.translate(x + 8 * Math.sin(a), y - 25 + 3 * Math.cos(2 * a)); c.rotate(0.24 * Math.sin(3 * a));
+            c.fillStyle = HUE.grey[0]; c.beginPath(); c.ellipse(0, -1.9, 1.4, 1.2 + Math.sin(t * 0.032) * 0.6, 0, 0, TAU); c.fill();
+            c.fillStyle = HUE.orange[3]; c.beginPath(); c.ellipse(0, 0, 2.6, 1.6, 0, 0, TAU); c.fill();
+            c.fillStyle = HUE.night[6]; c.fillRect(-1.1, -1.5, 1.1, 3); c.fillRect(1, -1.3, 1, 2.6); c.restore();
             m.clear(c);
         }
     });
@@ -8674,13 +8555,11 @@
     Slices.add('combat/sinister_circus', {
         sky: {
             glow: HUE.burble[5], haze: [HUE.scarlet[6], HUE.burble[5]], band: HUE.burble[2], tilt: 0.12, stars: 90, seed: 41,
-            paint(b) { // a moon of painted wood that hangs from two ropes, with a star on a thread
-                const X = -b.rx * 0.8, Y = b.high * 0.17, r = b.high * 0.075; for (const q of [-0.2, 0.42]) b.line(X + q * r, 0, X + q * r, Y - r * 0.8, 0.4, HUE.orange[7]);
+            paint(b) { // a moon of painted wood
+                const X = -b.rx * 0.8, Y = b.high * 0.17, r = b.high * 0.075;
                 b.glow(X, Y, r * 2.4, HUE.orange[3], 0.4); b.on(X, Y, r, () => { b.P('M.42 -.92A1 1 0 1 0 .72 .7A.86 .86 0 0 1 .42 -.92Z', HUE.orange[1]);
                     b.P('M-.5 .86A1 1 0 0 0 .72 .7A.86 .86 0 0 1 -.1 .3Q-.5 .5 -.5 .86Z', HUE.orange[3]); b.dot(-0.62, -0.18, 0.08, HUE.orange[6], 0.12);
                     b.curve([[-0.8, 0.12], [-0.62, 0.34], [-0.4, 0.2]], 0.07, HUE.orange[6]); }, { rot: -0.2 });
-                b.line(X + r * 0.62, Y - r * 0.6, X + r * 0.62, Y + r * 0.1, 0.3, HUE.orange[7]); b.P('M0 -1L.3 -.32L1 -.28L.46 .18L.62 .9L0 .5L-.62 .9L-.46 .18L-1 -.28L-.3 -.32Z', HUE.orange[2],
-                    X + r * 0.62, Y + r * 0.3, r * 0.26);
             }
         },
         paint(b) {
@@ -8697,46 +8576,33 @@
                     under: HUE.scarlet[4],
                 paint() {
                     b.dot(cx, cy, rx * 0.9, dust[1], ry * 0.9); b.dusk(cx, cy + ry * 0.2, rx * 0.9, 0.24, ry * 0.9, plum[3]); b.glow(cx, cy - ry * 0.5, rx * 0.7, HUE.orange[4], 0.34, ry * 0.6);
-                    b.P(STAR, veil(dust[2], 0.34), cx, cy + ry * 0.06, rx * 0.5, ry * 0.52); b.P(STAR, veil(dust[1], 0.9), cx, cy + ry * 0.06, rx * 0.42, ry * 0.43);
-                        for (const q of [0.62, 0.65]) { c.strokeStyle = veil(dust[2], 0.4); c.lineWidth = q > 0.63 ? 0.5 : 1.3; c.beginPath();
-                        c.ellipse(cx, cy + ry * 0.04, rx * q, ry * q, 0, 0, TAU); c.stroke(); }
-                    for (let i = 0; i < 70; i++) { const a = d() * TAU, q = 0.3 + d() * 0.58, [X, Y] = rim(a, q);
-                        b.line(X, Y, X + 1.4 + d(), Y + (d() - 0.5) * 0.9, 0.5, veil(i % 3 ? dust[0] : dust[2], 0.5)); }
+                    b.P(STAR, veil(dust[2], 0.16), cx, cy + ry * 0.06, rx * 0.5, ry * 0.52);
+                        for (const q of [0.9, 0.86]) { c.strokeStyle = q > 0.88 ? mix(cream[2], plum[2], 0.45) : veil(dust[2], 0.5); c.lineWidth = q > 0.88 ? 2 : 0.6; c.beginPath();
+                        c.ellipse(cx, cy, rx * q, ry * q, 0, 0, TAU); c.stroke(); }
                 }
             });
-            // cloth hung round it in bows, with a gold cord and stars
-            const N = 15, drop = (t) => 3 + high * 0.052 * Math.sin(Math.PI * t); for (let i = 0; i < N; i++) {
+            // cloth hung round it in bows, with a gold cord
+            const cloth = [cream[2], mix(cream[2], plum[2], 0.3), mix(cream[2], plum[3], 0.5)], N = 15, drop = (t) => 3 + high * 0.052 * Math.sin(Math.PI * t); for (let i = 0; i < N; i++) {
                 const t0 = i / N, t1 = (i + 1) / N, A = rim(Math.PI * (1 - t0), 1), B = rim(Math.PI * (1 - t1), 1), M = rim(Math.PI * (1 - (t0 + t1) / 2), 1), h = drop((t0 + t1) / 2),
-                    col = i % 2 ? cream : plum, q = t0 < 0.3 ? 0 : t0 < 0.66 ? 1 : 2;
+                    col = i % 2 ? cloth : plum, q = t0 < 0.3 ? 0 : t0 < 0.66 ? 1 : 2;
                 const p = `M${A[0]} ${A[1] + 0.6}Q${M[0]} ${M[1] * 2 - (A[1] + B[1]) / 2 + 0.6} ${B[0]} ${B[1] + 0.6}`
                         + `C${B[0]} ${B[1] + h * 1.3} ${A[0]} ${A[1] + h * 1.3 + (B[1] - A[1]) * 0.2} ${A[0]} ${A[1] + 0.6}Z`;
                     b.P(p, col[q]); b.inside(p, () => { c.fillStyle = veil(plum[3], 0.16); for (const w of [0.42, 0.66]) { const X = lerp(A[0], B[0], w), Y = lerp(A[1], B[1], w);
                     b.poly(veil(plum[3], 0.2), [X, Y - 2], [X + 1.6, Y - 2], [lerp(X, M[0], 0.5) + 1.2, M[1] + h]); } });
-                if (i > 1 && i < N - 2) b.P(STAR, i % 2 ? plum[q] : gold[1 + (q > 1)], M[0], (A[1] + B[1]) / 2 * 0.3 + M[1] * 0.7 + h * 0.46, Math.min(3, h * 0.24));
-                    b.glow(A[0], A[1] + 1.4, 6, HUE.orange[3], 0.5); b.dot(A[0], A[1] + 1.4, 1.3, gold[1]); b.dot(A[0] - 0.3, A[1] + 1, 0.5, gold[0]);
             }
             c.strokeStyle = gold[2]; c.lineWidth = 1.2; c.beginPath(); c.ellipse(cx, cy + 0.5, rx, ry, 0, 0.02, Math.PI - 0.02); c.stroke();
-            b.crumbs(7, [plum[0], plum[1], plum[2], plum[3]], 9);
-
-            // the ring: blocks with stars on them. The far ones first, open in the middle where the tent is
-            const block = (a0, a1, i) => {
-                const far = Math.sin((a0 + a1) / 2) < 0, h = 4.4, q0 = far ? 0.885 : 0.955, arc = (q, lift, back) => Array.from({ length: 6 }, (_, j) => {
-                    const [X, Y] = rim(back ? lerp(a1, a0, j / 5) : lerp(a0, a1, j / 5), q); return [X, Y - lift]; }), col = i % 2 ? cream : violet, right = Math.cos((a0 + a1) / 2) > 0.35;
-                b.poly(col[right ? 2 : 1], ...arc(q0, 0), ...arc(q0, h, true)); b.poly(col[0], ...arc(0.955, h), ...arc(0.885, h, true));
-                    const [X, Y] = rim((a0 + a1) / 2, q0), [U, V] = rim((a0 + a1) / 2, 0.92); if (Math.abs(Math.sin((a0 + a1) / 2)) > 0.5) b.P(STAR, i % 2 ? plum[1] : gold[1], X, Y - h * 0.5, 1.5);
-                    b.P(STAR, i % 2 ? violet[1] : gold[0], U, V - h, 1.5, 0.8);
-            };
-            const M = 34; for (const far of [true, false]) for (let i = 0; i < M; i++) { const a = ((i + 0.5) / M) * TAU, s = Math.sin(a);
-                if (s < 0 !== far || (far && (Math.abs(Math.cos(a)) < 0.42 || (Math.cos(a) > 0.64 && Math.cos(a) < 0.87))) || Math.abs(s) < 0.42) continue;
-                block((i / M) * TAU + 0.012, ((i + 1) / M) * TAU - 0.012, i); }
+            b.crumbs(4, [plum[0], plum[1], plum[2], plum[3]], 9);
 
             // ── at the right: the crooked wheel. Its cabins go round in live ──
-            const wx = rx * 0.735, wy = cy - ry * 0.63 - 27, R = 19; b.shadow(wx, wy + 29, 14, 0.34); b.glow(wx, wy, 30, HUE.scarlet[4], 0.35);
-            b.on(wx, wy, 1, () => { for (const [x0, x1, col] of [[0.6, 11.6, violet[3]], [-0.6, -10.4, violet[2]]]) { b.line(x0, 0, x1, 29.4, 2.2, col, 'butt');
-                b.line(x0 - 0.6, 0, x1 - 0.7, 29.4, 0.6, shade(col, 0.24), 'butt'); } b.line(-7, 19, 7.8, 20.6, 1.3, violet[3]);
-                for (const [r, w, col] of [[R, 1.7, plum[1]], [R - 0.3, 0.6, HUE.scarlet[2]], [R - 4, 0.8, plum[2]]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath();
-                c.ellipse(0, 0, r, r * 0.97, 0.3, 0, TAU); c.stroke(); } });
-            b.marks.wheel = [wx, wy, R];
+            const wx = rx * 0.735, wy = cy - ry * 0.63 - 27, R = 19;
+            if (b.full) {
+    b.dot(wx, wy + 28.6, 15, 'rgba(12,13,32,.34)', 3); b.glow(wx, wy, 30, HUE.scarlet[4], 0.35);
+                b.on(wx, wy, 1, () => { for (const [x0, x1, col] of [[0.6, 11.6, violet[3]], [-0.6, -10.4, violet[2]]]) { b.line(x0, 0, x1, 29.4, 2.2, col, 'butt');
+                    b.line(x0 - 0.6, 0, x1 - 0.7, 29.4, 0.6, shade(col, 0.24), 'butt'); } b.line(-7, 19, 7.8, 20.6, 1.3, violet[3]);
+                    for (const [r, w, col] of [[R, 1.7, plum[1]], [R - 0.3, 0.6, HUE.scarlet[2]], [R - 4, 0.8, plum[2]]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath();
+                    c.ellipse(0, 0, r, r * 0.97, 0.3, 0, TAU); c.stroke(); } });
+                b.marks.wheel = [wx, wy, R];
+            }
 
             // ── the tent, and the face it wears ──
             const y = b.at(0, -0.93)[1], k = Math.min(0.9, high * 0.0058, rx / 122); b.dusk(0, y + 3, 70 * k, 0.5, 13 * k); b.glow(0, y - 20 * k, 76 * k, HUE.scarlet[4], 0.4);
@@ -8781,17 +8647,8 @@
             });
             b.marks.eyes = [[-12 * k, y - 28.4 * k], [12 * k, y - 28.4 * k], k]; b.light(0, y - 18.6 * k, 15 * k, HUE.scarlet[3], 0.5);
 
-            // ── candy poles and the strings of bulbs ──
-            const pole = (x, z, h, s) => { const [X, Y] = b.at(x, z); b.shadow(X, Y, 4.6); b.rect(X - 1.3, Y - h, 2.6, h, cream[1], 1);
-                b.inside((q) => q.rect(X - 1.3, Y - h, 2.6, h), () => { for (let i = 0; i < h / 4 + 1; i++) b.poly(plum[1], [X - 1.4, Y - i * 4], [X + 1.4, Y - i * 4 - 2], [X + 1.4, Y - i * 4 - 4],
-                [X - 1.4, Y - i * 4 - 2]); b.rect(X + 0.4, Y - h, 1, h, veil(plum[3], 0.3)); }); b.dot(X, Y - h - 1, 1.9, gold[1]); b.dot(X - 0.5, Y - h - 1.5, 0.7, gold[0]);
-                b.dot(X, Y, 2.8, plum[2], 1.1); return [X, Y - h]; };
-            const P1 = pole(-0.7, -0.68, 33), P2 = pole(-0.96, -0.1, 25), P3 = pole(0.97, -0.06, 24), warm = [HUE.orange[2], HUE.orange[1], HUE.orange[3]], bell = (s) => [s * 64 * k, y - 28 * k];
-                b.fairy([bell(-1), P1], 3, warm, 6); b.fairy([P1, P2], 5, warm, 6.4); b.fairy([bell(1), [wx - 6, wy - R + 1]], 3, warm, 6); b.fairy([[wx + R - 2, wy - 5], P3], 3, warm, 6);
-            const [F0, F1] = [P1, P2], bad = 0.42; b.marks.bad = [lerp(F0[0], F1[0], bad), lerp(F0[1], F1[1], bad) + Math.sin(bad * Math.PI) * 5 + 1.3];
-
-            // ── left: a cannon, balloons, and a star to stand on ──
-            const [ax, ay] = b.at(-0.815, -0.34); b.shadow(ax, ay + 1, 15, 0.34);
+            // ── left: a cannon ──
+            const [ax, ay] = b.at(-0.815, -0.34); b.dot(ax + 1, ay, 15, 'rgba(12,13,32,.34)', 3.6);
             b.on(ax, ay, 0.95, () => {
                 b.on(1, -11, 1, () => { b.solid('M-12 -6Q-17 0 -12 6L17 7.4V-7.4Z', violet[1], [['M-20 1.4L18 2.4V9H-20Z', violet[2]], ['M-10 -5L17 -6.4V-4.4L-10 -3.2Z', violet[0]]]);
                     for (const X of [-7, 5]) b.rect(X, -6.6, 2.4, 13.2, gold[1]); for (const X of [-7, 5]) b.rect(X, 1.6, 2.4, 5, gold[2]); b.rect(15.4, -8.6, 3.2, 17.2, gold[1], 1);
@@ -8801,15 +8658,18 @@
                     b.P(STAR, gold[1], -1.5, -5.6, 5.2); b.dot(-1.5, -5.6, 1.3, gold[2]);
             }); b.glow(ax - 9, ay - 21, 6, HUE.orange[2], 0.8); b.spark(ax - 8.6, ay - 22.6, 2, HUE.orange[1]);
             for (const [X, Y, r] of [[13, 3, 2.7], [17.6, 3.6, 2.7], [15.4, 0.4, 2.7]]) { b.dot(ax + X, ay + Y - 1, r, HUE.night[3]); b.dot(ax + X - 0.8, ay + Y - 1.9, r * 0.36, HUE.night[0]); }
-            const [bx, by] = b.at(-0.9, 0.19); b.crate(bx, by, 0.72); b.marks.air = [[bx - 1, by - 8], [bx - 8, by - 31, HUE.scarlet[3]], [bx + 1, by - 36, HUE.ocean[3]],
-                [bx + 8.4, by - 29, HUE.orange[3]]]; b.icon('items', 'cursed_ball', bx + 0.4, by + 4.6, 6);
-            const [sx, sy] = b.at(-0.775, 0.4); b.shadow(sx, sy + 0.6, 9); b.poly(cream[1], [sx - 5.4, sy - 7.4], [sx + 5.4, sy - 7.4], [sx + 7.6, sy], [sx - 7.6, sy]);
-                b.dot(sx, sy, 7.6, cream[1], 2.2); b.inside((q) => { q.moveTo(sx - 5.4, sy - 7.4); q.lineTo(sx + 5.4, sy - 7.4); q.lineTo(sx + 7.6, sy); q.ellipse(sx, sy, 7.6, 2.2, 0, 0, Math.PI);
-                }, () => { for (const X of [-6, 0, 6]) b.poly(plum[X > 0 ? 2 : 1], [sx + X - 1.2, sy - 8], [sx + X + 1.2, sy - 8], [sx + X * 1.36 + 1.7, sy + 3], [sx + X * 1.36 - 1.7, sy + 3]); });
-                b.dot(sx, sy - 7.4, 5.6, violet[1], 1.7); b.dot(sx, sy - 7.7, 5, violet[0], 1.4); b.icon('items', 'magicians_hat', sx, sy - 12, 10.6); b.marks.juggle = [sx, sy - 24];
+            // balloons tied to a crate, and a hat on the stand where somebody did tricks
+            if (b.full) {
+                const [bx, by] = b.at(-0.89, 0.3); b.crate(bx, by, 0.72); b.marks.air = [[bx - 1, by - 7.4], [bx - 8, by - 31, HUE.scarlet[3]], [bx + 1, by - 36, HUE.ocean[3]],
+                    [bx + 8.4, by - 29, HUE.orange[3]]];
+                const [sx, sy] = b.at(0.74, 0.58); b.shadow(sx, sy + 0.6, 9); b.poly(cream[1], [sx - 5.4, sy - 7.4], [sx + 5.4, sy - 7.4], [sx + 7.6, sy], [sx - 7.6, sy]);
+                    b.dot(sx, sy, 7.6, cream[1], 2.2); b.inside((q) => { q.moveTo(sx - 5.4, sy - 7.4); q.lineTo(sx + 5.4, sy - 7.4); q.lineTo(sx + 7.6, sy); q.ellipse(sx, sy, 7.6, 2.2, 0, 0, Math.PI);
+                    }, () => { for (const X of [-6, 0, 6]) b.poly(plum[X > 0 ? 2 : 1], [sx + X - 1.2, sy - 8], [sx + X + 1.2, sy - 8], [sx + X * 1.36 + 1.7, sy + 3], [sx + X * 1.36 - 1.7, sy + 3]); });
+                    b.dot(sx, sy - 7.4, 5.6, violet[1], 1.7); b.dot(sx, sy - 7.7, 5, violet[0], 1.4); b.icon('items', 'magicians_hat', sx, sy - 12, 10.6);
+            }
 
             // ── right: popcorn, warm and only slightly suspicious ──
-            const [px, py] = b.at(0.875, 0.2); b.shadow(px, py + 1, 14, 0.34);
+            const [px, py] = b.at(0.875, 0.2); b.dot(px + 1, py, 13, 'rgba(12,13,32,.34)', 2.8);
             b.on(px, py, 0.95, () => {
                 b.line(9, -11, 15, -13, 1.2, HUE.orange[7]); b.rect(-10, -13, 20, 10, HUE.scarlet[4], 1); b.rect(4, -13, 6, 10, HUE.scarlet[5], 1); b.rect(-10, -13, 20, 1.6, gold[1]);
                     b.P(STAR, gold[1], -2.6, -7.2, 3); for (const X of [-6, 7]) { b.dot(X, -2.6, 3.4, plum[3]); b.dot(X, -2.6, 2.6, gold[2]); b.dot(X, -2.6, 1.7, plum[2]);
@@ -8820,35 +8680,23 @@
                     } b.poly('rgba(255,255,255,.2)', [-7, -26], [-3, -26], [-6, -13], [-9, -13], [-9, -19]); for (const X of [-9.6, 8.4]) b.rect(X, -26, 1.2, 13, gold[2]);
                 for (let i = 0; i < 6; i++) { const x0 = -12 + i * 4, col = i % 2 ? cream[i > 3 ? 2 : 0] : HUE.scarlet[i > 3 ? 5 : 4];
                     b.poly(col, [x0 * 0.72, -32], [(x0 + 4) * 0.72, -32], [x0 + 4, -25.6], [x0, -25.6]); b.dot(x0 + 2, -25.6, 2, col, 1.8); }
-            }); b.lantern(px + 14, py - 9, 0.6, { r: 34, a: 0.44 }); b.light(px, py - 19, 20, HUE.orange[2], 0.26); for (const [X, Y] of [[-13, 0], [-15.6, 1.4], [-11, 2.6], [-17, -1]]) {
-                b.dot(px + X, py + Y, 0.95, HUE.orange[0]); b.dot(px + X + 0.8, py + Y - 0.4, 0.7, HUE.orange[1]); }
-            const [hx, hy] = b.at(0.755, 0.54); b.dot(hx + 0.6, hy - 4.2, 6, 'rgba(12,13,32,.3)', 1.8); b.icon('items', 'sinister_chest', hx, hy - 9, 12); // on one of the blocks
-            // near the front: cards somebody dropped, a club, a ticket
-            const card = (x, z, r, col, p) => b.on(...b.at(x, z), 1, () => { c.scale(1, 0.66); c.rotate(r); b.rect(-2.3, -3.1, 4.6, 6.2, HUE.grey[0], 0.6); b.P(p, col, 0, 0, 1.3); });
-                card(-0.53, 0.6, 0.5, HUE.scarlet[4], 'M0 .95C-1.5 -.1 -.85 -1.15 0 -.45C.85 -1.15 1.5 -.1 0 .95Z'); card(-0.49, 0.64, -0.3, HUE.night[4], 'M0 -1.1L.8 0L0 1.1L-.8 0Z');
-                card(-0.45, 0.61, 1.1, HUE.scarlet[4], 'M0 -1.1L.8 0L0 1.1L-.8 0Z');
-            b.on(...b.at(0.56, 0.6), 1, () => { b.P('M-7 -.7L-1 -1.2Q3 -2.6 5 -1.4Q6.6 0 5 1.4Q3 2.6 -1 1.2L-7 .7Z', cream[0]); b.P('M-1 0L6 0Q6 .8 5 1.4Q3 2.6 -1 1.2L-7 .7V0Z', cream[2]);
-                b.rect(0.6, -1.9, 1.5, 3.8, HUE.scarlet[4]); b.dot(-7, 0, 1.1, HUE.scarlet[4]); }, { rot: 0.24 });
+            }); b.light(px, py - 19, 22, HUE.orange[2], 0.34); b.marks.corn = [px, py - 18];
         },
         live(c, t, q, b, m) {
-            const S = m.S, w = b.marks.wheel, e = b.marks.eyes, bad = b.marks.bad, air = b.marks.air, j = b.marks.juggle; if (!w) return;
+            const S = m.S, w = b.marks.wheel, e = b.marks.eyes, air = b.marks.air, corn = b.marks.corn;
             // the wheel turns, a little unevenly. One of its cabins has gone
-            const a = t * 0.00016 + 0.12 * Math.sin(t * 0.0009), n = 8; c.strokeStyle = HUE.scarlet[6]; c.lineWidth = 0.8; c.beginPath(); for (let i = 0; i < n; i++) { c.moveTo(w[0], w[1]);
+            if (w) { const a = t * 0.00016 + 0.12 * Math.sin(t * 0.0009), n = 8; c.strokeStyle = HUE.scarlet[6]; c.lineWidth = 0.8; c.beginPath(); for (let i = 0; i < n; i++) { c.moveTo(w[0], w[1]);
                 c.lineTo(w[0] + Math.cos(a + i * TAU / n) * w[2], w[1] + Math.sin(a + i * TAU / n) * w[2]); } c.stroke();
             for (let i = 0; i < n - 1; i++) { const x = w[0] + Math.cos(a + i * TAU / n) * w[2], y = w[1] + Math.sin(a + i * TAU / n) * w[2], col = [HUE.scarlet, HUE.orange, HUE.burble,
                 HUE.ocean][i % 4]; c.fillStyle = col[4]; c.beginPath(); c.arc(x, y + 1.6, 2.7, 0, Math.PI); c.fill(); m.stamp(c, S.dot, x, y - 0.4, 2.9, 0, col[2], 0.42); }
-            m.stamp(c, S.dot, w[0], w[1], 2.2, 0, HUE.orange[3]);
+            m.stamp(c, S.dot, w[0], w[1], 2.2, 0, HUE.orange[3]); }
             for (const [x, y] of [e[0], e[1]]) { c.globalAlpha = 0.1 + 0.1 * Math.sin(t * 0.0014); m.stamp(c, S.dot, x, y, 5 * e[2], 0, HUE.orange[2], 0.7); }
-            // the bulb that is about to go
-            const off = Math.sin(t * 0.011) * Math.sin(t * 0.0037) * Math.sin(t * 0.0019) > 0.06; c.globalAlpha = 1; if (off) m.stamp(c, S.dot, bad[0], bad[1], 1.3, 0, HUE.orange[8], 1.3);
-                else { c.globalAlpha = 0.3; m.stamp(c, S.dot, bad[0], bad[1], 2.6, 0, HUE.orange[2]); }
             // balloons pull at their strings
-            c.globalAlpha = 1; c.strokeStyle = veil(HUE.burble[0], 0.7); c.lineWidth = 0.35; for (let i = 1; i < 4; i++) { const [x, y, col] = air[i], X = x + Math.sin(t * 0.0009 + i * 1.7) * 1.8,
+            c.globalAlpha = 1; c.strokeStyle = veil(HUE.burble[0], 0.7); c.lineWidth = 0.35; if (air) for (let i = 1; i < 4; i++) { const [x, y, col] = air[i], X = x + Math.sin(t * 0.0009 + i * 1.7) * 1.8,
                 Y = y + Math.sin(t * 0.0012 + i) * 0.8; c.beginPath(); c.moveTo(air[0][0], air[0][1]); c.quadraticCurveTo(X * 0.6 + air[0][0] * 0.4, Y + 16, X, Y + 5); c.stroke();
                 m.stamp(c, S.dot, X, Y, 4.4, 0, col, 1.18); c.globalAlpha = 0.6; m.stamp(c, S.dot, X - 1.4, Y - 1.8, 1, 0.5, '#ffffff', 1.5); c.globalAlpha = 1; }
-            // nobody juggles these
-            for (let i = 0; i < 5; i++) { const f = ((t * 0.00022 + i / 5) % 1) * TAU; m.stamp(c, S.dot, j[0] + Math.sin(f) * 7.6, j[1] - Math.sin(f * 2) * 1.8 - Math.cos(f) * 5.4, 1.5, 0,
-                [HUE.scarlet[3], HUE.orange[2], HUE.jade[3], HUE.ocean[3], HUE.burble[3]][i]); }
+            // popcorn hops behind its glass
+            for (let i = 0; i < 4; i++) { const f = (t * 0.0011 + i * 0.37) % 1.8; if (f > 1) continue; m.stamp(c, S.dot, corn[0] - 6 + i * 4 + f * 1.4, corn[1] - Math.sin(f * Math.PI) * 5, 1.1, 0, HUE.orange[i % 2]); }
             m.clear(c);
         }
     });
@@ -8857,17 +8705,17 @@
         sky: {
             glow: HUE.ocean[6], haze: [HUE.space[4], HUE.jade[6]], band: HUE.ocean[1], tilt: -0.32, stars: 154, seed: 24,
             paint(b) {
-                // Orion's belt and the horns of Taurus
+                // Orion's belt, and in the fuller scenery the horns of Taurus
                 for (const constellation of [
                     [[-0.88, 0.13], [-0.75, 0.2], [-0.69, 0.18], [-0.63, 0.16], [-0.57, 0.07], [-0.88, 0.13]],
                     [[-0.75, 0.2], [-0.84, 0.31], [-0.55, 0.27], [-0.63, 0.16]],
                     [[0.45, 0.1], [0.62, 0.17], [0.72, 0.22], [0.79, 0.14], [0.91, 0.09], [0.97, 0.03]]
-                ]) {
+                ].slice(0, b.full ? 3 : 2)) {
                     let last;
                     for (const [u, z] of constellation) {
                         const x = u * b.rx, y = z * b.high;
                         if (last) b.line(...last, x, y, 0.48, veil(HUE.ocean[0], 0.47));
-                        b.glow(x, y, 6, HUE.orange[1], 0.55); b.spark(x, y, 2.6, HUE.orange[0]); last = [x, y];
+                        b.glow(x, y, 5, HUE.orange[1], 0.35); b.spark(x, y, 2.2, HUE.orange[0]); last = [x, y];
                     }
                 }
             }
@@ -8879,12 +8727,12 @@
                 c.strokeStyle = col; c.lineWidth = weight; c.beginPath(); c.ellipse(x, y, w, h, a, 0, TAU); c.stroke();
             };
             b.isle({
-                top: b.evening([s[0], mix(s[2], o[2], 0.28), s[5]], HUE.space[7], 0.3), side: [s[1], s[3], s[5], s[7]], depth: 15, under: o[2], seed: 9,
+                top: b.evening([s[0], mix(s[2], o[2], 0.28), s[5]], HUE.space[7], 0.42), side: [s[1], s[3], s[5], s[7]], depth: 15, under: o[2], seed: 9,
                 paint() {
-                    // Inlaid wheel of the zodiac
+                    // An inlaid sun, and in the fuller scenery the signs of the zodiac round it, all of it worn and dim
                     const point = (a, r) => b.at(Math.cos(a) * r, Math.sin(a) * r);
-                    const inlay = mix(g[3], s[2], 0.58);
-                    for (const r of [0.22, 0.56, 0.6, 0.79, 0.815, 0.963]) {
+                    const inlay = veil(mix(g[3], s[2], 0.5), 0.42);
+                    for (const r of b.full ? [0.6, 0.79, 0.95] : [0.6, 0.95]) {
                         ellipse(0, cy, rx * r, ry * r, 0, r === 0.79 ? 1.44 : 0.74, inlay);
                     }
                     const signs = [
@@ -8903,27 +8751,19 @@
                     ];
                     for (let i = 0; i < 12; i++) {
                         const a = i * TAU / 12;
-                        b.line(...point(a + TAU / 24, 0.6), ...point(a + TAU / 24, 0.79), 0.67, inlay);
-                        b.line(...point(a, 0.82), ...point(a, 1), 0.54, veil(s[6], 0.34));
-                        b.on(...point(a, 0.697), 1, () => {
-                            c.scale(1.17, 0.82); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = mix(g[5], s[2], 0.32); c.lineWidth = 1.02;
+                        if (b.full) b.on(...point(a, 0.697), 1, () => {
+                            c.scale(1.17, 0.82); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = veil(mix(g[3], s[2], 0.4), 0.5); c.lineWidth = 0.9;
                             c.stroke(new Path2D(signs[i]));
                         });
-                        b.spark(...point(a, 0.58), 2.4, g[1]);
                         const h = i % 3 ? 0.36 : 0.54;
-                        b.poly(veil(g[1], 0.57), point(a - 0.29, 0.13), point(a, h), point(a + 0.29, 0.13), [0, cy]);
-                        b.poly(veil(g[5], 0.42), point(a, 0.13), point(a, h), point(a + 0.29, 0.13), [0, cy]);
+                        b.poly(veil(g[1], 0.2), point(a - 0.29, 0.13), point(a, h), point(a + 0.29, 0.13), [0, cy]);
+                        b.poly(veil(g[5], 0.16), point(a, 0.13), point(a, h), point(a + 0.29, 0.13), [0, cy]);
                     }
-                    b.dot(0, cy, 14, gold, 7); b.dot(0, cy, 12, s[3], 5.8); b.spark(0, cy, 6, g[1]);
                 }
             });
-            // Gilded lower course with pendant lapis diamonds
+            // Gilded lower course
             b.inside(p => p.rect(-rx, cy + 5, rx * 2, ry + 18), () => {
                 ellipse(0, cy + 4, rx * 0.99, ry, 0, 1.8, g[3]);
-                for (let i = -4; i <= 4; i++) {
-                    const u = i / 5, [x, y] = b.at(u, Math.sqrt(1 - u * u));
-                    b.P('M0 0L4 5L0 10L-4 5Z', g[2], x, y + 1); b.P('M0 0L2 3L0 6L-2 3Z', o[5], x, y + 3);
-                }
             });
             const column = (x, h, size) => b.on(x, h, size, () => {
                 b.P('M-3 0L-2.4 -23H2.4L3 0Z', marble[0]); b.P('M0 0V-23H2.4L3 0Z', marble[2]);
@@ -8933,14 +8773,12 @@
                     b.rect(-4, a + 1, 8, 1, g[3]);
                 }
             });
-            // Gold orbits behind the portico
+            // A golden hoop stands behind the portico, and stars go along it
             const y = b.at(0, -0.86)[1], k = Math.min(1.08, rx / 108, (y - 12) / 49);
             b.marks.temple = [y, k];
             b.on(0, y, k, () => {
                 b.glow(0, -18, 61, g[1], 0.32); b.dot(0, 2, 49, veil(s[7], 0.4), 7);
-                for (const [w, h, angle] of [[51, 28, 0], [57, 17, -0.39], [55, 18, 0.32]]) {
-                    ellipse(0, -19, w, h, angle, 0.81, g[2]);
-                }
+                c.strokeStyle = g[2]; c.lineWidth = 1.1; c.beginPath(); c.ellipse(0, -3, 51, 45, 0, Math.PI, TAU); c.stroke();
                 b.rect(-32, -26, 64, 26, s[5]); b.rect(-24, -26, 48, 26, s[6]);
                 b.rect(-9, -19, 18, 19, n[6], 1); b.glow(0, -8, 18, g[3], 0.53);
                 b.line(-9, -19, 9, -19, 1, gold);
@@ -8955,12 +8793,12 @@
                     b.rect(-w, -1 + i * 2, w * 2, 1.34, marble[0]);
                 }
             });
-            // Star lamps and fire bowls along the processional way
+            // Star lamps, and in the fuller scenery bowls of fire
             b.marks.stars = [];
-            for (const [u, z, size] of [[-0.87, -0.4, 1.04], [-0.935, -0.03, 0.64], [0.78, -0.54, 0.88], [0.93, 0.22, 0.87]]) {
+            for (const [u, z, size] of [[-0.85, -0.42, 1.14], [0.85, -0.42, 1.14]]) {
                 const [x, h] = b.at(u, z), scale = b.deep(z) * size;
-                b.shadow(x, h, 7 * scale); column(x, h, scale); b.glow(x, h - scale * 33, 18, g[3], 0.66);
-                b.marks.stars.push([x, h - scale * 33, scale]);
+                b.dot(x + 1, h, 6 * scale, 'rgba(12,13,32,.32)', 1.7 * scale); column(x, h, scale); b.glow(x, h - scale * 29, 18, g[3], 0.55);
+                b.marks.stars.push([x, h - scale * 28.6, scale]);
             }
             const star = new Path2D();
             for (let i = 0; i < 10; i++) {
@@ -8968,45 +8806,30 @@
                 star.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
             }
             star.closePath(); b.marks.star = star;
-            for (const [u, z, scale] of [[-0.88, 0.42, 0.88], [0.79, 0.52, 1.14], [-0.084, 0.94, 0.62]]) {
+            b.marks.fires = [];
+            if (b.full) for (const [u, z, scale] of [[-0.88, 0.3, 0.92], [0.88, 0.3, 0.92]]) {
                 const [x, h] = b.at(u, z);
-                b.light(x, h - 15 * scale, 24, g[4], 0.74); b.shadow(x, h, 8);
+                b.light(x, h - 15 * scale, 24, g[4], 0.6); b.dot(x + 1, h, 7 * scale, 'rgba(12,13,32,.32)', 1.9 * scale); b.marks.fires.push([x, h - 12.6 * scale, scale]);
                 b.on(x, h, scale, () => {
                     b.rect(-5, -2, 10, 2, g[5], 0.6); b.rect(-3, -8, 6, 6, g[3]); b.rect(0, -8, 3, 6, g[6]);
                     b.P('M-8 -12H8Q6 -5 0 -5Q-6 -5 -8 -12Z', s[6]); b.rect(-8, -13, 16, 2, g[3], 0.7);
-                    b.P('M-6 -13Q-6 -18 -3 -22Q-3 -18 -1 -18Q2 -21 1 -26Q7 -20 6 -13Z', g[4]);
-                    b.P('M-4 -13Q-1 -15 2 -21Q5 -16 4 -13Z', g[0]); b.spark(0, -9, 2.4, g[1]);
+                    b.spark(0, -9, 2.4, g[1]);
                 });
             }
-            // Small laurels at the foot of the steps
-            for (const [u, z, size] of [[-0.43, -0.85, 0.8], [0.43, -0.85, 0.62], [0.49, 0.82, 0.69]]) {
-                const [x, h] = b.at(u, z);
-                b.shadow(x, h, 7 * size);
-                b.potted(x, h, size, 'leaf', [g[3], g[6]]);
-            }
-            // A stargazer left a cushion and a rolled chart at the rim
-            b.on(...b.at(-0.29, 0.89), 1, () => {
-                b.dot(0, 0, 13, veil(n[7], 0.32), 3); b.rect(-10, -6, 20, 7, s[6], 3); b.rect(-10, -7, 20, 5, s[4], 2.5);
-                b.dot(0, -5, 1.2, g[2], 0.8); b.line(-9, -2, 9, -2, 0.7, g[3]);
-                b.on(10, -1, 1, () => {
-                    b.rect(-5, -3, 12, 4, g[0], 1); b.dot(-5, -1, 1.4, g[2], 2); b.dot(-5, -1, 0.76, g[6], 1.1); b.rect(0, -3, 1.6, 4, HUE.scarlet[4]);
-                    b.dot(0.8, 0, 1.3, HUE.scarlet[5]); b.spark(0.8, 0, 0.98, g[2]);
-                }, { rot: 0.32 });
-            });
         },
         live(c, t, q, b, m) {
-            const { stars, star, temple: [y, k] } = b.marks;
+            const { stars, star, fires, temple: [y, k] } = b.marks;
             for (const [x, h, size] of stars) {
-                const a = Math.sin(t * 0.0016 + x);
-                c.save(); c.translate(x, h + a * 1.8); c.scale(size, size); c.rotate(0.24 * a);
+                const a = size * (1 + 0.04 * Math.sin(t * 0.0016 + x));
+                c.save(); c.translate(x, h); c.scale(a, a);
                 c.fillStyle = HUE.orange[4]; c.fill(star); c.scale(0.76, 0.76);
                 c.fillStyle = HUE.orange[1]; c.fill(star); m.stamp(c, m.S.star, 0, 0, 3, 0, HUE.grey[0]); c.restore();
             }
-            for (let i = 0; i < 7; i++) {
-                const a = t * 0.00032 + i * TAU / 7;
-                const x = 51 * Math.cos(a), h = 28 * Math.sin(a) - 19;
-                c.globalAlpha = clamp(Math.max(Math.abs(x) - 37, -43 + Math.abs(x) * 0.35 - h) * 0.26);
-                if (c.globalAlpha > 0.02) m.stamp(c, m.S.star, k * x, y + k * h, 2.9 * k, a, HUE.orange[1]);
+            fires.forEach(([x, h, size], i) => m.tongue(c, x, h, 5 * size, 13 * size, t, i * 2.3, [HUE.orange[0], HUE.orange[3], HUE.coral[4]]));
+            for (let i = 0; i < 3; i++) {
+                const f = (t * 0.00005 + i / 3) % 1, a = Math.PI * (1 + f);
+                c.globalAlpha = Math.min(1, Math.sin(f * Math.PI) * 3);
+                m.stamp(c, m.S.star, k * 51 * Math.cos(a), y + k * (45 * Math.sin(a) - 3), 3.4 * k, 0, HUE.orange[0]);
             }
             m.clear(c);
         }
@@ -9025,26 +8848,22 @@
             const sand = [mix(HUE.orange[2], HUE.orange[3], 0.3), mix(HUE.orange[4], HUE.coral[4], 0.14), mix(HUE.orange[5], HUE.coral[5], 0.3)].map((v) => mix(v, HUE.space[5], 0.22)),
                 rim = (a, q = 1) => [cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q], A0 = -0.12, A1 = 1.36;
             /** The water's edge: t 0..1 from the front to the right, more: how much further in or out */
-            const shore = (t, more = 0) => rim(lerp(A1, A0, t), 1 - Math.max(0, (0.29 + 0.03 * Math.sin(t * 11) + 0.02 * Math.sin(t * 23 + 1)) * Math.pow(Math.sin(Math.PI * t),
+            const shore = (t, more = 0) => rim(lerp(A1, A0, t), 1 - Math.max(0, (0.23 + 0.02 * Math.sin(t * 11) + 0.012 * Math.sin(t * 23 + 1)) * Math.pow(Math.sin(Math.PI * t),
                 0.62) + more * Math.min(1, Math.sin(Math.PI * t) * 3))), pool = (more) => (q) => { for (let i = 0; i <= 40; i++) q[i ? 'lineTo' : 'moveTo'](...shore(i / 40, more));
                 for (let i = 0; i <= 30; i++) q.lineTo(...rim(lerp(A0, A1, i / 30))); q.closePath(); }, flood = (more, col) => { c.fillStyle = col; c.beginPath(); pool(more)(c); c.fill(); };
 
             b.isle({
-                top: sand, side: [mix(HUE.orange[5], HUE.space[6], 0.2), mix(HUE.orange[6], HUE.space[6], 0.22), mix(HUE.orange[7], HUE.space[7], 0.25), mix(HUE.orange[8], HUE.space[7], 0.3)],
-                    depth: high * 0.115, seed: 15, under: HUE.jade[4], rim: 'melt', rimCol: sand[1],
+                top: b.evening(sand, HUE.space[7], 0.16),
+                side: [mix(HUE.orange[5], HUE.space[6], 0.2), mix(HUE.orange[6], HUE.space[6], 0.22), mix(HUE.orange[7], HUE.space[7], 0.25), mix(HUE.orange[8], HUE.space[7], 0.3)],
+                    depth: high * 0.115, seed: 15, under: HUE.jade[4], rim: 'melt', rimCol: mix(sand[1], HUE.space[7], 0.16),
                 paint() {
-                    b.dusk(cx, cy + ry * 0.1, rx * 0.8, 0.22, ry * 0.8, HUE.coral[7]); b.glow(cx - rx * 0.85, cy + ry * 0.3, rx * 0.5, HUE.orange[3], 0.4, ry * 0.8);
-                    for (let i = 0; i < 15; i++) { const [X, Y] = b.at(-0.86 + d() * 1.3, -0.8 + d() * 1.55), w = 8 + d() * 12;
-                        b.curve([[X - w, Y], [X - w * 0.5, Y - 1.6], [X, Y], [X + w * 0.5, Y + 1.2], [X + w, Y - 0.4]], 0.7, veil(sand[2], 0.45)); }
-                    // the way to the treasure
-                    const P = [[-0.72, 0.62], [-0.55, 0.72], [-0.38, 0.6], [-0.22, 0.7], [-0.08, 0.62]].map((p) => b.at(...p)); c.save(); c.setLineDash([3.4, 3.4]);
-                        b.curve(P, 1.1, veil(HUE.scarlet[6], 0.4)); c.restore(); const [X, Y] = b.at(0.0, 0.56); b.line(X - 5, Y - 2.6, X + 5, Y + 2.6, 2, veil(HUE.scarlet[5], 0.55));
-                        b.line(X + 5, Y - 2.6, X - 5, Y + 2.6, 2, veil(HUE.scarlet[5], 0.55));
+                    b.dusk(cx, cy + ry * 0.1, rx * 0.8, 0.22, ry * 0.8, HUE.coral[7]); if (b.full) b.glow(cx - rx * 0.85, cy + ry * 0.3, rx * 0.4, HUE.orange[3], 0.32, ry * 0.7);
+                    for (let i = 0; i < 5; i++) { const [X, Y] = b.at(-0.7 + d() * 1.1, -0.8 + i * 0.4), w = 8 + d() * 12;
+                        b.curve([[X - w, Y], [X - w * 0.5, Y - 1.6], [X, Y], [X + w * 0.5, Y + 1.2], [X + w, Y - 0.4]], 0.7, veil(sand[2], 0.3)); }
                     // the pool: wet sand, foam, and deeper and deeper water
-                    flood(0.075, veil(sand[2], 0.7)); flood(0.03, HUE.jade[0]); flood(0.012, HUE.jade[2]); flood(-0.03, HUE.jade[3]); flood(-0.08, mix(HUE.jade[4], HUE.ocean[4], 0.25));
-                        flood(-0.15, mix(HUE.jade[4], HUE.ocean[4], 0.6)); flood(-0.21, mix(HUE.jade[5], HUE.ocean[5], 0.7));
-                    b.inside(pool(-0.02), () => { for (let i = 0; i < 24; i++) { const [U, V] = rim(A0 + d() * (A1 - A0), 0.74 + d() * 0.24), w = 3 + d() * 6;
-                        b.curve([[U - w, V], [U - w * 0.4, V - 1], [U + w * 0.3, V + 0.8], [U + w, V]], 0.6, veil(i % 3 ? HUE.jade[1] : '#ffffff', 0.5)); } });
+                    flood(0.075, veil(sand[2], 0.7)); flood(0.03, HUE.jade[0]); flood(0.012, HUE.jade[2]); flood(-0.03, HUE.jade[3]); flood(-0.09, mix(HUE.jade[4], HUE.ocean[4], 0.4));
+                    b.inside(pool(-0.02), () => { for (let i = 0; i < 6; i++) { const [U, V] = rim(lerp(A0, A1, (i + 0.5) / 6), 0.84 + (i % 2) * 0.08), w = 3 + d() * 6;
+                        b.curve([[U - w, V], [U - w * 0.4, V - 1], [U + w * 0.3, V + 0.8], [U + w, V]], 0.6, veil(HUE.jade[1], 0.5)); } });
                 }
             });
             // it runs over the edge and falls into space
@@ -9053,64 +8872,17 @@
                 c.roundRect(X - w / 2, Y, w, l, [0, 0, w / 2, w / 2]); c.fill(); }, X0 = rim(A1 - 0.03)[0] + 1.6, X1 = rx * 0.996,
                 long = (t) => high * (0.05 + 0.125 * Math.pow(Math.sin(Math.PI * (0.06 + t * 0.88)), 0.7));
             for (let i = 0; i < 64; i++) { const t = (i + 0.5) / 64;
-                fall(lerp(X0, X1, t), (X1 - X0) / 64 + 0.25, long(t) * (0.86 + 0.14 * Math.sin(i * 0.9)), i % 7 < 4 ? mix(HUE.jade[4], HUE.ocean[4], 0.35) : mix(HUE.jade[4], HUE.ocean[4], 0.6),
-                0.95); }
-            for (let i = 0; i < 34; i++) { const t = (i + d()) / 34; fall(lerp(X0, X1, t), 0.7 + d() * 2, long(t) * (0.35 + d() * 0.6), [HUE.jade[1], HUE.jade[2], HUE.jade[0]][i % 3], 0.8); }
-            for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9, X = lerp(X0, X1, t), Y = cy + ry * Math.sqrt(1 - (X / rx) ** 2) + long(t) * 0.92; b.glow(X, Y, 11, HUE.jade[2], 0.3, 5);
-                for (let j = 0; j < 4; j++) b.dot(X + (d() - 0.5) * 14, Y + d() * 9, 0.4 + d() * 0.7, veil(HUE.jade[1], 0.7)); } c.strokeStyle = HUE.jade[0]; c.lineWidth = 1.5; c.beginPath();
+                fall(lerp(X0, X1, t), (X1 - X0) / 64 + 0.3, long(t) * (0.92 + 0.08 * Math.sin(i * 0.9)), mix(HUE.jade[4], HUE.ocean[4], 0.5), 1); }
+            for (let i = 0; i < 9; i++) { const t = (i + 0.2 + d() * 0.6) / 9; fall(lerp(X0, X1, t), 0.7 + d() * 2, long(t) * (0.35 + d() * 0.6), [HUE.jade[1], HUE.jade[2], HUE.jade[0]][i % 3], 0.8); }
+            for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9, X = lerp(X0, X1, t), Y = cy + ry * Math.sqrt(1 - (X / rx) ** 2) + long(t) * 0.92; b.glow(X, Y, 11, HUE.jade[2], 0.3, 5); }
+            c.strokeStyle = HUE.jade[0]; c.lineWidth = 1.5; c.beginPath();
                 c.ellipse(cx, cy, rx, ry, 0, A0 + 0.05, A1 - 0.02); c.stroke();
-            // an anchor over the side
-            const [nx, ny] = [cx - rx * 0.3, cy + ry * 0.954]; for (let i = 0; i < 4; i++) { c.strokeStyle = i % 2 ? HUE.night[0] : HUE.space[3]; c.lineWidth = 0.7; c.beginPath();
-                c.ellipse(nx, ny + 1.6 + i * 2.3, i % 2 ? 0.4 : 0.9, 1.4, 0, 0, TAU); c.stroke(); } b.icon('items', 'damaged_anchor', nx, ny + 13.6, 11, { rot: 0.2 });
-            for (const [x, z, q, s] of [[-0.93, 1.02, 0.36, 4], [-0.79, 1.2, 0.2, 9], [-0.99, 1.24, 0.15, 6], [0.99, 1.1, 0.3, 11]]) b.rock(x * rx, cy + ry * z, q,
+            if (b.full) for (const [x, z, q, s] of [[-0.93, 1.02, 0.36, 4], [-0.79, 1.2, 0.2, 9], [-0.99, 1.24, 0.15, 6]]) b.rock(x * rx, cy + ry * z, q,
                 [HUE.orange[3], HUE.orange[5], HUE.orange[6], HUE.orange[7]].map((v) => mix(v, HUE.space[6], 0.25)), s, true);
 
-            // ── the galleon that ran aground beside the skull ──
-            const y = b.at(0, -0.93)[1], k = Math.min(0.88, high * 0.0058, rx / 124); b.glow(6 * k, y - 20 * k, 76 * k, HUE.ocean[4], 0.4); b.dusk(0, y + 3, 80 * k, 0.36, 12 * k, HUE.coral[8]);
-            const ship = (fn) => b.on(-34 * k, y + 1.4 * k, k, fn, { rot: -0.075 }), hull = 'M-40 -30L-36 -7Q-32 3 -20 4H20Q36 2 45 -15L49 -22Q34 -15 15 -14.6H-16L-18 -23Z';
-            ship(() => {
-                // masts, ropes, what is left of the sails
-                b.poly(wood[2], [-26.4, -20], [-25.2, -42], [-23.6, -42], [-23, -20]); b.poly(wood[3], [22, -12], [22.6, -30], [24, -27], [25, -31], [26, -12]);
-                    b.poly(wood[2], [-2.4, -10], [-1.2, -51], [1, -51], [2.4, -10]); b.poly(wood[3], [0.4, -10], [0, -51], [1, -51], [2.4, -10]);
-                for (const l of [[0, -49, -38, -30], [0, -49, 47, -22], [0, -36, 24, -28], [-24.4, -41, -39, -31]]) b.line(...l, 0.4, wood[2]);
-                b.line(-23, -43.6, 21, -45.6, 1.7, wood[2]);
-                    const sail = new Path2D('M-21 -43Q0 -40 19.4 -44.6Q24 -32 18.6 -18L14 -22.6L11.4 -15.6L5 -21L1.6 -13.6L-4 -20.6L-9.6 -15'
-                        + 'L-12.6 -21L-18.6 -17Q-26 -31 -21 -43ZM12.4 -40L16.6 -35.4L13.6 -31L11 -34.6ZM-17.6 -27.6L-14 -29.4L-13 -24.6L-16 -22.6Z');
-                    c.fillStyle = mix(HUE.orange[0], HUE.space[2], 0.22); c.fill(sail, 'evenodd');
-                c.save(); c.clip(sail, 'evenodd'); c.fillStyle = mix(HUE.orange[1], HUE.space[3], 0.36); c.fill(new Path2D('M8 -48Q15 -30 9 -10H30V-48Z'));
-                    c.fillStyle = mix(HUE.orange[0], HUE.space[2], 0.06); c.fill(new Path2D('M-26 -46H-13Q-19 -30 -14 -12H-30Z'));
-                    b.on(-1.4, -31, 1, () => { b.P('M0 -8C6 -8 8 -4 7.4 0C7 2 5.4 2.8 4.6 3V6.6H-4.6V3C-5.4 2.8 -7 2 -7.4 0C-8 -4 -6 -8 0 -8Z', HUE.night[2]);
-                    for (const s of [-1, 1]) b.P('M1.2 -2.6L5.6 -3.6Q6 .8 3.4 1Q1.2 .8 1.2 -2.6Z', mix(HUE.orange[0], HUE.space[2], 0.22), 0, 0, s, 1);
-                    b.poly(mix(HUE.orange[0], HUE.space[2], 0.22), [0, 1], [1, 3], [-1, 3]); for (const X of [-2.4, 0, 2.4]) b.rect(X - 0.3, 4.4, 0.6, 2.4, mix(HUE.orange[0], HUE.space[2], 0.22));
-                    }); c.restore();
-                b.line(-31, -40.4, -18, -41.6, 1.2, wood[2]); b.P('M-30 -40L-19 -41Q-17.6 -34 -20 -27.6L-23 -31L-25.6 -26L-28 -31L-31 -28Q-32 -35 -30 -40Z', mix(HUE.scarlet[4], HUE.space[5],
-                    0.2)); b.P('M-23 -40.6L-19 -41Q-17.6 -34 -20 -27.6L-23 -31Z', mix(HUE.scarlet[5], HUE.space[5], 0.2));
-                b.poly(wood[3], [-4, -48], [4, -48], [3, -44.6], [-3, -44.6]); b.rect(-4.6, -48.8, 9.2, 1.4, wood[1], 0.5);
-                // the hull
-                b.poly(wood[3], [44, -20], [62, -32], [63, -30.6], [46, -15]); const H = new Path2D(hull); c.fillStyle = wood[2]; c.fill(H); b.inside(H, () => {
-                    b.poly(wood[1], [-42, -32], [-10, -32], [-14, 6], [-38, 6]); b.poly(wood[3], [22, -20], [52, -24], [46, 6], [18, 6]);
-                        for (const Y of [-11.4, -7.4, -3.4, 0.4]) b.curve([[-40, Y - 1], [-20, Y + 0.6], [10, Y + 0.6], [34, Y - 3], [50, Y - 11]], 0.55, veil(wood[4], 0.6));
-                        b.curve([[-40, -15], [-18, -13.4], [14, -13.4], [34, -14.6], [50, -21]], 1.6, gold[2]);
-                        b.poly(mix(wood[1], HUE.scarlet[5], 0.5), [-41, -31], [-17.6, -23.6], [-17, -20.4], [-40, -27]);
-                });
-                b.curve([[-40, -30], [-40, -30], [-18, -23], [-18, -23]], 1.5, gold[1]); for (let i = 0; i < 5; i++) b.rect(-38.6 + i * 4.6, -33.4 + i * 1.44, 1.1, 4.4, wood[1]);
-                    b.line(-39, -33.6, -18, -27, 1.1, wood[0]); for (let i = 0; i < 9; i++) if (i !== 4 && i !== 5) b.rect(-13 + i * 4.6, -18.4 + (i > 6 ? -1 : 0), 1, 4, wood[2]);
-                    b.line(-14, -18.6, 1, -18.6, 1, wood[1]); b.line(13, -18.6, 27, -19.6, 1, wood[1]);
-                // windows with light in them, a gun, and the hole
-                for (const [X, Y] of [[-34, -20], [-28, -18.4], [-22, -16.8]]) { b.glow(X, Y, 7, HUE.orange[3], 0.4); b.rect(X - 2.3, Y - 3, 4.6, 6, wood[4], 1.4);
-                    b.rect(X - 1.7, Y - 2.4, 3.4, 4.8, HUE.orange[2], 1); b.rect(X - 0.3, Y - 2.4, 0.6, 4.8, wood[3]); b.rect(X - 1.7, Y - 0.3, 3.4, 0.6, wood[3]); }
-                for (const X of [-25, -15.4]) { b.rect(X - 2, -9, 4, 4, wood[4]); b.rect(X - 2.4, -10.4, 4.8, 1.6, gold[2]); b.dot(X, -7, 1.3, HUE.night[2]);
-                    b.rect(X - 1, -8, 1.4, 2.2, HUE.night[1], 0.4); }
-                b.P('M-6 -9.6L-1 -11.6L2 -9L8 -12L10.6 -8L17.4 -8.4L14.6 -3.4L18 1L10 1.4L6.4 4H-1L-3.4 .4L-8.4 -1L-5 -4.6Z', wood[4]); b.glow(5, -1, 15, HUE.orange[3], 0.8, 9);
-                    for (const X of [-0.4, 5.6, 11.6]) b.curve([[X, -10], [X - 1.6, -4], [X, 3]], 1.4, wood[3]);
-                    for (const p of [[[-6, -9.6], [-1, -11.6], [-1.4, -7.6]], [[8, -12], [10.6, -8], [7, -7]], [[18, 1], [10, 1.4], [13, -1.4]],
-                    [[-8.4, -1], [-3.4, 0.4], [-4, -2.6]]]) b.poly(wood[1], ...p);
-                b.curve([[-3, -1], [2, 2], [8, -1.6]], 1.3, HUE.scarlet[3]); b.line(41, -14, 44, 0, 0.7, HUE.night[0]); b.on(44, 1, 0.8, () => { b.line(0, -3, 0, 5, 1.3, HUE.night[0]);
-                    b.curve([[-4, 2], [-3, 6], [0, 6], [3, 6], [4, 2]], 1.3, HUE.night[0]); });
-            });
-            b.line(-75.6 * k, y - 27 * k, -76 * k, y - 33.4 * k, 1 * k, wood[2]); b.lantern(-76 * k, y - 33 * k, 0.7 * k, { r: 28, a: 0.4 });
-            // the skull of rock, as in the game's own picture. Its mouth is a cave
-            b.on(25 * k, y + 2 * k, k, () => {
+            // ── the skull of rock, as in the game's own picture. Its mouth is a cave ──
+            const y = b.at(0, -0.93)[1], k = Math.min(0.88, high * 0.0058, rx / 124); b.glow(0, y - 20 * k, 76 * k, HUE.ocean[4], 0.4); b.dusk(0, y + 3, 50 * k, 0.4, 10 * k, HUE.coral[8]);
+            b.on(0, y + 2 * k, 1.06 * k, () => {
                 const cut = (col, ...p) => b.poly(col, ...p); cut(bone[2], [-19, 4], [-16.6, -10], [-24, -17], [-25, -29], [-19, -40], [-7, -47], [7, -47], [19, -40], [25, -29], [24, -17],
                     [16.6, -10], [19, 4]);
                 cut(bone[0], [-25, -29], [-19, -40], [-7, -47], [-5, -38], [-15, -31]); cut(bone[1], [-7, -47], [7, -47], [9, -39], [-5, -38]);
@@ -9126,76 +8898,60 @@
                     cut(bone[3], [X + 0.6, -10.6], [X + 2.7, -10.6], [X + 2, -6 + (i % 2)], [X, -2.6 + (i % 2) * 2]); });
                 b.curve([[-13, -44], [-11, -40], [-13.6, -37], [-11, -33]], 0.6, bone[4]); b.tuft(-9, -45.4, 0.9, [HUE.jade[5], HUE.jade[6]]); b.tuft(20, -38, 0.8, [HUE.jade[5], HUE.jade[6]]);
             });
-            b.marks.eyes = [[(25 - 11.6) * k, y - 21.4 * k], [(25 + 11.6) * k, y - 21.4 * k], k];
-            // dunes against both, a flag with a cross, gold that somebody dropped on the way out
-            for (const [x0, w, h, col] of [[-62, 26, 6, sand[1]], [-31, 22, 2.6, sand[1]], [56, 22, 9, sand[1]], [70, 18, 5, sand[1]]]) {
-                const X = x0 * k, Y = y + (Math.abs(x0) > 50 ? 7 : 3.4) * k; b.P(`M${-w} 1Q${-w * 0.5} ${-h * 1.2} 0 ${-h}Q${w * 0.6} ${-h * 0.8} ${w} 1.4Q0 4 ${-w} 1Z`, col, X, Y, k);
+            b.marks.eyes = [[-12.2 * k, y - 22.8 * k], [12.2 * k, y - 22.8 * k], k];
+            // sand has blown against it on both sides
+            for (const [x0, w, h, col] of [[-30, 20, 6, sand[1]], [31, 22, 7, sand[1]]]) {
+                const X = x0 * k, Y = y + 4 * k; b.P(`M${-w} 1Q${-w * 0.5} ${-h * 1.2} 0 ${-h}Q${w * 0.6} ${-h * 0.8} ${w} 1.4Q0 4 ${-w} 1Z`, col, X, Y, k);
                 b.P(`M${-w} 1Q${-w * 0.5} ${-h * 1.2} 0 ${-h}Q${-w * 0.2} ${-h * 0.4} ${-w * 0.4} 1.6Z`, veil(sand[0], 0.6), X, Y, k); }
-            b.on(58 * k, y - 1 * k, k, () => { b.line(0, 0, -3, -28, 1.2, wood[2]); b.P('M-3 -28Q3 -31 8 -28T17 -29Q15 -23 16 -18.6Q12 -16.6 7.6 -18.6T-2 -17.6Z', HUE.scarlet[5]);
-                b.P('M8 -28Q12.6 -26.4 17 -29Q15 -23 16 -18.6Q12 -16.6 7.6 -18.6Q9 -23 8 -28Z', HUE.scarlet[6]); b.line(3.6, -26, 10.4, -20.6, 1.4, HUE.night[4]);
-                b.line(10.6, -26, 3.4, -20.4, 1.4, HUE.night[4]); });
-            for (const [X, Y] of [[14, 8], [19, 10], [24, 8.6], [29, 11], [17, 12.6], [33, 8]]) { b.dot(X * k, y + Y * k, 1.3, gold[2], 0.8); b.dot(X * k, y + Y * k - 0.4, 1.2, gold[1], 0.7);
-                } b.icon('items', 'pirate_chest', 9 * k, y + 5 * k, 12.6 * k);
+            if (b.full) { // gold that somebody dropped on the way out
+                for (const [X, Y] of [[31, 11], [35, 12.6], [38, 10.4]]) { b.dot(X * k, y + Y * k, 1.5, gold[2], 0.9); b.dot(X * k, y + Y * k - 0.4, 1.4, gold[1], 0.8); }
+                b.shadow(23 * k, y + 11.4 * k, 6 * k); b.icon('items', 'pirate_chest', 23 * k, y + 7 * k, 13 * k);
+            }
 
-            // ── left: palms, a hammock between them, a fire with a kettle ──
-            const [p1, q1] = b.at(-0.925, -0.22), [p2, q2] = b.at(-0.76, -0.28); b.tree(p1, q1, 0.92, { kind: 'palm', flip: true }); b.tree(p2, q2, 0.8, { kind: 'palm' });
-            for (const [X, Y] of [[p1, q1], [p2, q2]]) b.tuft(X, Y + 1.2, 1.1, [HUE.jade[5], HUE.jade[6]]);
-            b.P(`M${p1 + 1} ${q1 - 17}Q${(p1 + p2) / 2} ${q1 + 1} ${p2 - 1} ${q2 - 15}Q${(p1 + p2) / 2} ${q1 - 12} ${p1 + 1} ${q1 - 17}Z`, HUE.scarlet[4]);
-                b.P(`M${p1 + 1} ${q1 - 17}Q${(p1 + p2) / 2} ${q1 - 8} ${p2 - 1} ${q2 - 15}Q${(p1 + p2) / 2} ${q1 - 12} ${p1 + 1} ${q1 - 17}Z`, HUE.scarlet[2]);
-                b.rect(p1 + 4.6, q1 - 15.6, 6, 3.6, HUE.orange[0], 1.6); b.P(`M${p2 - 11} ${q2 - 9}L${p2 - 6} ${q2 - 11.6}L${p2 - 4} ${q2 - 2}L${p2 - 8} ${q2 - 1}Z`, HUE.ocean[3]);
-            const [fx, fy] = b.at(-0.865, 0.27); b.shadow(fx, fy + 1, 9); b.light(fx, fy - 3, 32, HUE.orange[3], 0.5); for (let i = 0; i < 9; i++) { const a = i * TAU / 9;
-                b.rock(fx + Math.cos(a) * 6.6, fy + Math.sin(a) * 2.5 + 0.6, 0.17, bone.map((v) => mix(v, HUE.space[6], 0.4)), i + 3); } b.line(fx - 4, fy + 0.6, fx + 4, fy - 1.4, 1.9, wood[2]);
-                b.line(fx + 4, fy + 0.8, fx - 4, fy - 1.2, 1.9, wood[3]);
-            for (const s of [-1, 1]) b.line(fx + s * 9, fy + 1, fx + s * 7.6, fy - 15.6, 1.1, wood[2]); b.line(fx - 9, fy - 14.6, fx + 9, fy - 14.8, 1, wood[1]);
-                b.line(fx, fy - 14.6, fx, fy - 12, 0.5, HUE.night[1]); b.P('M-4 -4.6Q-5 0 -2.6 0H2.6Q5 0 4 -4.6Q0 -6.6 -4 -4.6Z', HUE.night[0], fx, fy - 7.2);
-                b.P('M1 -5.8Q3 -5.4 4 -4.6Q5 0 2.6 0H.4Q2.4 -2 1 -5.8Z', HUE.night[2], fx, fy - 7.2); b.P('M4 -3.6L7 -5L6.4 -3L4.4 -1.4Z', HUE.night[1], fx, fy - 7.2);
-                b.dot(fx, fy - 13.2, 0.8, HUE.night[1]); b.marks.fire = [fx, fy];
-            // a mug on a stump
-            b.on(fx + 14, fy + 7, 1, () => { b.shadow(0, 0, 6); b.dot(0, -1.2, 6.4, wood[3], 2.5); b.rect(-6.4, -3, 12.8, 2, wood[3]); b.dot(0, -3, 6.4, wood[0], 2.2);
-                b.dot(0, -3, 4, wood[1], 1.3); b.dot(0, -3, 1.8, wood[2], 0.6); b.rect(-2.2, -6.4, 3.4, 3.6, HUE.ocean[2], 0.6); b.rect(0, -6.4, 1.2, 3.6, HUE.ocean[4], 0.6);
-                b.curve([[1.2, -5.8], [2.8, -5.2], [1.2, -3.8]], 0.6, HUE.ocean[4]); });
-            // ── right: cargo, a palm, and the pool with what lives in it ──
-            const [gx, gy] = b.at(0.79, -0.42); b.tree(gx + 11, gy + 2, 0.86, { kind: 'palm' }); b.barrel(gx - 2, gy - 1, 0.92); b.crate(gx + 9, gy + 3.4, 0.95); b.barrel(gx - 9.6, gy + 3, 0.78);
-                b.crate(gx + 8, gy - 5.6, 0.7); b.icon('items', 'corsair_helmet', gx + 8, gy - 16.4, 8.6); b.lantern(gx - 1.6, gy - 13, 0.62, { r: 34 });
-            const star = (x, z, r, col, q = 1) => b.on(...b.at(x, z), q, () => { c.scale(1, 0.62); b.P('M0 -4L1.2 -1.4L4 -1.2L1.8 .7L2.6 3.6L0 2L-2.6 3.6L-1.8 .7L-4 -1.2L-1.2 -1.4Z', col[2], 0.3,
-                0.6, 1); b.P('M0 -4L1.2 -1.4L4 -1.2L1.8 .7L2.6 3.6L0 2L-2.6 3.6L-1.8 .7L-4 -1.2L-1.2 -1.4Z', col[1]); b.dot(0, 0, 0.7, col[0]); }, { rot: r });
-            star(0.155, 0.86, 0.3, [HUE.coral[1], HUE.coral[3], HUE.coral[5]]); star(0.79, -0.13, 1, [HUE.scarlet[0], HUE.scarlet[2], HUE.scarlet[4]], 0.8);
-                star(-0.5, 0.82, 0.8, [HUE.orange[0], HUE.coral[2], HUE.coral[4]], 0.9); const shell = (x, z, q, col) => { const [X, Y] = b.at(x, z);
-                b.P('M0 1.4L-3.4 -.4Q-3.4 -3.4 0 -3.6Q3.4 -3.4 3.4 -.4Z', col[0], X, Y, q); for (const v of [-1.7, 0, 1.7]) b.line(X, Y + 1 * q, X + v * q, Y - 2.8 * q, 0.35 * q, col[2]); };
-                shell(0.1, 0.92, 0.9, HUE.burble); shell(-0.44, 0.88, 0.7, HUE.scarlet); shell(0.87, -0.2, 0.7, HUE.space);
-            b.rock(...b.at(-0.72, 0.72), 0.5, bone.map((v) => mix(v, HUE.space[5], 0.4)), 6); b.tuft(...b.at(-0.77, 0.66), 0.9, [HUE.jade[5], HUE.jade[6]]);
-                b.tuft(...b.at(-0.98, 0.06), 1, [HUE.jade[5], HUE.jade[6]]);
-            // a bottle with a letter, a duck that is not afraid
-            b.on(...b.at(0.42, 0.8), 1, () => { b.rect(-4, -1.6, 7, 3.2, HUE.jade[1], 1.5); b.rect(2.6, -0.8, 2.6, 1.6, HUE.jade[1]); b.rect(4.8, -0.9, 1.3, 1.8, HUE.orange[6]);
-                b.rect(-3, -0.8, 4.4, 1.6, HUE.orange[0], 0.4); b.dot(0, 1.8, 5, 'rgba(255,255,255,.5)', 0.6); }, { rot: -0.3 });
-            const [ux, uy] = b.at(0.655, 0.42); b.dot(ux, uy + 0.6, 4.4, 'rgba(255,255,255,.55)', 1);
-                b.P('M-4 -2Q-3 0 0 0Q4 0 4 -3Q1 -2 0 -3.4Q2 -5 .6 -6.6Q-1.4 -8 -2.8 -6.4Q-3.4 -5 -2.4 -3.6Q-4 -3 -4 -2Z', HUE.orange[2], ux, uy);
-                b.P('M1 -1Q4 -1 4 -3Q3.4 0 0 0Q-2 0 -3 -.6Q0 .2 1 -1Z', HUE.orange[4], ux, uy); b.P('M-2.9 -5.8L-4.6 -5L-2.8 -4.6Z', HUE.coral[4], ux, uy);
-                b.dot(ux - 1.6, uy - 5.8, 0.45, HUE.night[5]);
-            // and it looks up
-            const [vx, vy] = b.at(0.665, 0.57); b.dot(vx, vy, 7, veil(HUE.space[8], 0.35), 2.6); for (const s of [-1, 1]) { b.glow(vx + s * 2.8, vy, 5, HUE.orange[2], 0.7, 3);
-                b.P('M-2 -.9Q.4 -.9 1.9 .7Q-.4 1.3 -1.6 .5Z', HUE.orange[1], vx + s * 2.8, vy, -s, 1); b.rect(vx + s * 2.8 - 0.25, vy - 0.5, 0.5, 1.2, HUE.space[8]); }
-            b.marks.arms = [[...b.at(0.915, 0.16), 44, 5, -1, 0], [...b.at(0.8, 0.53), 31, 4, -1, 2.2], [...b.at(0.36, 0.905), 17, 3, 1, 4]];
+            // ── left: a palm, and a fire with a kettle ──
+            const [p1, q1] = b.at(-0.89, -0.3), pk = Math.min(1.42, rx / 82), trunk = 'M-3 0Q-6 -20 1.6 -40L4.8 -39Q-.6 -20 3 0Z';
+            b.dot(p1 + 5, q1 + 0.6, 13, 'rgba(12,13,32,.32)', 3);
+            b.on(p1, q1, pk, () => {
+                b.P(trunk, wood[2]);
+                b.inside(trunk, () => { b.P('M.6 1Q-2.6 -20 3.4 -40L6 -39V1Z', wood[3]); for (let i = 1; i < 7; i++) b.curve([[-7, -i * 5.6 - 0.8], [0, -i * 5.6 + 0.8], [6, -i * 5.6 - 0.8]], 0.7, wood[4]); });
+                // seven leaves, the ones at the back first
+                for (const [a, l, q] of [[-2.9, 20, 7], [-0.3, 21, 7], [-2.3, 20, 6], [-0.85, 20, 6], [-1.6, 15, 5], [0.35, 15, 5], [2.85, 14, 5]]) b.on(3.2, -40, 1, () =>
+                    b.P(`M0 0Q${l * 0.5} -5.6 ${l} 2.6Q${l * 0.8} 1.4 ${l * 0.72} 3.4Q${l * 0.6} .8 ${l * 0.48} 2.8Q${l * 0.3} .4 0 1.6Z`, HUE.jade[q]), { rot: a });
+                for (const [X, Y] of [[1.2, -38], [4.8, -37.6], [3, -36]]) { b.dot(X, Y, 2.1, HUE.orange[6]); b.dot(X - 0.6, Y - 0.6, 0.8, HUE.orange[4]); }
+            });
+            b.tuft(p1 - 1, q1 + 1.2, 1.2, [HUE.jade[5], HUE.jade[6]]);
+            if (b.full) {
+                const [fx, fy] = b.at(-0.865, 0.27); b.shadow(fx, fy + 1, 9); b.light(fx, fy - 3, 32, HUE.orange[3], 0.5); for (let i = 0; i < 9; i++) { const a = i * TAU / 9;
+                    b.rock(fx + Math.cos(a) * 6.6, fy + Math.sin(a) * 2.5 + 0.6, 0.17, bone.map((v) => mix(v, HUE.space[6], 0.4)), i + 3); } b.line(fx - 4, fy + 0.6, fx + 4, fy - 1.4, 1.9, wood[2]);
+                    b.line(fx + 4, fy + 0.8, fx - 4, fy - 1.2, 1.9, wood[3]);
+                for (const s of [-1, 1]) b.line(fx + s * 9, fy + 1, fx + s * 7.6, fy - 15.6, 1.1, wood[2]); b.line(fx - 9, fy - 14.6, fx + 9, fy - 14.8, 1, wood[1]);
+                    b.line(fx, fy - 14.6, fx, fy - 12, 0.5, HUE.night[1]); b.P('M-4 -4.6Q-5 0 -2.6 0H2.6Q5 0 4 -4.6Q0 -6.6 -4 -4.6Z', HUE.night[0], fx, fy - 7.2);
+                    b.P('M1 -5.8Q3 -5.4 4 -4.6Q5 0 2.6 0H.4Q2.4 -2 1 -5.8Z', HUE.night[2], fx, fy - 7.2); b.P('M4 -3.6L7 -5L6.4 -3L4.4 -1.4Z', HUE.night[1], fx, fy - 7.2);
+                    b.dot(fx, fy - 13.2, 0.8, HUE.night[1]); b.marks.fire = [fx, fy];
+            }
+            // ── right: cargo, and what lives in the pool ──
+            if (b.full) { const [gx, gy] = b.at(0.84, -0.36); b.crate(gx + 7, gy - 1.4, 1.05); b.barrel(gx - 5, gy + 1, 0.95); b.lantern(gx - 5, gy - 11.4, 0.7, { r: 34 }); }
+            b.marks.arms = [[...b.at(0.915, 0.16), 44, 5, -1, 0]]; if (b.full) b.marks.arms.push([...b.at(0.79, 0.54), 26, 3.6, -1, 2.2]);
                 for (const [X, Y, , w] of b.marks.arms) { b.dot(X, Y, w * 1.9, 'rgba(255,255,255,.5)', w * 0.7); b.dot(X, Y, w * 1.5, mix(HUE.jade[5], HUE.ocean[6], 0.7), w * 0.5); }
         },
         live(c, t, q, b, m) {
             const S = m.S, e = b.marks.eyes, f = b.marks.fire; if (!e) return;
-            for (const [x, y] of [e[0], e[1]]) { c.globalAlpha = 0.08 + 0.09 * Math.sin(t * 0.0013); m.stamp(c, S.dot, x, y, 6 * e[2], 0, HUE.orange[2], 0.8); } c.globalAlpha = 1;
-            m.tongue(c, f[0], f[1] - 0.4, 3, 7, t, 1, [HUE.orange[0], HUE.orange[3], HUE.coral[4]]);
+            for (const [x, y] of [e[0], e[1]]) { c.globalAlpha = 0.1 + 0.08 * Math.sin(t * 0.0013); m.stamp(c, S.dot, x, y, 6 * e[2], 0, HUE.orange[2], 0.8); } c.globalAlpha = 1;
+            if (f) m.tongue(c, f[0], f[1] - 0.4, 3, 7, t, 1, [HUE.orange[0], HUE.orange[3], HUE.coral[4]]);
             // arms of something much larger, each a chain of ever thinner pieces: x, y, height, width, side, when
             for (const [x, y, h, w, s, o] of b.marks.arms) {
-                const n = 13, L = [], R = [], M = []; let X = x, Y = y + 1, r = -Math.PI / 2 - s * 0.06 + Math.sin(t * 0.0007 + o) * 0.12; const step = h / n * 1.32;
+                const n = 9, bend = 13 / n, L = [], R = [], M = []; let X = x, Y = y + 1, r = -Math.PI / 2 - s * 0.06 + Math.sin(t * 0.0007 + o) * 0.12; const step = h / n * 1.32;
                 for (let i = 0; i <= n; i++) { const u = i / n, W = w * (1 - u * 0.86); L.push([X - Math.sin(r) * -W, Y + Math.cos(r) * -W]); R.push([X - Math.sin(r) * W, Y + Math.cos(r) * W]);
                     M.push([X, Y, r, W]); X += Math.cos(r) * step * (1 - u * 0.35); Y += Math.sin(r) * step * (1 - u * 0.35);
-                    r += s * (0.05 - 0.78 * u * u) * -1 * (1 + 0.24 * Math.sin(t * 0.0011 + o + u * 2)) + Math.sin(t * 0.0009 + o + u * 4) * 0.05; }
+                    r += bend * (s * (0.05 - 0.78 * u * u) * -1 * (1 + 0.24 * Math.sin(t * 0.0011 + o + u * 2)) + Math.sin(t * 0.0009 + o + u * 4) * 0.05); }
                 const body = (A, B, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(...A[0]);
                     for (let i = 1; i < n; i++) c.quadraticCurveTo(...A[i], (A[i][0] + A[i + 1][0]) / 2, (A[i][1] + A[i + 1][1]) / 2); c.lineTo(...B[n]);
                     for (let i = n - 1; i > 0; i--) c.quadraticCurveTo(...B[i], (B[i][0] + B[i - 1][0]) / 2, (B[i][1] + B[i - 1][1]) / 2); c.lineTo(...B[0]); c.closePath(); c.fill(); };
                 body(L, R, HUE.space[4]); body(M.map((p, i) => [lerp(p[0], R[i][0], 0.1), lerp(p[1], R[i][1], 0.1)]), R, HUE.space[5]); const side = s < 0 ? L : R;
                     for (let i = 1; i < n - 1; i += 2) { const p = M[i]; m.stamp(c, S.dot, lerp(p[0], side[i][0], 0.62), lerp(p[1], side[i][1], 0.62), p[3] * 0.34, 0, HUE.space[1]); }
             }
-            for (let i = 0; i < 7; i++) { // drops that go over the edge
-                const a = 0.12 + (i / 7) * 1.14, k = (t * 0.0006 + i * 0.37) % 1; c.globalAlpha = (1 - k) * 0.8;
+            for (let i = 0; i < 4; i++) { // drops that go over the edge
+                const a = 0.12 + (i / 4) * 1.14, k = (t * 0.0006 + i * 0.37) % 1; c.globalAlpha = (1 - k) * 0.8;
                     m.stamp(c, S.dot, b.cx + Math.cos(a) * b.rx, b.cy + Math.sin(a) * b.ry + k * k * b.high * 0.14, 0.7, 0, HUE.jade[0], 2.4);
             }
             m.clear(c);
@@ -9206,10 +8962,9 @@
     Slices.add('combat/chimerical_den', {
         sky: {
             glow: HUE.burble[6], haze: [HUE.scarlet[5], HUE.orange[6]], band: HUE.scarlet[2], tilt: 0.16, stars: 90, seed: 23,
-            paint(b) { // a rose-coloured moon and its little one
+            paint(b) { // a rose-coloured moon
                 const X = b.rx * 0.78, Y = b.high * 0.15, r = b.high * 0.075;
                 b.world(X, Y, r, [HUE.scarlet[0], HUE.scarlet[1], HUE.scarlet[2]], { halo: HUE.scarlet[3], spots: [[-0.3, 0.3, 0.2], [0.35, -0.2, 0.26], [0.2, 0.55, 0.12], [-0.4, -0.4, 0.1]] });
-                    b.world(X - r * 1.9, Y - r * 0.5, r * 0.26, [HUE.orange[0], HUE.orange[1], HUE.orange[3]], { halo: HUE.orange[3] });
             }
         },
         paint(b) {
@@ -9222,67 +8977,31 @@
             /** A feather, k 1: about 14 long */
             const feather = (x, y, k, rot, cols) => b.on(x, y, k, () => { b.P('M0 0C-4 -3 -4.4 -9 1 -14C4.6 -9 3.6 -3 0 0Z', cols[1]); b.P('M0 0C-.4 -5 0 -10 1 -14C4.6 -9 3.6 -3 0 0Z', cols[2]);
                 b.curve([[0, 3], [-0.4, -5], [0.8, -12]], 0.5, cols[0]); }, { rot });
-            const straw = (x, y, w, n = 26) => { b.dot(x, y, w, HUE.orange[6], w * 0.34); b.dot(x - w * 0.05, y - w * 0.06, w * 0.88, HUE.orange[4], w * 0.27);
-                b.dot(x, y - w * 0.04, w * 0.6, HUE.orange[5], w * 0.16); for (let i = 0; i < n; i++) { const a = d() * TAU, q = 0.7 + d() * 0.4, X = x + Math.cos(a) * w * q,
-                Y = y + Math.sin(a) * w * 0.3 * q, r = a + 1.2 + d();
-                b.line(X, Y, X + Math.cos(r) * w * 0.3, Y + Math.sin(r) * w * 0.12 - 0.6, 0.55, [HUE.orange[2], HUE.orange[3], HUE.orange[6]][i % 3]); } };
-            /** Prints of feet that lead from one spot to another. kind: paw, claw, hoof */
-            const trail = (kind, x0, z0, x1, z1, n, col) => { const [ax, ay] = b.at(x0, z0), [ex, ey] = b.at(x1, z1), r = Math.atan2(ey - ay, ex - ax) + Math.PI / 2;
-                for (let i = 0; i < n; i++) { const t = i / (n - 1), s = i % 2 ? 1 : -1; b.on(lerp(ax, ex, t) - Math.sin(r - Math.PI / 2) * s * 2.2, lerp(ay, ey, t) + s * 1.1, 1, () => {
-                c.scale(1, 0.62); c.rotate(r); if (kind === 'paw') { b.dot(0, 0.8, 1.5, col, 1.2); for (const X of [-1.7, -0.6, 0.6, 1.7]) b.dot(X, -1.2 + Math.abs(X) * 0.4, 0.55, col, 0.75);
-                } else if (kind === 'claw') { for (const a of [-0.6, 0, 0.6]) b.line(0, 1.2, Math.sin(a) * 3, 1.2 - Math.cos(a) * 3.4, 0.7, col); } else { b.dot(-0.8, 0, 0.7, col, 1.4, 0.14);
-                b.dot(0.8, 0, 0.7, col, 1.4, -0.14); } }); } };
-
             b.isle({
-                top: [moss[0], moss[1], moss[2]], side: [mix(soil[0], stone[1], 0.35), soil[1], soil[2], soil[3]], depth: high * 0.12, look: 'rock', cuts: 13, seed: 21, under: HUE.scarlet[4],
-                    rim: 'grass', rimCol: moss[1],
-                paint() { // worn paths, darker moss, and who has walked here
+                top: b.evening([moss[0], moss[1], moss[2]], HUE.night[5], 0.2),
+                    side: [mix(soil[0], stone[1], 0.35), soil[1], soil[2], soil[3]], depth: high * 0.12, look: 'rock', cuts: 13, seed: 21, under: HUE.scarlet[4],
+                    rim: 'grass', rimCol: mix(moss[1], HUE.night[5], 0.2),
+                paint() { // a worn clearing, lit from the nest
                     b.dusk(cx, cy + ry * 0.1, rx * 0.62, 0.34, ry * 0.62, soil[1]); b.dusk(cx, cy - ry * 0.9, rx * 0.6, 0.5, ry * 0.42, moss[3]);
-                    for (const [x, z, r] of [[-0.8, -0.1, 15], [-0.66, 0.05, 9], [0.8, 0.12, 13], [0.62, 0.62, 12], [0.76, 0.5, 7], [-0.3, 0.72, 14], [-0.08, 0.84, 8], [0.62, -0.5, 10],
-                        [-0.52, -0.55, 11]]) { const [X, Y] = b.at(x, z); b.puff(X, Y, r, veil(moss[2], 0.36), Math.round(r + x * 9 + 20), 0.36); }
                     b.glow(cx, cy - ry * 0.8, rx * 0.5, HUE.orange[4], 0.3, ry * 0.5); b.glow(cx + rx * 0.8, cy + ry * 0.1, rx * 0.42, HUE.scarlet[4], 0.3, ry * 0.7);
                         b.glow(cx - rx * 0.9, cy + ry * 0.1, rx * 0.3, HUE.orange[4], 0.3, ry * 0.6);
-                    const dim = veil(moss[3], 0.42); trail('paw', -0.56, -0.7, -0.1, 0.1, 9, dim); trail('claw', 0.5, -0.66, 0.16, 0.6, 11, dim); trail('hoof', 0.86, 0.1, 0.24, 0.24, 9, dim);
-                        trail('claw', -0.2, 0.9, -0.76, 0.12, 8, dim);
-                    for (let i = 0; i < 24; i++) { const [X, Y] = b.at((d() * 2 - 1) * 0.92, (d() * 2 - 1) * 0.92), r = d() * 3;
-                        b.line(X, Y, X + Math.cos(r) * 3, Y + Math.sin(r) * 1.1, 0.5, veil(HUE.orange[3], 0.4)); }
                 }
             });
-            // what hangs and what lies in the soil: crystals, roots, and a shell from long ago
-            for (const [x, h, q, col] of [[-0.5, 0.055, 0.4, HUE.orange], [-0.08, 0.1, 0.5, HUE.jade], [0.12, 0.072, 0.44, HUE.scarlet], [0.44, 0.06, 0.36, HUE.orange]]) b.crystal(x * rx,
-                cy + ry * Math.sqrt(1 - x * x) + high * h, q, [col[1], col[2], col[4]], { glow: 0.5 });
-            for (const [x, l, s] of [[-0.62, 13, 1], [-0.44, 9, -1], [0.3, 12, 1], [0.55, 10, -1], [0.7, 14, 1]]) { const X = x * rx, Y = cy + ry * Math.sqrt(1 - x * x);
-                b.curve([[X, Y + 1], [X + s * 2, Y + l * 0.4], [X - s, Y + l * 0.7], [X + s * 2.4, Y + l]], 1, soil[3]);
-                b.curve([[X + s, Y + l * 0.4], [X + s * 4, Y + l * 0.55], [X + s * 4.6, Y + l * 0.8]], 0.7, soil[3]); }
-            b.on(-0.26 * rx, cy + ry * 0.965 + high * 0.055, 1, () => { b.dot(0, 0, 5, mix(HUE.orange[1], soil[0], 0.35)); b.dot(0.7, 0.6, 3.9, mix(HUE.orange[2], soil[1], 0.5));
-                b.curve([[4, 1], [2, 4], [-2.6, 2.6], [-2.6, -2], [1.4, -2.6], [2, 1], [-0.6, 1], [-0.4, -0.6]], 0.8, soil[2]);
-                for (let i = 0; i < 9; i++) b.line(Math.cos(i * 0.6 + 2) * 3.6, Math.sin(i * 0.6 + 2) * 3.6, Math.cos(i * 0.6 + 2) * 4.7, Math.sin(i * 0.6 + 2) * 4.7, 0.5, soil[2]); });
-            b.crumbs(9, [stone[0], stone[1], stone[2], stone[3]], 14);
+            b.crumbs(4, soil, 14);
 
             // ── the den at the far rim: grey rocks with mint tops, and the nest between them ──
             const y = b.at(0, -0.93)[1], k = Math.min(0.88, high * 0.0058, rx / 124), at = (x, h) => [x * k, y - h * k], cut = (col, ...p) => b.poly(col, ...p.map(([x, h]) => at(x, h)));
-            // brambles as thick as trees bow over all of it, far back
-            for (const [s, x0, x1, top, w] of [[-1, 0.74, 0.2, 0.0, 5], [1, 0.8, 0.26, -0.01, 5.6], [-1, 0, 0.4, 0.05, 3.4], [1, 0, 0.42, 0.07, 3]]) {
-                const foot = x0 ? x0 * rx : Math.min(66, rx * 0.6), A = [s * foot, rim(foot) + (x0 ? 5 : -3)], B = [s * (foot + 0.1 * rx), high * (top + 0.04)], E = [s * x1 * rx, high * top - 6],
-                    Q = (t) => [0, 1].map((i) => (1 - t) * (1 - t) * A[i] + 2 * t * (1 - t) * B[i] + t * t * E[i]), dark = mix(moss[3], HUE.burble[7], 0.62), lit = mix(moss[2], HUE.burble[6], 0.55);
-                for (let i = 0; i < 26; i++) { const [X, Y] = Q(i / 26), [X1, Y1] = Q((i + 1) / 26), q = w * (1 - i / 34); b.line(X, Y, X1, Y1, q, dark);
-                    if (i % 3 === 1) { const r = Math.atan2(Y1 - Y, X1 - X) + (i % 2 ? 1 : -1) * 1.9; b.poly(dark, [X, Y], [X1, Y1], [X + Math.cos(r) * q * 1.9, Y + Math.sin(r) * q * 1.9]); } }
-                b.curve(Array.from({ length: 12 }, (_, i) => { const [X, Y] = Q(i / 12); return [X - w * 0.2, Y - w * 0.12]; }), w * 0.24, lit); if (x0) { const [X, Y] = Q(s < 0 ? 0.62 : 0.6);
-                    b.lantern(X, Y + 1, 0.7, { hang: s < 0 ? 5 : 8, col: HUE.orange[2] }); }
-            }
             b.glow(0, y - 24 * k, 78 * k, HUE.orange[4], 0.4); b.dusk(0, y + 3, 84 * k, 0.4, 13 * k);
             cut(stone[1], [-78, -8], [-73, 20], [-61, 36], [-46, 41], [-33, 32], [-26, -3]); cut(stone[0], [-73, 20], [-54, 12], [-52, -5], [-78, -8]);
                 cut(stone[2], [-46, 24], [-33, 32], [-26, -3], [-44, -4]); cut(mint[0], [-73, 20], [-61, 36], [-46, 41], [-46, 24], [-54, 14]); cut(mint[1], [-46, 41], [-33, 32], [-46, 24]);
             cut(stone[1], [27, -3], [33, 26], [43, 43], [57, 46], [68, 36], [76, 12], [80, -9]); cut(stone[0], [27, -3], [33, 26], [50, 20], [48, -4]);
                 cut(stone[2], [55, 27], [68, 36], [76, 12], [80, -9], [58, -6]); cut(stone[3], [68, 36], [76, 12], [80, -9], [71, -7], [68, 14]);
                 cut(mint[0], [33, 26], [43, 43], [57, 46], [55, 27], [46, 20]); cut(mint[1], [57, 46], [68, 36], [55, 27]);
-            cut(stone[1], [58, -8], [61, 9], [72, 16], [85, 9], [90, -14]); cut(stone[2], [74, 5], [85, 9], [90, -14], [74, -12]); cut(mint[0], [61, 9], [72, 16], [85, 9], [74, 4]);
-            cut(stone[1], [-94, -15], [-90, 4], [-79, 10], [-68, 4], [-64, -8]); cut(stone[2], [-78, 1], [-68, 4], [-64, -8], [-76, -11]); cut(mint[0], [-90, 4], [-79, 10], [-68, 4], [-78, -1]);
-            for (const [x, h, q] of [[-57, 36, 1.4], [53, 43, 1.3], [-84, 6, 1], [79, 11, 1.1], [-38, 34, 0.9]]) b.tuft(...at(x, h - 2), q * k, [HUE.jade[5], HUE.jade[6]]);
+            for (const [x, h, q] of [[-57, 36, 1.4], [53, 43, 1.3]]) b.tuft(...at(x, h - 2), q * k, [HUE.jade[5], HUE.jade[6]]);
             const vine = (pts, n) => { const P = pts.map((p) => at(...p)); b.curve(P, 1.3 * k, HUE.jade[6]);
                 for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * (P.length - 1), j = Math.min(P.length - 2, Math.floor(t)), X = lerp(P[j][0], P[j + 1][0], t - j),
                 Y = lerp(P[j][1], P[j + 1][1], t - j); b.P('M0 0C.4 -2.4 3 -3 4.6 -2C4 .4 1.6 1 0 0Z', i % 2 ? HUE.jade[5] : HUE.jade[6], X, Y, (i % 2 ? 1 : -1) * 0.8 * k, 0.8 * k); } };
-            vine([[-62, 34], [-60, 18], [-50, 6], [-38, 12]], 6); vine([[-48, 39], [-41, 26], [-34, 20], [-28, 22]], 5); vine([[50, 43], [47, 26], [38, 16], [30, 20]], 6);
+            vine([[-62, 34], [-60, 18], [-50, 6], [-38, 12]], 6);
                 vine([[64, 38], [66, 22], [60, 6], [52, 2]], 6);
 
             // the nest: its far lip, the egg, its front woven of twigs and ribbons
@@ -9316,54 +9035,41 @@
             b.poly('#33200f', ...[-1, -0.9, -0.7, -0.4, 0, 0.4, 0.7, 0.9, 1].map((u) => on(u, 0.04)), ...[1, 0.9, 0.7, 0.4, 0, -0.4, -0.7, -0.9, -1].map((u) => on(u, 1)));
             for (let i = 0; i < 150; i++) { const u = -1 + d() * 1.62, w = 0.26 + d() * 0.3, v = i < 16 ? d() * 0.16 : d(), e = (d() - 0.5) * 0.36, q = clamp(v + e);
                 b.curve([on(u, v), on(Math.min(1, u + w / 2), (v + q) / 2 - 0.05), on(Math.min(1, u + w), q)], (1.1 + d() * 1.2) * k, wood[(u + w / 2 > 0.45 ? 2 : u < -0.3 ? 0 : 1) + (i % 3)]); }
-            // over one bundle of twigs, under the next
-            for (const [v, w, cols, p] of [[0.3, 2.7, [HUE.scarlet[1], HUE.scarlet[2], HUE.scarlet[3]], 0], [0.66, 2.3, [HUE.burble[1], HUE.burble[2], HUE.burble[3]],
-                0.1]]) for (let i = 0; i < 9; i++) {
-                const u0 = -0.97 + p + i * 0.215; if (u0 > 0.84) continue; const P = [0, 0.05, 0.1, 0.15].map((q) => on(u0 + q, v + 0.07 * Math.sin((u0 + q) * 5 + v * 9)));
-                    b.poly(cols[u0 > 0.34 ? 2 : u0 > -0.4 ? 1 : 0], ...P.map(([X, Y], j) => [X, Y - w * k * [0.2, 0.62, 0.62, 0.2][j]]),
-                    ...P.reverse().map(([X, Y], j) => [X, Y + w * k * [0.2, 0.62, 0.62, 0.2][j]]));
-            }
             for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, [X, Y] = at(s * (4 + d() * 26), -3 - d() * 1.5);
                 b.line(X, Y, X + s * (5 + d() * 7) * k, Y + (d() - 0.7) * 3 * k, (0.9 + d() * 0.8) * k, wood[1 + (i % 3)]); }
-            for (const [x, h, q] of [[-33, -3, 1], [33, -4, 1.1], [-12, -6, 0.7], [-58, -7, 0.8], [66, -10, 0.9], [-88, -14, 0.9]]) b.tuft(...at(x, h), q * k, leafy);
+            for (const [x, h, q] of [[-33, -3, 1], [66, -10, 0.9]]) b.tuft(...at(x, h), q * k, leafy);
             for (let i = 0; i < 30; i++) { const s = i % 2 ? 1 : -1, u = s * (0.5 + d() * 0.5), [X, Y] = on(u, d() * 0.5), r = (s > 0 ? 0 : Math.PI) - s * (0.05 + d() * 0.8),
                 l = (6 + d() * 8) * k; b.line(X - Math.cos(r) * 3, Y - Math.sin(r) * 3, X + Math.cos(r) * l, Y + Math.sin(r) * l, (0.8 + d() * 0.7) * k, wood[1 + (i % 3)]); }
-            b.on(...at(-24, 9), k, () => { b.P('M0 0C-5 -5 -9 -3 -8 0C-9 3 -5 4 0 0ZM0 0C5 -5 9 -3 8 0C9 3 5 4 0 0Z', HUE.scarlet[2]);
-                b.P('M-1 0L-5 9L-2.6 8L-1.6 10L1 1ZM1 0L4 10L2 8.6L0 9L0 1Z', HUE.scarlet[3]); b.dot(0, 0, 1.5, HUE.scarlet[4]); });
-            for (const [x, h, r, q, col] of [[-36, 17, -0.9, 0.9, HUE.burble], [36, 18, 0.7, 1, HUE.ocean], [31, 14, 1.3, 0.7, HUE.orange], [-16, 11, -0.3, 0.7, HUE.scarlet]]) feather(...at(x, h),
-                q * k, r, [col[0], col[1], col[2]]);
-            b.on(...at(22, -3), k, () => { b.poly(HUE.orange[0], [-7, 0], [-6, -5], [-3, -3], [-1, -6.4], [2, -3.4], [5, -5], [6.4, 0], [3, 2], [-3, 2]);
-                b.poly(mix(HUE.orange[2], HUE.scarlet[2], 0.4), [1, 2], [2, -3.4], [5, -5], [6.4, 0], [3, 2]); b.dot(-3, -0.6, 1, HUE.scarlet[1]); });
+            feather(...at(36, 18), k, 0.7, [HUE.ocean[0], HUE.ocean[1], HUE.ocean[2]]);
 
-            // ── left: a sunken archway with vines, straw to sleep on, a bowl ──
-            const [ax, ay] = b.at(-0.8, -0.38); b.shadow(ax, ay + 1, 15, 0.3);
-            b.on(ax, ay, Math.min(0.92, rx / 124), () => {
-                b.inside('M-40 -60H40V1Q20 -2 2 2Q-20 4 -40 1Z', () => b.on(0, 0, 1, () => {
-                    b.P('M-15 8V-17C-15 -35 15 -35 15 -17V8H8V-16C8 -26 -8 -26 -8 -16V8Z', stone[1]); b.P('M15 8V-17C15 -26 8 -30.6 0 -30.6V-23.6C5 -23.6 8 -21 8 -16V8Z', stone[2]);
-                        b.P('M-15 -8V-17C-15 -24 -10 -30.6 0 -30.6V-28C-8 -28 -12.4 -23 -12.4 -16V-8Z', stone[0]);
-                    for (const p of [[[-15, -14], [-8, -14]], [[-15, -3], [-8, -3]], [[8, -13], [15, -13]], [[8, -2], [15, -2]], [[-12.6, -23.6], [-7, -19.8]], [[-6, -29.4], [-3.6, -23]],
-                        [[6, -29.4], [3.6, -23]], [[12.6, -23.6], [7, -19.8]]]) b.line(...p[0], ...p[1], 0.8, stone[3], 'butt');
-                    b.poly(stone[0], [-4, -31.6], [4, -31.6], [2.8, -22], [-2.8, -22]); b.poly(stone[2], [1, -31.6], [4, -31.6], [2.8, -22], [0.6, -22]); b.dot(-0.2, -27.4, 1.7, HUE.scarlet[2]);
-                        b.dot(-0.6, -27.8, 0.6, HUE.scarlet[0]); b.P('M-14 -24Q-9 -32 0 -31.6Q-3 -29 -6 -28.6Q-7 -26 -9 -26.4Q-10 -22.6 -14 -24Z', mint[2]);
-                }, { rot: -0.13 }));
-                b.curve([[-11, -25], [-13, -16], [-10, -9], [-13, -1]], 1.2, HUE.jade[6]); b.curve([[6, -31], [10, -22], [8.6, -15]], 1.1, HUE.jade[6]);
-                    b.curve([[-2, -23], [-3, -17], [-1, -13]], 1, HUE.jade[6]);
-                for (const [X, Y, s] of [[-12.6, -20, 1], [-11.8, -13, -1], [-11, -8, 1], [-12, -4, -1], [9, -25, 1], [9.4, -19, -1], [8.6, -15, 1], [-2.6, -18, -1],
-                    [-1.4, -14, 1]]) b.P('M0 0C.4 -2.4 3 -3 4.6 -2C4 .4 1.6 1 0 0Z', s > 0 ? HUE.jade[5] : HUE.jade[4], X, Y, s * 0.9, 0.9);
-                    for (const [X, Y] of [[-13, -10], [8, -21]]) { b.dot(X, Y, 1.3, HUE.scarlet[1]); b.dot(X, Y, 0.5, HUE.orange[1]); }
-            });
-            b.tuft(ax - 13, ay + 3, 1.3, leafy); b.tuft(ax + 12, ay + 3.4, 1.1, leafy);
-            const [sx, sy] = b.at(-0.88, 0.2); b.lantern(sx - 5, sy - 9, 0.74, { post: 11 }); b.shadow(sx, sy + 1, 15); straw(sx, sy, 13);
-                b.P('M-9 -1Q-6 -6 1 -5Q8 -5 9 -1Q4 3 -4 2.4Z', HUE.burble[3], sx + 1, sy - 0.6); b.P('M1 -5Q8 -5 9 -1Q4 3 0 2.6Q3 -1 1 -5Z', HUE.burble[4], sx + 1, sy - 0.6);
-                for (const [X, Y] of [[-4, -1.6], [0, -3.4], [1.4, 0.4]]) b.dot(sx + 1 + X, sy - 0.6 + Y, 0.9, HUE.orange[1], 0.6); b.dot(sx - 7.6, sy - 2.4, 4, HUE.scarlet[1], 2.4, -0.3);
-                b.dot(sx - 8.2, sy - 3, 2.6, HUE.scarlet[0], 1.2, -0.3);
-            const [wx, wy] = b.at(-0.79, 0.44); b.shadow(wx, wy, 7); b.P('M-6 -3.6H6L4.6 1Q0 2.4 -4.6 1Z', HUE.ocean[3], wx, wy); b.P('M2 -3.6H6L4.6 1Q3 1.8 1 1.9Z', HUE.ocean[4], wx, wy);
+            // ── left: a lamp and a bowl with a bone, for whoever keeps them, and in the fuller scenery a sunken archway ──
+            if (b.full) {
+                const [ax, ay] = b.at(-0.83, -0.32); b.dot(ax + 2, ay, 16, 'rgba(12,13,32,.3)', 3.4);
+                b.on(ax, ay, Math.min(0.92, rx / 124), () => {
+                    b.inside('M-40 -60H40V1Q20 -2 2 2Q-20 4 -40 1Z', () => b.on(0, 0, 1, () => {
+                        b.P('M-15 8V-17C-15 -35 15 -35 15 -17V8H8V-16C8 -26 -8 -26 -8 -16V8Z', stone[1]); b.P('M15 8V-17C15 -26 8 -30.6 0 -30.6V-23.6C5 -23.6 8 -21 8 -16V8Z', stone[2]);
+                            b.P('M-15 -8V-17C-15 -24 -10 -30.6 0 -30.6V-28C-8 -28 -12.4 -23 -12.4 -16V-8Z', stone[0]);
+                        for (const p of [[[-15, -14], [-8, -14]], [[-15, -3], [-8, -3]], [[8, -13], [15, -13]], [[8, -2], [15, -2]], [[-12.6, -23.6], [-7, -19.8]], [[-6, -29.4], [-3.6, -23]],
+                            [[6, -29.4], [3.6, -23]], [[12.6, -23.6], [7, -19.8]]]) b.line(...p[0], ...p[1], 0.8, stone[3], 'butt');
+                        b.poly(stone[0], [-4, -31.6], [4, -31.6], [2.8, -22], [-2.8, -22]); b.poly(stone[2], [1, -31.6], [4, -31.6], [2.8, -22], [0.6, -22]); b.dot(-0.2, -27.4, 1.7, HUE.scarlet[2]);
+                            b.dot(-0.6, -27.8, 0.6, HUE.scarlet[0]); b.P('M-14 -24Q-9 -32 0 -31.6Q-3 -29 -6 -28.6Q-7 -26 -9 -26.4Q-10 -22.6 -14 -24Z', mint[2]);
+                    }, { rot: -0.13 }));
+                    b.curve([[-11, -25], [-13, -16], [-10, -9], [-13, -1]], 1.2, HUE.jade[6]); b.curve([[6, -31], [10, -22], [8.6, -15]], 1.1, HUE.jade[6]);
+                        b.curve([[-2, -23], [-3, -17], [-1, -13]], 1, HUE.jade[6]);
+                    for (const [X, Y, s] of [[-12.6, -20, 1], [-11.8, -13, -1], [-11, -8, 1], [-12, -4, -1], [9, -25, 1], [9.4, -19, -1], [8.6, -15, 1], [-2.6, -18, -1],
+                        [-1.4, -14, 1]]) b.P('M0 0C.4 -2.4 3 -3 4.6 -2C4 .4 1.6 1 0 0Z', s > 0 ? HUE.jade[5] : HUE.jade[4], X, Y, s * 0.9, 0.9);
+                        for (const [X, Y] of [[-13, -10], [8, -21]]) { b.dot(X, Y, 1.3, HUE.scarlet[1]); b.dot(X, Y, 0.5, HUE.orange[1]); }
+                });
+                b.tuft(ax - 13, ay + 3, 1.2, leafy);
+            }
+            const [px, py] = b.at(-0.9, 0.24); b.lantern(px, py, 0.8, { post: 12 });
+            const [wx, wy] = b.at(-0.8, 0.32); b.shadow(wx, wy, 7); b.P('M-6 -3.6H6L4.6 1Q0 2.4 -4.6 1Z', HUE.ocean[3], wx, wy); b.P('M2 -3.6H6L4.6 1Q3 1.8 1 1.9Z', HUE.ocean[4], wx, wy);
                 b.dot(wx, wy - 3.6, 6, HUE.ocean[2], 1.7); b.dot(wx, wy - 3.5, 4.9, HUE.orange[7], 1.2);
                 for (const [X, r] of [[-2.4, 1.4], [0.2, 1.8], [2.6, 1.3]]) b.dot(wx + X, wy - 4.3, r, HUE.orange[6], r * 0.8);
                 b.on(wx + 1, wy - 5.8, 0.8, () => { b.line(-3, 0, 3, 0, 1.4, HUE.grey[0]); for (const s of [-1, 1]) { b.dot(s * 3.4, -0.8, 1, HUE.grey[0]); b.dot(s * 3.4, 0.8, 1, HUE.grey[1]); } },
                 { rot: -0.5 });
 
-            // ── right: the golden cage that could not hold them, and a second one on its side ──
+            // ── right: the golden cage that could not hold them ──
             const cage = (x, yy, q, rot, open) => b.on(x, yy, q, () => {
                 const bar = (X, col, w = 1) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(X, -2); c.lineTo(X, -17);
                     c.quadraticCurveTo(X, -26, X * 0.1, -30); c.stroke(); };
@@ -9378,33 +9084,19 @@
                 if (open) b.on(-12, -2, 1, () => { b.poly(veil(HUE.orange[1], 0.14), [0, 0], [-9, 3.4], [-9, -11], [0, -14.6]);
                     for (const p of [[0, 0, -9, 3.4], [-9, 3.4, -9, -11], [-9, -11, 0, -14.6], [-3, 1.1, -3, -13.4], [-6, 2.2, -6, -12.2]]) b.line(...p, 1.1, gold[1]); b.dot(-8, -4, 1, gold[0]); });
             }, { rot });
-            const [gx, gy] = b.at(0.81, -0.37); b.glow(gx, gy - 12, 26, HUE.orange[3], 0.26); b.shadow(gx, gy, 16, 0.34); cage(gx, gy, 1.04, 0.05, true); b.tuft(gx + 12, gy + 3, 1.2, leafy);
-                b.tuft(gx - 11, gy + 4, 0.9, leafy);
-            const [tx, ty] = b.at(0.9, 0.06); b.shadow(tx - 2, ty + 1, 13); cage(tx + 9, ty - 5, 0.6, -1.5, false);
-            // near the front on the right: loot, a lantern, an antler somebody hangs a hat on
-            const [lx, ly] = b.at(0.86, 0.4); b.lantern(lx, ly - 4, 0.74, { post: 11 }); b.icon('items', 'chimerical_chest', lx - 9, ly - 1, 13);
-                b.icon('items', 'jackalope_antler', lx + 6, ly - 1, 9.6, { rot: 0.2 });
-            const [ox, oy] = b.at(0.6, 0.83); b.icon('items', 'griffin_talon', ox, oy - 2, 7, { rot: 1.1 }); b.shroom(ox + 7, oy - 2, 0.62, [HUE.scarlet[2], HUE.scarlet[4]], true);
-                b.shroom(ox + 11.4, oy - 4, 0.42, [HUE.scarlet[1], HUE.scarlet[3]]);
-            for (const [x, z, col] of [[-0.62, 0.8, HUE.scarlet[1]], [-0.55, 0.85, HUE.orange[1]], [-0.6, 0.86, HUE.burble[1]], [0.24, 0.97, HUE.scarlet[1]], [0.3, 0.955, HUE.orange[1]],
-                [-0.98, -0.1, HUE.burble[1]], [0.965, 0.2, HUE.scarlet[1]]]) b.flower(...b.at(x, z), 0.95, col);
-                for (const [x, z, q] of [[-0.68, 0.76, 1], [-0.3, 0.97, 0.9], [0.36, 0.95, 1], [0.72, 0.72, 0.9], [-0.97, -0.02, 1], [-0.95, 0.32, 1], [0.99, -0.12, 0.9]]) b.tuft(...b.at(x, z), q,
-                leafy);
-            feather(...b.at(-0.16, 0.95), 0.7, 1.9, [HUE.burble[0], HUE.burble[1], HUE.burble[2]]); feather(...b.at(0.1, -0.7), 0.6, -1.7, [HUE.orange[0], HUE.orange[1], HUE.orange[2]]);
+            const [gx, gy] = b.at(0.81, -0.37); b.glow(gx, gy - 12, 26, HUE.orange[3], 0.26); b.dot(gx + 1, gy, 15.4, 'rgba(12,13,32,.34)', 4.6); cage(gx, gy, 1.04, 0.05, true);
+            // near the front on the right: loot, and mushrooms at the rim
+            if (b.full) { const [lx, ly] = b.at(0.84, 0.36), [ox, oy] = b.at(0.6, 0.78); b.shadow(lx, ly + 4, 7); b.icon('items', 'chimerical_chest', lx, ly - 1, 14);
+                b.shroom(ox, oy, 0.9, [HUE.scarlet[2], HUE.scarlet[4]], true); b.shroom(ox + 6.4, oy - 1.4, 0.6, [HUE.scarlet[1], HUE.scarlet[3]]); }
         },
         live(c, t, q, b, m) {
             // whatever is in there looks out, and blinks
             const e = b.marks.eyes, S = m.S; if (e) { const wink = t % 5200 < 150, k = e[2]; for (const [x, y] of [e[0], e[1]]) { c.globalAlpha = 0.12 + 0.12 * Math.sin(t * 0.0016);
                 m.stamp(c, S.dot, x, y, 6 * k, 0, HUE.orange[2]); if (wink) { c.globalAlpha = 1; m.stamp(c, S.dot, x, y, 4.4 * k, 0, '#20101f', 0.66); } } }
-            for (let i = 0; i < 6; i++) { // feathers come down, rocking
+            for (let i = 0; i < (b.full ? 5 : 3); i++) { // feathers come down, rocking
                 const f = (t * 0.00004 * (1 + (i % 3) * 0.3) + m.spread(i, 0, 1)) % 1, w = Math.sin(t * 0.0011 + i * 2); c.globalAlpha = Math.sin(f * Math.PI) * 0.85;
                     m.stamp(c, S.leaf, b.cx + m.spread(i * 5 + 1, -0.92, 0.92) * b.rx + w * 6, b.cy - b.ry * 1.2 + f * b.ry * 1.9, 2.8, w * 0.7, [HUE.scarlet[1], HUE.burble[1], HUE.orange[1]][i % 3],
                     0.6);
-            }
-            c.globalAlpha = 1; for (let i = 0; i < 4; i++) { // butterflies
-                const s = i % 2 ? 1 : -1, x = b.cx + s * b.rx * (0.83 + 0.09 * Math.sin(t * 0.0005 + i * 2)), y = b.cy + b.ry * [0.36, -0.75, -0.6, 0.62][i] + Math.sin(t * 0.0013 + i) * 5 - 6,
-                    w = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.009 + i)), col = [HUE.burble[1], HUE.orange[1], HUE.scarlet[1], HUE.ocean[1]][i];
-                for (const r of [-1, 1]) m.stamp(c, S.leaf, x + r * w * 1.2, y - 0.5, 1.7 * w + 0.3, r * 0.7 * -1, col, 1.1); m.stamp(c, S.leaf, x, y, 1.3, 1.5, HUE.night[2], 0.4);
             }
             m.clear(c);
         }
@@ -9419,29 +9111,12 @@
             }
         },
         paint(b) {
-            const { burble: v, space: s, orange: g, night: n, coral: f, jade: j, ocean: ice } = HUE;
+            const { burble: v, orange: g, night: n, coral: f, jade: j, ocean: ice } = HUE;
             const obsidian = [v[4], v[5], v[6], v[8]];
-            const claw = (u, z, rot, k) => b.on(...b.at(u, z), k, () => {
-                for (const x of [-5, 0, 5]) {
-                    const scar = 'M-8 5Q-4 -2 9 -8Q-3 0 -8 5';
-                    b.P(scar, veil(v[1], 0.42), x, x * 0.33 + 0.81); b.P(scar, veil(v[8], 0.64), x, x * 0.33);
-                }
-            }, { rot });
             b.isle({
-                top: [v[3], v[4], v[6]], side: obsidian, look: 'rock', depth: 19, cuts: 14, under: g[4],
-                paint() {
-                    claw(-0.81, 0.31, -0.2, 1.07); claw(0.05, 0.23, 0.21, 1.22); claw(0.56, 0.73, 0, 0.71); claw(0.86, -0.16, 1.9, 0.9);
-                    // Plates like the scales on the elder's tail
-                    const d = b.dice(142);
-                    for (let i = 0; i < 47; i++) {
-                        const x = d() * 2 - 1, z = d() * 2 - 1;
-                        if (x * x + z * z < 0.41) continue;
-                        b.P('M-6 0Q0 -5 6 0L1 3Z', veil(v[7], 0.16), ...b.at(x, z), 0.5 + d() * 0.85);
-                    }
-                }
+                top: b.evening([v[3], v[4], v[6]], n[3], 0.34), side: obsidian, look: 'rock', depth: 19, cuts: 14, under: g[4]
             });
-            b.crumbs(10, obsidian, 17);
-            for (const u of [-0.51, 0.01, 0.45]) b.crystal(...b.at(u, Math.sqrt(1 - u * u) + 0.104), 0.37, [g[0], g[3], g[6]]);
+            b.crumbs(4, obsidian, 17);
             const y = b.at(0, -0.87)[1], k = Math.min((y - 13) / 41, b.rx / 123, 1.14);
             const spine = (x, h, rot, size) => b.on(x, h, size, () => {
                 b.P('M-6 2Q-3 -6 4 -12Q3 -5 6 2Z', g[4]); b.P('M-6 2Q-3 -6 4 -12L-2 1Z', g[2]);
@@ -9496,22 +9171,23 @@
                 ['M-39 -7Q-33 -16 -24 -20L-25 -8Z', n[5]],
                 ['M-61 -16Q-43 -35 -20 -23Q-40 -31 -61 -16Z', g[5]]
             ].map(([path, col]) => [new Path2D(path), col]);
-            // Outcrops, gold coins and a lost crown
-            for (const [u, z, size] of [[-0.79, -0.49, 1.42], [-0.865, -0.26, 0.94], [0.84, -0.38, 1.28], [0.94, 0.17, 0.78], [0.69, 0.65, 0.67]]) {
-                const [x, h] = b.at(u, z), scale = size * b.deep(z);
-                b.dot(x, h - 1.1 * scale, 6.6 * scale, obsidian[3], 2.2 * scale);
-                b.rock(x, h, scale, obsidian, Math.round(15 + z * 19));
-            }
+            /** A boulder that lies on the ground with all of its foot */
+            const boulder = (x, y, k, cols, seed) => {
+                b.dot(x + 1.6 * k, y - 0.6 * k, 9.6 * k, 'rgba(12,13,32,.36)', 2.9 * k);
+                b.inside((q) => { q.rect(x - 12 * k, y - 24 * k, 24 * k, 23 * k); q.moveTo(x + 8.4 * k, y - k); q.ellipse(x, y - k, 8.4 * k, 1.9 * k, 0, 0, TAU); }, () => b.rock(x, y + 2.8 * k, k, cols, seed));
+            };
+            // The hoard, and in the fuller scenery a second heap with a lost crown
+            if (b.full) { boulder(...b.at(-0.8, -0.46), 1.3, obsidian, 6); boulder(...b.at(0.85, -0.4), 1.2, obsidian, 14); }
             const d = b.dice(47);
             b.marks.coins = [];
-            for (const [u, z, size] of [[-0.855, -0.02, 0.83], [0.83, 0.39, 0.64], [0.17, 0.91, 1.06]]) {
+            for (const [u, z, size] of b.full ? [[-0.85, 0.02, 0.9], [0.8, 0.42, 1]] : [[-0.85, 0.02, 0.9]]) {
                 const [x, h] = b.at(u, z);
                 b.light(x, h - 4, 23, g[4], 0.55); b.marks.coins.push([x, h - 6]);
                 b.on(x, h, size, () => {
                     b.dot(0, 0, 15, veil(n[7], 0.35), 3.1);
                     for (let i = 0; i < 9; i++) {
-                        const a = (i % 5 - 2) * 5.1 + d() * 2, H = Math.round((12 - Math.abs(a)) * (0.22 + 0.62 * d()));
-                        const dy = i < 5 ? -2 : 0.8;
+                        const a = (i % 5 - 2) * 4.5 + d() * 1.6, H = Math.round((12 - Math.abs(a)) * (0.22 + 0.62 * d()));
+                        const dy = i < 5 ? -1.5 : 0.8;
                         for (let l = 0; l <= H; l++) {
                             b.dot(a, dy - l, 3, g[5 + 2 * (l % 2)], 1); b.dot(a - 0.6, dy - l - 0.3, 2.4, g[3], 0.85);
                         }
@@ -9521,17 +9197,17 @@
                     b.P('M3 1L4 -1H6L7 1L5 3Z', f[4]); b.dot(4.4, 0, 0.75, f[1]);
                 });
             }
-            const [tx, ty] = b.at(0.165, 0.91);
-            b.on(tx, ty - 3.8, 0.89, () => {
-                b.P('M-6 0L-8 -8L-3 -4L0 -10L3 -4L8 -8L6 0Z', g[4]);
-                b.P('M-6 0L-8 -8L-3 -4L0 -10V0Z', g[2]);
-                b.rect(-6, -2, 12, 2.4, g[5], 0.7); b.P('M-2 -3L0 -6L2 -3L0 -1Z', HUE.scarlet[4]);
-            }, { rot: 0.25 });
-            b.lantern(...b.at(-0.37, 0.88), 0.74, { post: 8 });
-            b.crystal(...b.at(-0.87, -0.246), 0.52, [g[1], g[4], f[4]]);
-            b.crystal(...b.at(0.9, -0.22), 0.46, [ice[0], ice[2], s[5]]);
+            if (b.full) {
+                const [tx, ty] = b.at(0.79, 0.41);
+                b.on(tx, ty - 8.4, 0.89, () => {
+                    b.P('M-6 0L-8 -8L-3 -4L0 -10L3 -4L8 -8L6 0Z', g[4]);
+                    b.P('M-6 0L-8 -8L-3 -4L0 -10V0Z', g[2]);
+                    b.rect(-6, -2, 12, 2.4, g[5], 0.7); b.P('M-2 -3L0 -6L2 -3L0 -1Z', HUE.scarlet[4]);
+                }, { rot: 0.25 });
+                b.lantern(...b.at(-0.2, 0.87), 0.74, { post: 8 });
+            }
             // A nest of twigs and three unhatched dragons
-            b.on(...b.at(-0.19, 0.92), Math.min(1, b.rx / 124), () => {
+            b.on(...b.at(-0.03, 0.9), Math.min(1, b.rx / 124), () => {
                 b.dot(0, 0, 17, veil(n[7], 0.35), 3.2); b.dot(0, -4, 17, g[8], 5);
                 for (const [x, h, col, rot] of [[0, -6, ice, -0.1], [-8, -3, j, -0.38], [8, -2, f, 0.32]]) b.on(x, h, 1, () => {
                     b.solid('M0 0C-10 0 -5 -15 0 -15C5 -15 10 0 0 0', col[2], 'M0 -16Q7 -3 -6 -2V1H8V-15Z', col[4]);
@@ -9562,44 +9238,38 @@
     // The night optician
     Slices.add('combat/planet_of_the_eyes', {
         sky: {
-            glow: HUE.space[6], haze: [HUE.scarlet[4], HUE.ocean[4]], band: HUE.burble[2], seed: 51, stars: 102, tilt: 0.09,
+            glow: HUE.space[6], haze: [HUE.scarlet[4], HUE.ocean[4]], band: HUE.burble[2], stars: 32, seed: 51, tilt: 0.09,
             paint(b) {
-                const x = b.rx * 0.79, y = b.high * 0.14;
-                b.glow(x, y, 27, HUE.ocean[2], 0.45);
-                b.icon('actions', 'planet_of_the_eyes', x, y, Math.min(33, b.rx * 0.33), { rot: 0.14 });
+                if (b.full) {
+                    const x = b.rx * 0.79, y = b.high * 0.135;
+                    b.glow(x, y, 27, HUE.ocean[2], 0.45);
+                    b.icon('actions', 'planet_of_the_eyes', x, y, Math.min(24, b.rx * 0.23), { rot: 0.14 });
+                }
             }
         },
         paint(b) {
-            const { grey: G, ocean: B, space: S, scarlet: R, orange: O, night: N } = HUE;
-            const k = Math.min(1, b.rx / 119, b.high / 173), y = b.at(0, -0.87)[1], d = b.dice(25);
-            const white = mix(G[0], B[0], 0.3), iris = b.hard ? R : B, lash = mix(N[5], B[7], 0.45);
-            // Capillaries fork around a ghost of the iris on the floor
+            const { grey: G, ocean: B, space: S, orange: O, night: N } = HUE;
+            const y = b.at(0, -0.91)[1], k = Math.min(1, b.rx / 126, (y - b.high * 0.075) / 47);
+            const white = mix(G[0], B[0], 0.3);
+            // A muted echo of the iris
             b.isle({
-                top: b.evening([white, mix(B[0], S[1], 0.35), mix(S[2], B[3], 0.55)], HUE.space[7], 0.36), side: [B[2], B[4], B[6], S[7]],
+                top: b.evening([S[2], mix(B[3], S[3], 0.68), S[5]], S[8], 0.42), side: [B[4], B[5], B[6], S[7]],
                 depth: b.high * 0.104, under: S[3], lip: 2.3, seed: 55,
                 paint() {
                     b.on(0, b.cy, 1, () => {
                         b.c.scale(b.rx / 100, b.ry / 50);
                         b.dot(0, 0, 42, veil(B[4], 0.08), 23);
                         b.dot(0, 0, 23, veil(B[6], 0.09), 12.8);
-                        for (let i = 0; i < 18; i++) {
-                            const a = TAU * i / 18, X = Math.cos(a), Y = Math.sin(a);
-                            b.line(X * 26, Y * 14, X * 38, Y * 21, 1.7, veil(G[0], 0.24));
-                        }
-                        for (let i = 0; i < 19; i++) {
-                            const a = (i + d() * 0.54) * TAU / 19;
-                            const pos = (r, t) => [Math.cos(a + t) * r, Math.sin(a + t) * r * 0.5];
-                            const turn = i % 2 ? 1 : -1, end = 52 + d() * 21;
-                            b.curve([pos(103, 0), pos(91, 0.06 * turn), pos(84, -0.02), pos(79, 0.045), pos(73, 0.03)], 0.94, veil(R[3], 0.52));
-                            b.curve([pos(83, 0.01), pos(79, -0.06), pos(80, -0.12), pos(71, -0.16)], 0.48, veil(R[3], 0.38));
-                            b.curve([pos(73, 0.03), pos(67, 0.025), pos(end + 3, 0.14), pos(end, 0.09)], 0.53, veil(R[3], 0.28));
+                        for (let i = 0; i < 12; i++) {
+                            const a = TAU * i / 12, X = Math.cos(a), Y = Math.sin(a);
+                            b.line(X * 26, Y * 14, X * 38, Y * 21, 1.7, veil(G[0], 0.1));
                         }
                     });
                 }
             });
             // Soft blue socket with a fringe of lashes
             b.marks.watch = [0, y - k * 15, k];
-            b.shadow(0, y + 1, 28 * k, 0.15);
+            b.dot(0, y + 3 * k, 34 * k, veil(N[7], 0.22), 6 * k);
             b.on(0, y - k * 15, k, () => {
                 for (let i = -4; i <= 4; i++) {
                     const a = i * 0.32;
@@ -9616,64 +9286,36 @@
                     b.dot(s * 29, 14, 3.7, S[3], 1.3); b.dot(s * 34, 15, 1.4, S[4], 0.76);
                 }
             });
-            // Clumps of eyelash grass
-            function fringe(x, z, size) {
-                const [X, Y] = b.at(x, z), s = k * size;
-                b.shadow(X, Y, 9 * s, 0.19);
-                b.on(X, Y, s, () => {
-                    for (let i = -2; i <= 2; i++) {
-                        const h = 0.62 + d() * 0.55;
-                        b.P('M-1 0Q-1 -10 -6 -13Q1 -11 1 0Z', i % 2 ? S[6] : lash, i * 2.4, 0, i > 0 ? -1 : 1, h, i * 0.18);
+            // The reading lamp at the edge of the testing station
+            const [lx, ly] = b.at(-0.89, 0.04);
+            b.lantern(lx, ly, 1.02, { post: 9 });
+            if (b.full) {
+                // The chart has a rear brace behind the two front feet.
+                const [tx, ty] = b.at(0.79, 0.47), size = Math.min(1, b.rx / 134);
+                b.shadow(tx, ty, 10 * size);
+                b.on(tx, ty, size, () => {
+                    b.line(0, -21, 0, -3, 2, O[8]);
+                    for (const i of [-1, 1]) b.line(0, -24, i * 7, 0, 1.9, O[8]);
+                    b.rect(-9, -25, 18, 21, O[6], 1.5);
+                    b.rect(-8, -24, 16, 18.5, white, 0.8);
+                    for (const [x, h, s, a] of [[0, -19.6, 1.4, 0], [-3, -14, 0.85, 1.57], [3, -14, 0.85, -1.57], [-5, -9.4, 0.6, 0], [0, -9.4, 0.6, 3.14], [5, -9.4, 0.6, 1.57]]) {
+                        b.P('M-2 -2H2V-1H-1V-.5H2V.5H-1V1H2V2H-2Z', N[4], x, h, s, s, a);
                     }
-                    b.dot(0, 0.4, 7, S[5], 1.8);
+                });
+                // Both lenses lie flat, with the arms folded under them.
+                const [gx, gy] = b.at(0.02, 0.834);
+                b.shadow(gx, gy + 0.6, 15, 0.22);
+                b.on(gx, gy, b.deep(0.834), () => {
+                    for (const i of [-1, 1]) b.line(i * 14, 0, -i * 5, -2, 1.3, O[7]);
+                    for (const i of [-1, 1]) {
+                        b.dot(i * 8, 1, 6.8, O[7], 4.1);
+                        b.dot(i * 8, 0, 6.8, O[3], 4.1);
+                        b.dot(i * 8, 0, 5.6, B[1], 3.2);
+                        b.line(i * 8 - 3, 1, i * 8, -2, 1.3, G[0]);
+                    }
+                    b.curve([[-2, 0], [0, -2], [2, 0]], 1.5, O[4]);
                 });
             }
-            // Sentinels on bendy stems
-            b.marks.scouts = [];
-            function scout(x, z, size, height, lean) {
-                const [X, Y] = b.at(x, z), s = k * size, ax = X + k * lean, ay = Y - k * height;
-                b.shadow(X, Y, s * 10, 0.22);
-                const pts = [[X, Y - s], [X + 7 * k, Y - height * k * 0.37], [ax - 5 * k, ay + 8 * k], [ax, ay]];
-                b.curve(pts, s * 6, S[5]); b.curve(pts.map(([a, h]) => [a - 1.2 * s, h]), 3.4 * s, B[2]);
-                b.on(ax, ay, s, () => {
-                    for (const i of [-1, 0, 1]) b.P('M-1 -6L-3 -15Q2 -11 2 -6Z', B[6], 0, 0, 1, 1, i * 0.65);
-                    b.dot(0, 0, 10.5, S[2]); b.dot(-1, -1, 9.6, white);
-                    b.P('M-11 0C-10 -16 10 -16 11 0Q0 -16 -11 0', B[6]);
-                    b.dot(x > 0 ? -2 : 2, 0, 6.7, iris[4]);
-                });
-                b.marks.scouts.push([ax + (x > 0 ? -2 : 2) * s, ay, s]);
-            }
-            scout(-0.49, -0.77, 0.96, 26, 4); scout(0.49, -0.77, 0.75, 17, 4);
-            scout(-0.89, -0.28, 0.8, 23, 5); scout(0.88, -0.22, 1, 28, -3); scout(0.92, 0.25, 0.61, 12, -2);
-            for (const p of [[-0.49, -0.77, 0.66], [0.48, -0.77, 0.54], [0.87, -0.24, 0.69], [-0.9, -0.28, 0.54], [0.8, 0.5, 0.9], [0.33, 0.89, 0.48], [-0.47, 0.83, 0.55]]) fringe(...p);
-            // The test chart, eye drops and a reading light
-            const [tx, ty] = b.at(-0.88, b.small ? 0.12 : 0.24);
-            b.shadow(tx, ty, 10 * k);
-            b.on(tx, ty, k, () => {
-                for (const i of [-1, 1]) b.line(0, -24, i * 7, 0, 1.9, O[8]);
-                b.rect(-9, -25, 18, 21, O[6], 1.5);
-                b.rect(-8, -24, 16, 18.5, white, 0.8);
-                for (const [x, h, s, a] of [[0, -19.6, 1.4, 0], [-3, -14, 0.85, 1.57], [3, -14, 0.85, -1.57], [-5, -9.4, 0.6, 0], [0, -9.4, 0.6, 3.14], [5, -9.4, 0.6, 1.57]]) {
-                    b.P('M-2 -2H2V-1H-1V-.5H2V.5H-1V1H2V2H-2Z', N[4], x, h, s, s, a);
-                }
-            });
-            b.lantern(...b.at(-0.8, 0.44), k, { post: 6 * k });
-            b.jar(tx - 8 * k, ty + 3 * k, 4.5 * k, 7 * k, R[2], B[6]);
-            b.rect(tx - 6.5 * k, ty - 7 * k, 1.5 * k, 3 * k, B[6], 0.7 * k);
-            b.light(tx, ty - 2 * k, 19 * k, O[3], 0.38);
-            // Someone has left their spectacles behind
-            const [gx, gy] = b.at(-0.14, 0.89);
-            b.shadow(gx, gy + k, 14 * k, 0.12);
-            b.on(gx, gy, k, () => {
-                for (const i of [-1, 1]) {
-                    b.line(i * 14, 0, i * 11, -6, 1.2, O[7]);
-                    b.dot(i * 8, 1, 6.8, O[7], 4.1);
-                    b.dot(i * 8, 0, 6.8, O[3], 4.1);
-                    b.dot(i * 8, 0, 5.6, B[1], 3.2);
-                    b.line(i * 8 - 3, 1, i * 8, -2, 1.3, G[0]);
-                }
-                b.curve([[-2, 0], [0, -2], [2, 0]], 1.5, O[4]);
-            }, { rot: -0.12 });
         },
         live(c, t, q, b, m) {
             const [x, y, k] = b.marks.watch, { ocean: B, grey: G, scarlet: R } = HUE, iris = b.hard ? R : B;
@@ -9700,10 +9342,6 @@
             c.strokeStyle = iris[2]; c.lineWidth = 1; c.stroke();
             oval(0, 0, 8, B[8]); oval(-8, -7, 3, G[0], 4.5, 0.53); oval(-4, -2, 1.3, G[0]);
             c.restore();
-            for (const [X, Y, s] of b.marks.scouts) {
-                const u = X + dx * s * 0.36, v = Y + dy * s * 0.52;
-                oval(u, v, 3.7 * s, B[8]); oval(u - 2 * s, v - 2 * s, 1.4 * s, G[0]);
-            }
             m.clear(c);
         }
     });
@@ -9732,8 +9370,7 @@
                         rows.push([y, y + h]); y += h; }
                     rows.forEach(([y0, y1], r) => { for (let i = -7; i < 7; i++) if ((i + r) % 2 === 0) { const a = lane(y0) * W, e = lane(y1) * W, n = d();
                         b.poly(veil(n > 0.8 ? mix(tile[0], HUE.burble[2], 0.3) : tile[0], 0.62), [cx + i * a, y0], [cx + (i + 1) * a, y0], [cx + (i + 1) * e, y1], [cx + i * e, y1]);
-                        if (n < 0.12) b.curve([[cx + (i + 0.2) * a, y0 + (y1 - y0) * 0.2], [cx + (i + 0.5) * a, y0 + (y1 - y0) * 0.4], [cx + (i + 0.6) * a, y0 + (y1 - y0) * 0.8]], 0.5,
-                        veil(tile[2], 0.6)); } });
+                    } });
                     b.dusk(cx, cy + ry * 1.1, rx * 1.1, 0.34, ry * 0.7, HUE.space[8]); b.glow(cx, cy - ry * 0.85, rx * 0.6, HUE.orange[4], 0.36, ry * 0.5);
                     for (const [q, w, a] of [[0.965, 1.5, 0.5], [0.93, 0.5, 0.4]]) { c.strokeStyle = veil(gold[2], a); c.lineWidth = w; c.beginPath(); c.ellipse(cx, cy, rx * q, ry * q, 0, 0, TAU);
                         c.stroke(); }
@@ -9743,24 +9380,26 @@
                         [cx + w * lane(y1), y1], [cx - w * lane(y1), y1]);
                 }
             });
-            // its side is a wall: courses of stone, arrow slits with light in them
-            const edge = (x) => cy + ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2)); for (let j = 0; j < 3; j++) for (let i = -9; i < 9; i++) {
-                const w = rx * 0.094, x = (i + (j % 2) * 0.5) * w, h = 4.6; if (Math.abs(x) > rx * (0.8 - j * 0.09) || Math.abs(x + w) > rx * (0.82 - j * 0.09)) continue;
-                const s = x < -rx * 0.3 ? 0 : x < rx * 0.36 ? 1 : 2, e = 0.45; b.poly(mix(stone[1 + s], violet[3], d() * 0.24 + (j === 2 ? 0.1 : 0)), [x + e, edge(x + e) + 1.4 + j * h + e],
+            // its side is a wall: courses of stone, in the fuller scenery two arrow slits with light in them
+            const edge = (x) => cy + ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2)); for (let j = 0; j < 2; j++) for (let i = -9; i < 9; i++) {
+                const w = rx * 0.094, x = (i + (j % 2) * 0.5) * w, h = 4.6; if (Math.abs(x) > rx * (0.78 - j * 0.2) || Math.abs(x + w) > rx * (0.78 - j * 0.2)) continue;
+                const s = x < -rx * 0.3 ? 0 : x < rx * 0.36 ? 1 : 2, e = 0.45; b.poly(mix(stone[1 + s], violet[3], d() * 0.24 + (j ? 0.1 : 0)), [x + e, edge(x + e) + 1.4 + j * h + e],
                 [x + w - e, edge(x + w - e) + 1.4 + j * h + e], [x + w - e, edge(x + w - e) + (j + 1) * h + 1.4], [x + e, edge(x + e) + (j + 1) * h + 1.4]); }
-            for (const x of [-0.56, -0.3, 0.38, 0.6]) { const X = x * rx, Y = edge(X) + 9; b.glow(X, Y, 9, HUE.orange[3], 0.5); b.rect(X - 1.7, Y - 4.4, 3.4, 8, stone[4], 1.7);
+            if (b.full) for (const x of [-0.46, 0.48]) { const X = x * rx, Y = edge(X) + 6.4; b.glow(X, Y, 9, HUE.orange[3], 0.5); b.rect(X - 1.7, Y - 4.4, 3.4, 8, stone[4], 1.7);
                 b.rect(X - 1, Y - 3.6, 2, 6.6, HUE.orange[2], 1); }
             // and the carpet hangs over it
-            const q1 = lane(cy + ry), cw = 14 * q1, Y1 = cy + ry - 0.4, hang = high * 0.082;
-                b.poly(veil('#0b0d20', 0.3), [cx - cw + 1.4, Y1 + 1], [cx + cw + 1.6, Y1 + 1], [cx + cw + 1.6, Y1 + hang - 1], [cx + 1.6, Y1 + hang + 6.4], [cx - cw + 1.6, Y1 + hang - 1]);
-                b.poly(red[1], [cx - cw, Y1 - 1.8], [cx + cw, Y1 - 1.8], [cx + cw, Y1 + hang - 3], [cx, Y1 + hang + 4.4], [cx - cw, Y1 + hang - 3]);
-                b.poly(red[0], [cx - cw, Y1 - 1.8], [cx + cw, Y1 - 1.8], [cx + cw, Y1 - 0.4], [cx - cw, Y1 - 0.4]);
-                b.poly(red[2], [cx + cw * 0.3, Y1 - 0.4], [cx + cw, Y1 - 0.4], [cx + cw, Y1 + hang - 3], [cx + cw * 0.3, Y1 + hang + 2.2]);
-                b.curve([[cx - cw + 1.5, Y1 + 0.4], [cx - cw + 1.5, Y1 + hang - 4.4], [cx - cw + 1.5, Y1 + hang - 4.4]], 0.7, gold[1]);
-                b.curve([[cx + cw - 1.5, Y1 + 0.4], [cx + cw - 1.5, Y1 + hang - 4.4], [cx + cw - 1.5, Y1 + hang - 4.4]], 0.7, gold[2]);
-            b.curve([[cx - cw, Y1 + hang - 3], [cx - cw, Y1 + hang - 3], [cx, Y1 + hang + 4.4], [cx, Y1 + hang + 4.4], [cx + cw, Y1 + hang - 3], [cx + cw, Y1 + hang - 3]], 1.1, gold[1]);
-                b.P(CROWN, gold[1], cx, Y1 + hang * 0.5, 0.95); b.rect(cx - 4.7, Y1 + hang * 0.5 + 3.9, 9.4, 1.3, gold[1], 0.4);
-            b.crumbs(6, [stone[1], stone[2], stone[3], stone[4]], 40);
+            if (b.full) {
+                const q1 = lane(cy + ry), cw = 14 * q1, Y1 = cy + ry - 0.4, hang = high * 0.082;
+                    b.poly(veil('#0b0d20', 0.3), [cx - cw + 1.4, Y1 + 1], [cx + cw + 1.6, Y1 + 1], [cx + cw + 1.6, Y1 + hang - 1], [cx + 1.6, Y1 + hang + 6.4], [cx - cw + 1.6, Y1 + hang - 1]);
+                    const [r0, r1, r2] = red.map((v) => mix(v, tile[2], 0.3)); b.poly(r1, [cx - cw, Y1 - 1.8], [cx + cw, Y1 - 1.8], [cx + cw, Y1 + hang - 3], [cx, Y1 + hang + 4.4], [cx - cw, Y1 + hang - 3]);
+                    b.poly(r0, [cx - cw, Y1 - 1.8], [cx + cw, Y1 - 1.8], [cx + cw, Y1 - 0.4], [cx - cw, Y1 - 0.4]);
+                    b.poly(r2, [cx + cw * 0.3, Y1 - 0.4], [cx + cw, Y1 - 0.4], [cx + cw, Y1 + hang - 3], [cx + cw * 0.3, Y1 + hang + 2.2]);
+                    b.curve([[cx - cw + 1.5, Y1 + 0.4], [cx - cw + 1.5, Y1 + hang - 4.4], [cx - cw + 1.5, Y1 + hang - 4.4]], 0.7, gold[1]);
+                    b.curve([[cx + cw - 1.5, Y1 + 0.4], [cx + cw - 1.5, Y1 + hang - 4.4], [cx + cw - 1.5, Y1 + hang - 4.4]], 0.7, gold[2]);
+                b.curve([[cx - cw, Y1 + hang - 3], [cx - cw, Y1 + hang - 3], [cx, Y1 + hang + 4.4], [cx, Y1 + hang + 4.4], [cx + cw, Y1 + hang - 3], [cx + cw, Y1 + hang - 3]], 1.1, gold[1]);
+                    b.P(CROWN, gold[1], cx, Y1 + hang * 0.5, 0.95); b.rect(cx - 4.7, Y1 + hang * 0.5 + 3.9, 9.4, 1.3, gold[1], 0.4);
+            }
+            b.crumbs(4, [stone[1], stone[2], stone[3], stone[4]], 40);
 
             // ── chessmen ──
             const white = [HUE.grey[0], mix(HUE.grey[1], HUE.space[1], 0.35), mix(HUE.grey[2], HUE.space[2], 0.5), mix(HUE.grey[3], HUE.space[3], 0.5)],
@@ -9785,7 +9424,6 @@
                     for (const [X, Y] of [[-5.4, -6.4], [0, -7.6], [5.4, -6.4]]) b.dot(X, H + Y, 1.1, gold[1]); }
                 if (kind === 'king') { turn(`M-2.6 ${H + 0.6}L-4.6 ${H - 5}Q0 ${H - 8} 4.6 ${H - 5}L2.6 ${H + 0.6}Z`); b.rect(-0.8, H - 12, 1.6, 6, gold[1], 0.4);
                     b.rect(-2.4, H - 10.4, 4.8, 1.6, gold[1], 0.4); }
-                if (o.moss) { b.P('M-7.6 -.8Q-7.8 -3 -5.6 -2.8Q-4 -4.6 -2.6 -2.6Q-1.6 -1.6 -2.4 -.4Z', HUE.jade[5]); b.P('M-7.4 -.6Q-6 -2 -4.4 -1.4T-2.4 -.4Z', HUE.jade[6]); }
             }, o); };
 
             // ── the fortress: towers like rooks, a keep that looks at you, a gate with teeth ──
@@ -9804,35 +9442,27 @@
                     for (let i = 0; i < 9; i++) b.on(s * (23 + i * 5.4), -23 + i * 0.66, 1, () => b.rect(-1.7, -3.4, 3.4, 4, stone[1 + a]));
                     bricks(s < 0 ? -64 : 26, -14, 38, 15, 9, stone[1 + a], 5 + s); b.poly(veil('#0b0d20', 0.16), [s * 20, 2], [s * 20, -20], [s * 30, -19], [s * 27, 3]); }
                 // round towers with a flared head
-                const tower = (x, Y, w, h, col, flag, seed) => {
+                const tower = (x, Y, w, h, col, seed) => {
                     const p = `M${x - w * 0.62} ${Y}Q${x - w * 0.5} ${Y - 5} ${x - w * 0.46} ${Y - 9}L${x - w * 0.42} ${Y - h + 9}L${x - w * 0.62} ${Y - h + 4}V${Y - h}`
                         + `H${x + w * 0.62}V${Y - h + 4}L${x + w * 0.42} ${Y - h + 9}L${x + w * 0.46} ${Y - 9}`
                         + `Q${x + w * 0.5} ${Y - 5} ${x + w * 0.62} ${Y}Q${x} ${Y + 3} ${x - w * 0.62} ${Y}Z`;
-                        if (flag) { b.line(x, Y - h, x, Y - h - 10, 0.8, HUE.grey[2]);
-                        b.P(`M${x} ${Y - h - 10}Q${x + s4(flag, 4)} ${Y - h - 11.4} ${x + s4(flag, 7)} ${Y - h - 9.4}T${x + s4(flag, 13)} ${Y - h - 10}`
-                        + `L${x + s4(flag, 11)} ${Y - h - 7.6}L${x + s4(flag, 13)} ${Y - h - 5.4}Q${x + s4(flag, 9)} ${Y - h - 4} ${x + s4(flag, 6)} ${Y - h - 5.4}T${x} ${Y - h - 5}Z`,
-                        gold[1]); }
                     merlons(x - w * 0.62, x + w * 0.62, Y - h, (t) => (t < 0.5 ? col[0] : col[1]), 3.6, w * 0.24); b.P(p, col[1]);
                         b.inside(p, () => { b.rect(x - w, Y - h - 1, w * 0.66, h + 6, col[0]); b.rect(x + w * 0.2, Y - h - 1, w, h + 6, col[2]);
                         b.rect(x - w, Y - h + 8, w * 2, 2.4, veil('#0b0d20', 0.24)); b.rect(x - w, Y - h - 0.5, w * 2, 1.4, veil('#ffffff', 0.2));
                         bricks(x - w * 0.4, Y - h + 12, w * 0.8, h - 14, 8, veil('#ffffff', 0.18), seed); b.rect(x - w, Y - 3, w * 2, 6, veil('#0b0d20', 0.18)); });
-                }, s4 = (f, v) => f * v;
-                tower(-71, 8, 13, 31, [stone[0], stone[1], stone[2]], 0, 3); tower(71, 8, 13, 31, [stone[1], stone[2], stone[3]], 0, 4); slit(-71, -9, 2.6, 5); slit(71, -9, 2.6, 5);
+                };
+                tower(-71, 8, 13, 31, [stone[0], stone[1], stone[2]], 3); tower(71, 8, 13, 31, [stone[1], stone[2], stone[3]], 4); slit(-71, -9, 2.6, 5); slit(71, -9, 2.6, 5);
                 // the keep, and in it two tall windows of coloured glass, set like eyes
                 b.line(0, -44, 0, -56, 0.9, HUE.grey[2]); b.P('M0 -55Q6 -57 10 -54.6T20 -55.6L17 -52.6L20 -49.6Q14 -48 10 -49.6T0 -49Z', gold[1]);
                     merlons(-23, 23, -43, (t) => stone[t < 0.4 ? 0 : t < 0.8 ? 1 : 2], 4, 5); b.rect(-23, -43, 46, 46, stone[1]); b.rect(-23, -43, 12, 46, stone[0]);
                     b.rect(12, -43, 11, 46, stone[2]); b.rect(-23, -43, 46, 1.6, veil('#ffffff', 0.4)); b.poly(veil('#0b0d20', 0.15), [6, -43], [23, -43], [23, -26], [-6, -26]);
                     bricks(-21, -38, 42, 12, 8, veil('#ffffff', 0.25), 9);
-                // roses climb where nobody looks
-                for (const [x, Y, r] of [[-62, 5, 5.4], [-56, 5.6, 4], [-33, 2.6, 5], [33, 2.6, 4.6], [59, 6, 5.4], [64, 7, 4]]) {
-                    b.leafy(x, Y - r * 0.7, r, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], Math.round(x + 90), 0.86); for (const [X, Q] of [[-0.4, -0.9], [0.3, -0.5], [-0.1, -1.4]]) {
-                    b.dot(x + X * r, Y + Q * r, 0.95, x < 0 ? HUE.scarlet[2] : HUE.scarlet[3]); b.dot(x + X * r - 0.2, Y + Q * r - 0.2, 0.4, HUE.scarlet[0]); } }
                 const glass = (s) => { b.glow(s * 11, -34.4, 14, HUE.orange[3], 0.65); b.on(s * 11, -34, 1, () => { const p = 'M-7.6 -4.6Q0 -5.4 7 1.6Q5.4 5.4 -.6 4.8Q-6.8 3.4 -7.6 -4.6Z';
                     b.P(p, stone[4], 0, 0, 1.2); b.P(p, HUE.orange[2]); b.inside(p, () => { b.poly(HUE.scarlet[3], [-8, -6], [-2.4, -6], [-4.6, 6], [-8, 6]);
                     b.poly(HUE.orange[1], [-2.4, -6], [2.8, -4], [1, 6], [-4.6, 6]); b.poly(HUE.burble[3], [2.8, -4], [8, 0], [8, 6], [1, 6]); b.dot(-0.2, 0.2, 2.1, HUE.orange[0], 2.6);
                     b.dot(0, 0.2, 0.9, HUE.scarlet[7], 2); for (const l of [[-2.4, -6, -4.6, 6], [2.8, -4, 1, 6], [-8, -0.6, 8, 2]]) b.line(...l, 0.55, stone[4]); }); }, { flip: s > 0 }); };
                     glass(-1); glass(1);
-                tower(-46, 5, 17, 42, [violet[1], violet[2], violet[3]], -1, 7); tower(46, 5, 17, 42, [violet[1], violet[2], violet[3]], 1, 11);
+                tower(-46, 5, 17, 42, [violet[1], violet[2], violet[3]], 7); tower(46, 5, 17, 42, [violet[1], violet[2], violet[3]], 11);
                 for (const s of [-1, 1]) { slit(s * 46, -25, 3, 6); b.poly(red[s < 0 ? 0 : 1], [s * 46 - 3.4, -18], [s * 46 + 3.4, -18], [s * 46 + 3.4, -5], [s * 46, -2], [s * 46 - 3.4, -5]);
                     b.poly(red[2], [s * 46 + 0.8, -18], [s * 46 + 3.4, -18], [s * 46 + 3.4, -5], [s * 46 + 0.8, -2.8]); b.rect(s * 46 - 4.2, -19, 8.4, 1.4, gold[1], 0.6);
                     b.P(CROWN, gold[1], s * 46, -11.6, 0.46); }
@@ -9845,37 +9475,14 @@
                     b.poly(stone[1], [x - 1.7, -10], [x + 1.7, -10], [x, -4.6]); b.poly(stone[3], [x + 0.2, -10], [x + 1.7, -10], [x, -4.6]); } b.rect(-15, -15, 30, 1.5, stone[2]);
                     b.rect(-15, -11.4, 30, 1.5, stone[2]); });
                 for (let i = 0; i < 7; i++) { const a = Math.PI * (0.1 + i * 0.133); b.line(Math.cos(a) * 14.4, -7.6 - Math.sin(a) * 11, Math.cos(a) * 16.6, -7.8 - Math.sin(a) * 13, 0.5, stone[4]); }
-                for (const s of [-1, 1]) { b.glow(s * 20.4, -11, 10, HUE.orange[3], 0.7); b.rect(s * 20.4 - 0.7, -9.6, 1.4, 5, HUE.orange[8]);
-                    b.P('M0 -5C2.6 -2 2.4 .6 0 .8C-2.4 .6 -2.4 -1.6 0 -5Z', HUE.orange[4], s * 20.4, -9.6, 1);
-                    b.P('M0 -5C2.6 -2 2.4 .6 0 .8C-2.4 .6 -2.4 -1.6 0 -5Z', HUE.orange[1], s * 20.4, -9.4, 0.55); }
+                for (const s of [-1, 1]) { b.glow(s * 20.4, -11, 10, HUE.orange[3], 0.7); b.rect(s * 20.4 - 0.7, -9.6, 1.4, 5, HUE.orange[8]); }
             });
-            b.marks.eyes = [[-11 * k, y - 34 * k], [11 * k, y - 34 * k], k];
-            // the throne on its steps, with cushions, and somebody's slippers
-            const ty = y + 9 * k; b.dusk(0, ty + 5, 30 * k, 0.4, 7 * k); b.on(0, ty, k, () => {
-                for (const [w, Y, h] of [[20, 4.6, 3.4], [15.6, 1.4, 3.2]]) { b.dot(0, Y, w, stone[3], w * 0.2); b.rect(-w, Y - h, w * 2, h, stone[3]); b.dot(0, Y - h, w, stone[1], w * 0.2);
-                    b.dot(-w * 0.16, Y - h - 0.2, w * 0.8, stone[0], w * 0.14); }
-                b.P('M-4 -2Q0 -3 4 -2L6 6.6Q0 8 -6 6.6Z', red[2]); b.P('M-3 -2Q0 -2.8 3 -2L4.6 6Q0 7.2 -4.6 6Z', red[1]); b.rect(-7.6, -6, 2.2, 5.4, gold[2]); b.rect(5.4, -6, 2.2, 5.4, gold[3]);
-                b.P('M-7 -6V-21Q-7 -25 -3.6 -24Q0 -30 3.6 -24Q7 -25 7 -21V-6Z', gold[1]); b.P('M2.4 -26.6Q3.2 -25.4 3.6 -24Q7 -25 7 -21V-6H3Z', gold[2]);
-                    b.P('M-5 -7V-19Q-5 -21.6 -2.6 -21.4Q0 -24.6 2.6 -21.4Q5 -21.6 5 -19V-7Z', red[1]); b.P('M1.6 -7V-22.4Q2.2 -22 2.6 -21.4Q5 -21.6 5 -19V-7Z', red[2]);
-                    for (const [X, Y] of [[-2.4, -17.6], [2.4, -17.6], [0, -14.4], [-2.6, -11], [2.6, -11]]) b.dot(X, Y, 0.55, gold[0]); b.P(CROWN, gold[0], 0, -26.4, 0.4);
-                    b.dot(-7, -23, 1.4, gold[0]); b.dot(7, -23, 1.4, gold[1]);
-                b.rect(-8, -8.4, 16, 3.4, violet[2], 1.7); b.rect(1, -8.4, 7, 3.4, violet[3], 1.7); b.on(-2.4, -10.6, 1, () => { b.rect(-3, -2.6, 6, 5.2, HUE.jade[3], 1.8);
-                    b.rect(0.4, -2.6, 2.6, 5.2, HUE.jade[4], 1.4); b.dot(0, 0, 0.6, gold[0]); }, { rot: -0.24 });
-                    for (const s of [-1, 1]) { b.rect(s * 8 - 1.5, -12, 3, 1.8, gold[s < 0 ? 0 : 1], 0.9); b.rect(s * 8 - 0.8, -10.6, 1.6, 6, gold[s < 0 ? 1 : 2]); }
-                for (const X of [8.4, 11]) { b.dot(X, 3.6, 1, HUE.burble[2], 1.7, 0.2); b.dot(X, 2.9, 0.7, HUE.scarlet[1], 0.7); }
-            });
-
+            b.marks.eyes = [[-11 * k, y - 34 * k], [11 * k, y - 34 * k], k]; b.marks.fires = [[-20.4 * k, y - 9.4 * k], [20.4 * k, y - 9.4 * k]];
             // ── the men who stand round the board ──
-            const topi = (x, z, q) => { const [X, Y] = b.at(x, z); b.shadow(X, Y, 6 * q); b.rect(X - 0.7 * q, Y - 10 * q, 1.4 * q, 6 * q, HUE.orange[8]);
-                b.leafy(X, Y - 13 * q, 6 * q, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], 5, 0.96); b.leafy(X, Y - 20.6 * q, 3.6 * q, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], 9, 0.96);
-                b.poly(violet[1], [X - 4 * q, Y - 5.4 * q], [X + 4 * q, Y - 5.4 * q], [X + 3 * q, Y], [X - 3 * q, Y]);
-                b.poly(violet[3], [X + 1 * q, Y - 5.4 * q], [X + 4 * q, Y - 5.4 * q], [X + 3 * q, Y], [X + 1 * q, Y]); b.rect(X - 4.6 * q, Y - 6.4 * q, 9.2 * q, 1.7 * q, violet[0], 0.5); };
-            topi(-0.7, -0.66, 0.86); topi(0.7, -0.66, 0.86);
-            man('queen', ...b.at(-0.83, -0.42), 1.16, white); man('king', ...b.at(0.83, -0.42), 1.16, black); man('knight', ...b.at(-0.93, -0.02), 1.02, white, { flip: true, moss: true });
-                man('bishop', ...b.at(0.94, -0.02), 0.98, black);
-            man('pawn', ...b.at(-0.47, 0.87), 0.86, white, { moss: true });
-            const [rx1, ry1] = b.at(0.66, 0.7); b.shadow(rx1 + 3, ry1 + 0.4, 13, 0.34); man('rook', rx1 + 12, ry1 - 5, 0.92, white, { rot: -1.7 });
-                for (const [X, Y, q] of [[-13, 0.6, 0.2], [-11, 2.6, 0.14], [-16, 2, 0.12]]) b.rock(rx1 + X, ry1 + Y, q, white, Math.round(X + 20));
+            man('queen', ...b.at(-0.83, -0.42), 1.16, white); man('king', ...b.at(0.83, -0.42), 1.16, black);
+            if (!b.full) return;
+            man('knight', ...b.at(-0.93, -0.02), 1.02, white, { flip: true });
+            man('pawn', ...b.at(0.87, 0.28), 0.95, white);
 
             // left front: a small game that nobody finished, two cups, a lamp
             const [gx, gy] = b.at(-0.83, 0.42); b.shadow(gx, gy + 1, 12); b.dot(gx + 11, gy + 3, 4.6, red[2], 2); b.dot(gx + 11, gy + 1.8, 4.6, red[1], 1.9);
@@ -9887,90 +9494,43 @@
                 b.poly(m[1], [gx + X - 0.8, gy + Y], [gx + X - 0.3, gy + Y - 2], [gx + X + 0.3, gy + Y - 2], [gx + X + 0.8, gy + Y]); b.dot(gx + X, gy + Y - 2.5, 0.75, m[0]); }
             for (const [X, Y, col] of [[7, -7.6, HUE.ocean], [-7.6, -7, HUE.scarlet]]) { b.dot(gx + X, gy + Y, 2, HUE.grey[1], 0.7); b.rect(gx + X - 1.2, gy + Y - 2, 2.4, 2, col[2], 0.7);
                 b.dot(gx + X, gy + Y - 2, 1.2, col[0], 0.5); b.dot(gx + X, gy + Y - 1.9, 0.8, HUE.orange[7], 0.3); } b.lantern(gx - 11, gy - 3, 0.72, { post: 10 });
-            // right front: a chest, a lost crown on a cushion
-            const [ex, ey] = b.at(0.885, 0.32); b.lantern(ex + 6, ey - 5, 0.72, { post: 10 }); b.icon('items', 'enchanted_chest', ex - 4, ey - 3, 13); b.shadow(ex - 13, ey + 3.6, 6);
-                b.rect(ex - 18, ey - 0.6, 10, 4.4, HUE.jade[4], 2.2); b.rect(ex - 13, ey - 0.6, 5, 4.4, HUE.jade[5], 2.2); b.P(CROWN, gold[1], ex - 13.2, ey - 3, 0.66);
-                b.rect(ex - 16.5, ey - 1, 6.6, 1.2, gold[2], 0.4); for (const X of [-3, 0, 3]) b.dot(ex - 13.2 + X * 1.25, ey - 5.2 - (X ? 0 : 1), 0.6, HUE.scarlet[2]);
-            b.marks.candles = [[-0.96, -0.95], [-0.72, -1.22], [-0.56, -0.98], [0.52, -1.02], [0.66, -1.3], [0.98, -0.98], [0.86, -1.24]].map(([x, z]) => [x * rx, cy + ry * z - (z < -1.15 ? 8 : 3)]);
         },
         live(c, t, q, b, m) {
             const e = b.marks.eyes, S = m.S; if (!e) return; for (const [x, y] of [e[0], e[1]]) { c.globalAlpha = 0.09 + 0.09 * Math.sin(t * 0.0013);
                 m.stamp(c, S.dot, x, y, 7 * e[2], 0, HUE.orange[2], 0.7); }
-            b.marks.candles.forEach(([x, y], i) => { // candles float, each at its own pace
-                const Y = y + Math.sin(t * 0.0008 + i * 1.9) * 2, h = 4.4 + (i % 3), f = 1 + 0.16 * Math.sin(t * 0.013 + i * 2); c.globalAlpha = 0.13;
-                    m.stamp(c, S.dot, x, Y - 1.6, 3.6 * f, 0, HUE.orange[2]); c.globalAlpha = 1; c.fillStyle = HUE.orange[0]; c.fillRect(x - 1.1, Y, 2.2, h); c.fillStyle = HUE.orange[2];
-                    c.fillRect(x + 0.4, Y, 0.7, h); m.stamp(c, S.ember, x + Math.sin(t * 0.009 + i) * 0.2, Y - 1.7, 1.9 * f, 0, HUE.orange[3]);
-            });
+            for (const [i, [x, y]] of b.marks.fires.entries()) { c.globalAlpha = 1; m.tongue(c, x, y, 1.9, 6, t, i * 2.3, [HUE.orange[0], HUE.orange[3], HUE.coral[4]]); }
             m.clear(c);
         }
     });
-    // Supper at the chieftain's stockade
+    // Supper at the chieftain's camp
     Slices.add('combat/gobo_planet', {
         sky: {
-            glow: HUE.burble[5], haze: [HUE.scarlet[5], HUE.space[4]], band: HUE.space[2], tilt: -0.18, seed: 22,
+            glow: HUE.burble[5], haze: [HUE.scarlet[5], HUE.space[4]], band: HUE.space[2], tilt: -0.18, stars: 32, seed: 22,
             paint(b) {
                 const x = -0.77 * b.rx, y = b.high * 0.112;
                 b.glow(x, y, 30, HUE.burble[2], 0.34);
-                b.icon('actions', 'gobo_planet', x, y, Math.min(36, b.rx * 0.34), { rot: -0.14 });
+                b.icon('actions', 'gobo_planet', x, y, Math.min(24, b.rx * 0.23), { rot: -0.14 });
             }
         },
         paint(b) {
             const { space: S, burble: V, night: N, orange: O, scarlet: R, coral: C, jade: J } = HUE;
-            const k = Math.min(1, b.high / 179, b.rx / 119), y = b.at(0, -0.84)[1], d = b.dice(81);
-            const wood = mix(O[7], V[4], 0.48), cut = mix(O[2], V[2], 0.45), bark = mix(O[8], V[6], 0.62), bone = mix(O[0], S[0], 0.44);
+            const y = b.at(0, -0.91)[1], k = Math.min(1, (y - b.high * 0.075) / 42, b.rx / 115);
+            const wood = mix(O[7], V[4], 0.48), cut = mix(O[2], V[2], 0.45), bone = mix(O[0], S[0], 0.44);
             const rock = [S[5], mix(S[6], V[4], 0.58), V[6], V[7]];
             // Stamped earth and a chalk target
             b.isle({
                 top: b.evening([mix(S[3], V[3], 0.36), mix(S[5], V[4], 0.43), S[7]], HUE.night[6], 0.42), side: rock, depth: b.high * 0.107, look: 'rock',
-                cuts: 13, under: V[3], seed: 21, gems: [V[3], O[3]],
+                cuts: 9, under: V[3], seed: 21,
                 paint() {
-                    for (const r of [0.36, 0.3, 0.16]) {
-                        b.c.strokeStyle = veil(V[1], 0.16); b.c.lineWidth = r === 0.3 ? 0.7 : 2.3;
-                        b.c.beginPath(); b.c.ellipse(0, b.cy, b.rx * r, b.ry * r * 1.18, 0, 0, TAU); b.c.stroke();
+                    for (const r of [0.36, 0.3]) {
+                        b.c.strokeStyle = veil(V[1], 0.1); b.c.lineWidth = r === 0.3 ? 0.7 : 2.3;
+                        b.c.beginPath(); b.c.ellipse(0, b.cy, b.rx * r, b.ry * r, 0, 0, TAU); b.c.stroke();
                     }
-                    for (const i of [-1, 1]) b.line(-8, b.cy + i * 5, 8, b.cy - i * 5, 2.6, veil(V[1], 0.23));
-                    for (let i = 0; i < 42; i++) {
-                        const [X, Y] = b.at(d() * 2 - 1, d() * 2 - 1);
-                        b.poly(veil(i % 3 ? S[7] : S[2], 0.18), [X, Y], [X + 2, Y - 1], [X + 5, Y], [X + 2, Y + 1]);
-                    }
+                    for (const i of [-1, 1]) b.line(-8, b.cy + i * 5, 8, b.cy - i * 5, 2.6, veil(V[1], 0.12));
                 }
             });
-            b.crumbs(6, rock, 33);
-            // The palisade follows the curve of the ridge
-            for (const side of [-1, 1]) {
-                for (let i = 0; i < 13; i++) {
-                    const x = side * (0.13 + i * 0.049), z = -Math.sqrt(0.92 - x * x) + 0.04;
-                    const [X, Y] = b.at(x, z), h = k * (14 + d() * 9), w = b.rx * 0.026;
-                    b.shadow(X, Y, w * 1.4);
-                    b.on(X, Y, 1, () => {
-                        b.rect(-w, -h, 2 * w, h, i % 3 ? wood : bark, 0.6);
-                        b.rect(0.4, -h, w - 0.4, h, bark);
-                        b.poly(cut, [-w, -h], [0, -h - w * 1.7], [w, -h]);
-                        b.poly(wood, [0, -h - w * 1.7], [w, -h], [0, -h]);
-                        b.line(-w * 0.6, -h + 2, -w * 0.6, -h + 6, 0.6, veil(cut, 0.38));
-                    }, { rot: (d() - 0.5) * 0.17 });
-                }
-                const lash = [];
-                for (let i = 0; i <= 12; i++) {
-                    const x = side * (0.13 + i * 0.049);
-                    const [X, Y] = b.at(x, -Math.sqrt(0.92 - x * x) + 0.04);
-                    lash.push([X, Y - 5 * k]);
-                }
-                b.curve(lash, 1.6 * k, bark);
-                for (let i = 3; i < 13; i += 3) {
-                    const [X, Y] = lash[i];
-                    b.line(X - k, Y - k, X + k, Y + k, 0.8, cut);
-                    b.line(X - k, Y + k, X + k, Y - k, 0.8, cut);
-                }
-                const [a, h] = b.at(side * 0.49, -0.81);
-                b.line(a, h, a - side * 3, h - 34 * k, 1.4 * k, bark);
-                b.on(a - side * 3, h - 33 * k, k, () => {
-                    b.P('M0 0Q6 -3 10 -1L17 -2L13 3L17 6Q6 5 0 8Z', R[3]);
-                    b.P('M4 3L8 0L10 3L7 5Z', O[1]); b.dot(0, -1, 1.4, O[3]);
-                }, { flip: side < 0 });
-            }
             // Brass-bound idol with a nose like a turnip
-            b.shadow(0, y + 1, 20 * k, 0.24);
+            b.shadow(0, y + k, 20 * k, 0.24);
             b.on(0, y, k, () => {
                 b.rect(-16, -23, 32, 24, S[7], 2);
                 b.rect(-20, -4, 40, 6, S[6], 1); b.rect(-20, -4, 40, 1.7, S[3], 0.5);
@@ -9985,7 +9545,7 @@
                 b.P('M-11 -14Q0 -11 11 -14Q10 -6 0 -6Q-10 -6 -11 -14', S[8]);
                 for (const side of [-1, 1]) b.on(0, 0, 1, () => {
                     b.P('M3 -24L15 -28Q15 -16 4 -19Z', S[7]);
-                    b.P('M5 -23L13 -25Q12 -19 5 -21', O[1]); b.glow(9, -23, 8, O[4], 0.6);
+                    b.P('M5 -23L13 -25Q12 -19 5 -21', J[1]); b.glow(9, -23, 8, J[4], 0.6);
                     b.P('M6 -9L9 -16L10 -8Z', bone);
                     b.P('M1 -25L15 -31L15 -28L3 -23Z', S[1]);
                 }, { flip: side < 0 });
@@ -9994,17 +9554,35 @@
                 b.rect(-17, -34, 34, 3, O[2], 1);
                 b.P('M-4 -33L0 -38L4 -33L0 -29Z', R[4]);
                 b.P('M-4 -33L0 -38V-33Z', R[1]);
-                b.c.beginPath(); b.c.arc(26, -18, 3.1, 0, TAU);
+                b.dot(25, -22, 1.6, O[2]);
+                b.c.beginPath(); b.c.arc(25, -19, 3.1, 0, TAU);
                 b.c.strokeStyle = O[3]; b.c.lineWidth = 1.6; b.c.stroke();
             });
-            // Sewn hides held up with crossed sticks
-            function tent(x, z, size, cloth, dusk) {
-                const [X, Y] = b.at(x, z), s = k * size;
+            // A three-legged pot straddling a small fire
+            const [fx, fy] = b.at(0, 0.89), pot = b.deep(0.89) * 0.77;
+            b.shadow(fx, fy, 12 * pot, 0.28);
+            b.on(fx, fy, pot, () => {
+                b.line(0, -12, 0, -4, 2, N[5]);
+                b.dot(0, -2, 9, N[4], 2.8);
+                b.P('M-9 -3Q-11 -9 -8 -12L-5 -8L0 -18L5 -9L9 -13Q11 -3 5 -2Z', C[4]);
+                b.P('M-8 -3L-6 -11L0 -6L5 -12L8 -3Z', O[2]);
+                for (const i of [-1, 1]) b.line(7 * i, -11, 10 * i, 0, 2.4, N[5]);
+                b.rect(-13, -17, 26, 3, N[3], 1.5);
+                b.solid('M-9 -19C-20 -3 20 -3 9 -19Z', N[1], 'M3 -20Q11 -7 -9 -8L0 0H16V-20Z', N[5]);
+                b.dot(0, -19, 11, N[6], 3.6); b.dot(0, -19, 9.4, J[4], 2.4);
+                b.line(4, -19, 9, -29, 1.9, wood); b.dot(9, -29, 1.5, cut);
+                b.rect(-7, -20, 2.7, 6, J[3], 1.3); b.dot(-3, -20, 2, J[2]);
+            });
+            b.light(fx, fy - 3 * pot, 21 * pot, O[3], 0.55);
+            b.marks.pot = [fx, fy, pot];
+            if (b.full) {
+                // One hide tent with crossed poles
+                const [X, Y] = b.at(-0.872, 0.012), s = Math.min(0.73, b.rx / 204);
                 b.shadow(X, Y, 19 * s, 0.22);
                 b.on(X, Y, s, () => {
-                    b.line(-9, -32, -1, -19, 2, wood); b.line(1, -32, -8, -21, 2, bark);
-                    b.P('M-20 0Q-9 -11 -5 -27L9 -23L21 -2L10 1Z', dusk);
-                    b.P('M-20 0Q-10 -10 -5 -27Q0 -10 11 1Z', cloth);
+                    b.line(-9, -32, -3, -24, 2, wood); b.line(-1, -32, -5.4, -26, 2, O[8]);
+                    b.P('M-20 0Q-9 -11 -5 -27L9 -23L21 -2L10 1Z', V[5]);
+                    b.P('M-20 0Q-10 -10 -5 -27Q0 -10 11 1Z', V[3]);
                     b.P('M-13 0Q-5 -11 -5 -18Q0 -6 5 0Z', V[7]);
                     b.P('M-10 0L-4 -10L1 0Z', O[3]);
                     b.P('M-15 0L-5 -18L-10 0Z', V[1]);
@@ -10012,69 +9590,14 @@
                     b.P('M6 -16L12 -15L15 -10L9 -9Z', S[3]);
                     b.line(9, -16, 10, -14, 0.6, bone); b.line(12, -11, 13, -9, 0.6, bone);
                 });
-                b.light(X - 4 * s, Y - 4 * s, 14 * s, O[3], 0.45);
-            }
-            if (b.small) {
-                tent(-0.85, -0.22, 0.71, V[3], V[5]);
-                tent(0.85, 0.045, 0.79, S[3], S[6]);
-            } else {
-                tent(-0.8, -0.44, 0.87, V[3], V[5]);
-                tent(0.8, -0.35, 0.96, S[3], S[6]);
-                b.barrel(...b.at(-0.93, -0.18), 0.58 * k);
-                b.barrel(...b.at(0.91, -0.01), k);
-            }
-            // A pot of something green
-            const [fx, fy] = b.at(-0.87, b.small ? 0.11 : 0.27);
-            b.shadow(fx, fy, 12 * k, 0.22);
-            b.on(fx, fy, k, () => {
-                for (const s of [-1, 1]) {
-                    b.line(-10, -2 + s * 2, 9, -2 - s * 2, 3.4, bark);
-                    b.dot(-10, -2 + s * 2, 1.6, cut);
-                }
-                b.P('M-9 -3Q-11 -9 -8 -12L-5 -8L0 -18L5 -9L9 -13Q11 -3 5 -2Z', C[4]);
-                b.P('M-8 -3L-6 -11L0 -6L5 -12L8 -3Z', O[2]);
-                b.rect(-13, -17, 26, 3, N[3], 1.5);
-                b.solid('M-9 -19C-20 -3 20 -3 9 -19Z', N[1], 'M3 -20Q11 -7 -9 -8L0 0H16V-20Z', N[5]);
-                b.dot(0, -19, 11, N[6], 3.6); b.dot(0, -19, 9.4, J[4], 2.4);
-                b.line(4, -19, 9, -29, 1.9, wood); b.dot(9, -29, 1.5, cut);
-                b.rect(-7, -20, 2.7, 6, J[3], 1.3); b.dot(-3, -20, 2, J[2]);
-            });
-            b.light(fx, fy - 3 * k, 22 * k, O[3], 0.65); b.marks.pot = [fx, fy, k];
-            // Booty, bones and abandoned kit
-            b.crate(...b.at(0.86, 0.25), k);
-            for (const [x, z, s] of [[0.85, 0.38, 1], [0.27, 0.9, 0.62], [-0.78, 0.51, 0.53]]) {
-                const [X, Y] = b.at(x, z);
-                b.shadow(X, Y, 10 * k * s);
-                b.on(X, Y, k * s, () => {
-                    for (let i = 0; i < 16; i++) {
-                        const a = (d() - 0.5) * 17, h = d() * 6 - 6 + Math.abs(a) / 3;
-                        b.dot(a, h, 2.4, O[6], 1.3); b.dot(a, h - 0.7, 2.4, O[3], 1.2);
-                    }
-                    if (x < 0) {
-                        b.rect(-3, -10, 6, 6, R[3], 1.5); b.rect(-2, -12, 4, 2, cut, 0.6);
-                        b.dot(-1, -8, 1, bone);
-                        return;
-                    }
-                    const gem = x < 0.5 ? V : J;
-                    b.P('M-5 -7L-2 -11H3L6 -7L0 -2Z', gem[4]); b.P('M-5 -7L-2 -11L1 -7Z', gem[1]);
-                    b.P('M1 -7H6L0 -2Z', gem[6]); b.spark(-3, -9, 2.8, bone);
-                });
-            }
-            for (const [x, z, a] of [[-0.32, 0.86, 0.15], [0.72, 0.54, -0.7], [-0.27, 0.88, -0.38]]) {
-                b.shadow(...b.at(x, z), 7 * k, 0.18);
-                b.on(...b.at(x, z), k, () => {
-                    b.line(-5, 0, 5, 0, 1.9, bone);
-                    for (const i of [-5, 5]) for (const j of [-1, 1]) b.dot(i, j, 1.4, bone);
-                }, { rot: a });
             }
         },
         live(c, t, q, b, m) {
             const [x, y, k] = b.marks.pot;
-            for (let i = 0; i < 10; i++) {
-                const f = (t * 0.00045 + 0.37 * i) % 1, steam = i < 5;
+            for (let i = 0; i < 3; i++) {
+                const f = (t * 0.00039 + i / 3) % 1;
                 c.globalAlpha = Math.sin(f * Math.PI);
-                m.stamp(c, m.S.dot, x + k * (Math.sin(f * 4 + i) * 3 + (steam ? i * 2 - 5 : (i % 2 ? 10 : -10))), y - k * ((steam ? 19 : 4) + f * 16),
-                    k * (steam ? 1.6 - f : 0.66), 0, steam ? HUE.jade[2] : HUE.orange[1]);
+                m.stamp(c, m.S.dot, x + k * (Math.sin(f * 4 + i) * 3 + i * 3 - 3), y - k * (19 + f * 10), k * (1.5 - f), 0, HUE.jade[2]);
             }
             m.clear(c);
         }
@@ -10083,36 +9606,40 @@
     // ───────────────────────── fights: Golem Cave ─────────────────────────
     Slices.add('combat/golem_cave', {
         sky: {
-            glow: HUE.space[5], haze: [HUE.space[4], HUE.jade[6]], band: HUE.space[2], stars: 110, seed: 5,
-            paint(b) { const s = b.high * 0.2; b.glow(b.rx * 0.8, b.high * 0.17, s * 1.1, HUE.space[3], 0.3); b.icon('actions', 'golem_cave', b.rx * 0.8, b.high * 0.17, s, { rot: 0.2, dark: 0.14 }); }
+            glow: HUE.space[5], haze: [HUE.space[4], HUE.jade[6]], band: HUE.space[2], stars: 37, seed: 5,
+            paint(b) {
+                const x = b.rx * 0.79, y = b.high * 0.13, size = Math.min(26, b.rx * 0.24);
+                b.glow(x, y, size, HUE.space[3], 0.3);
+                b.icon('actions', 'golem_cave', x, y, size, { rot: 0.2, dark: 0.14 });
+            }
         },
         paint(b) {
-            const { rx, high } = b, X = (x) => x * rx, stone = [HUE.grey[3], HUE.grey[4], HUE.grey[5], HUE.grey[6]].map((v) => mix(v, HUE.space[6], 0.34)), dark = [HUE.grey[4], HUE.grey[5], HUE.grey[6], HUE.grey[7]].map((v) => mix(v, HUE.space[7], 0.42)), hot = b.hard ? HUE.coral : HUE.jade;
+            const { rx, high, cy, ry, c } = b, hot = b.hard ? HUE.coral : HUE.jade;
+            const stone = HUE.grey.slice(3, 7).map(v => mix(v, HUE.space[6], 0.34));
+            const dark = HUE.grey.slice(4, 8).map(v => mix(v, HUE.space[7], 0.42));
             b.isle({
-                top: [mix(HUE.grey[4], HUE.space[4], 0.4), mix(HUE.grey[5], HUE.space[6], 0.45), mix(HUE.grey[6], HUE.space[7], 0.5)], side: stone, look: 'rock', depth: high * 0.12, cuts: 15, seed: 12, under: hot[4], gems: [hot[3], HUE.burble[3], hot[3], HUE.space[3], HUE.burble[3]],
-                spots: [[-0.9, 0.1, 6, 1], [0.92, 0.16, 7, 1], [0.05, 0.86, 9, 1], [-0.5, 0.8, 5, 1]],
-                paint() { // an old ring of runes in the floor, worn, with a little light left in it
-                    const { c, cx, cy, ry } = b; for (const [q, w, a] of [[0.44, 1.1, 0.5], [0.385, 0.5, 0.35], [0.2, 0.7, 0.3]]) { c.strokeStyle = veil(dark[3], a); c.lineWidth = w * 1.6; c.beginPath(); c.ellipse(cx, cy + ry * 0.06, rx * q, ry * q * 1.25, 0, 0, TAU); c.stroke(); }
-                    for (let i = 0; i < 12; i++) {
-                        const a = (i / 12) * TAU, x = cx + Math.cos(a) * rx * 0.412, y = cy + ry * 0.06 + Math.sin(a) * ry * 0.515;
-                        b.glow(x, y, 4, hot[3], 0.22);
-                        b.P([
-                            'M-1.4 -1L1.4 -1L0 1.2Z', 'M-1.2 -1H-.4V1H-1.2ZM.4 -1H1.2V1H.4Z', 'M0 -1.2L1.4 0L0 1.2L-1.4 0Z'
-                        ][i % 3], veil(hot[2], 0.6), x, y, 1);
+                top: [mix(stone[1], HUE.space[5], 0.38), dark[1], dark[2]],
+                side: dark, look: 'rock', depth: high * 0.11, cuts: 9, seed: 12, under: hot[4],
+                paint() {
+                    // Two worn grooves cut into the stone
+                    c.strokeStyle = veil(dark[3], 0.32);
+                    for (const r of [0.39, 0.45]) {
+                        c.beginPath();
+                        c.ellipse(0, cy, rx * r, ry * r, 0, 0, TAU);
+                        c.stroke();
                     }
-                    const d = b.dice(4); for (let i = 0; i < 26; i++) { const x = X((d() * 2 - 1) * 0.9), y = cy + (d() * 2 - 1) * ry * 0.9; b.poly(veil(i % 2 ? dark[2] : stone[0], 0.4), [x, y], [x + 2 + d() * 2, y - 0.8], [x + 4 + d() * 2, y + 0.5], [x + 1.6, y + 1]); }
                 }
             });
-            b.crumbs(10, stone, 6);
-            // the cliff at the far rim: a face in the stone, and its mouth is the way in
-            const y = b.at(0, -0.93)[1], k = Math.min(0.88, high * 0.0058, rx / 124), at = (x, h) => [x * k, y - h * k];
-            b.shadow(0, y + 2, 62 * k, 0.34); const cut = (col, ...p) => b.poly(col, ...p.map(([x, h]) => at(x, h)));
-            cut(dark[1], [-70, -2], [-64, 18], [-54, 26], [-44, 22], [-36, -3]); cut(dark[2], [-54, 26], [-44, 22], [-36, -3], [-50, -2]); cut(dark[1], [70, -2], [66, 22], [56, 30], [46, 24], [34, -3]); cut(dark[2], [66, 22], [70, -2], [54, -2], [56, 30]);
+            // Keep the brow below the turn order and both corners of the jaw inside the far arc.
+            const y = b.at(0, -0.91)[1], k = Math.min(0.97, (y - high * 0.078) / 47, rx / 135);
+            const at = (x, h) => [x * k, y - h * k];
+            const cut = (col, ...p) => b.poly(col, ...p.map(([x, h]) => at(x, h)));
+            b.dot(0, y + 3 * k, 42 * k, veil(HUE.night[7], 0.26), 7 * k);
             cut(stone[1], [-44, -4], [-42, 22], [-31, 38], [-12, 46], [10, 47], [30, 39], [42, 23], [45, -4]);
             cut(stone[0], [-42, 22], [-31, 38], [-12, 46], [-9, 34], [-26, 25]);
             cut(stone[2], [10, 47], [30, 39], [42, 23], [45, -4], [30, -4], [26, 24], [8, 34]);
             cut(stone[3], [42, 23], [45, -4], [36, -4], [34, 21]);
-            cut(mix(stone[0], '#ffffff', 0.12), [-12, 46], [10, 47], [8, 34], [-9, 34]);
+            cut(mix(stone[0], HUE.grey[0], 0.12), [-12, 46], [10, 47], [8, 34], [-9, 34]);
             for (const s of [-1, 1]) {
                 cut(dark[3], [s * 6, 27], [s * 22, 32], [s * 23, 25], [s * 8, 21]);
                 const [ex, ey] = at(s * 14.6, 26);
@@ -10124,38 +9651,26 @@
             cut(stone[0], [-3, 26], [3, 26], [4.6, 17], [0, 15], [-4.6, 17]); cut(stone[2], [1, 26], [3, 26], [4.6, 17], [0, 15]);
             cut(dark[3], [-25, -5], [-23, 8], [-12, 14], [12, 14], [23, 8], [26, -5]);
             cut(HUE.space[8], [-21, -5], [-19, 7], [-10, 11.6], [10, 11.6], [19, 7], [22, -5]);
-            b.glow(0, y - 1, 25 * k, hot[3], 0.55, 13 * k);
+            b.glow(0, y - k, 25 * k, hot[3], 0.55, 13 * k);
             for (const [x, w, h] of [[-15, 4, 6], [-6, 3.4, 4.4], [5, 4, 5.6], [14, 3.6, 7]])
                 cut(stone[0], [x - w / 2, 12], [x + w / 2, 12], [x, 12 - h]);
-            for (const [x, h, q] of [[-10, 8, 0.4], [9, 9, 0.5], [0, 6, 0.3]]) b.crystal(x * k, y + 2, q * k, [hot[1], hot[3], hot[5]], { glow: 0.5 }); for (const [x, h] of [[-38, 30], [33, 37], [-18, 44]]) b.tuft(...at(x, h), 1.1 * k, [HUE.jade[5], HUE.jade[6]]);
-            // round the sides: spikes of stone, crystals, and somebody's camp
-            const spike = (x, z, h, w) => {
-                const [px, py] = b.at(x, z), q = b.deep(z);
-                b.shadow(px, py, w * 0.7 * q);
-                b.poly(stone[1], [px - w / 2 * q, py], [px - w * 0.12 * q, py - h * q], [px + w * 0.06 * q, py - h * q], [px + w / 2 * q, py]);
-                b.poly(stone[2], [px + w * 0.1 * q, py + 0.6], [px + w * 0.06 * q, py - h * q], [px + w / 2 * q, py]);
-                b.poly(stone[0], [px - w / 2 * q, py], [px - w * 0.12 * q, py - h * q], [px - w * 0.14 * q, py]);
-            };
-            for (const [x, z, h, w] of [[-0.74, -0.7, 21, 9], [-0.82, -0.5, 13, 7], [0.78, -0.66, 24, 10], [0.88, -0.46, 14, 7], [-0.95, -0.2, 10, 6], [0.97, -0.12, 9, 6]]) spike(x, z, h, w);
-            const cool = [HUE.space[1], HUE.space[3], HUE.space[5]], warm = [hot[1], hot[3], hot[5]],
-                plum = [HUE.burble[1], HUE.burble[3], HUE.burble[4]];
-            for (const [x, z, q, col] of [
-                [-0.66, -0.76, 0.8, cool], [0.67, -0.78, 0.9, warm], [0.7, 0.74, 0.5, plum], [-0.96, 0.22, 0.56, warm], [0.5, 0.86, 0.42, cool]
-            ])
-                b.crystal(...b.at(x, z), q, col);
-            const [fx, fy] = b.at(-0.88, 0.4); b.lantern(fx, fy, 0.86, { post: 9 }); b.crate(fx + 9, fy + 2.6, 0.72); b.barrel(fx - 9, fy - 1, 0.66); b.lantern(...b.at(0.86, 0.44), 0.8, { post: 9 }); b.rock(...b.at(0.94, 0.3), 0.62, stone, 9); b.rock(...b.at(-0.36, 0.95), 0.4, stone, 15);
             b.marks.eyes = [at(-14.6, 26), at(14.6, 26), 11 * k];
-        },
-        live(c, t, q, b, m) { // the eyes in the cliff follow what goes on, and now and then they close
-            const e = b.marks.eyes, k = 0.5 + 0.5 * Math.sin(t * 0.0013); if (e) for (const [x, y] of [e[0], e[1]]) { c.globalAlpha = 0.2 + 0.4 * k; m.halo(c, x, y, e[2] * 1.7, HUE.orange[2]); }
-            for (let i = 0; i < 12; i++) {
-                const f = (t * 0.00006 * (1 + (i % 3) * 0.4) + m.spread(i, 0, 1)) % 1;
-                c.globalAlpha = Math.sin(f * Math.PI) * 0.7;
-                m.stamp(
-                    c, m.S.ember, b.cx + m.spread(i * 7, -0.9, 0.9) * b.rx, b.cy + m.spread(i * 3, -0.6, 0.6) * b.ry - f * 20, 0.62, 0,
-                    b.hard ? HUE.orange[2] : i % 2 ? HUE.jade[1] : HUE.space[1]
-                );
+            if (b.full) {
+                // One vein growing from the stone
+                const [x, h] = b.at(-0.89, 0.03), size = b.deep(0.03) * 0.87;
+                b.shadow(x, h, 10 * size);
+                b.crystal(x, h, size, [hot[2], hot[4], hot[6]]);
+                // The lamp sits in the middle of the crate lid
+                const [lx, ly] = b.at(0.06, 0.88);
+                b.crate(lx, ly);
+                b.poly(HUE.orange[5], [lx - 6, ly - 10], [lx - 5, ly - 12], [lx + 5, ly - 12], [lx + 6, ly - 10]);
+                b.lantern(lx, ly - 11, 0.94);
             }
+        },
+        live(c, t, q, b, m) {
+            const [left, right, size] = b.marks.eyes;
+            c.globalAlpha = 0.28 + 0.19 * Math.sin(t * 0.0013);
+            for (const [x, y] of [left, right]) m.halo(c, x, y, size * 1.5, HUE.orange[2]);
             m.clear(c);
         }
     });
@@ -10169,7 +9684,7 @@
             }
         },
         paint(b) {
-            const { scarlet: r, night: n, orange: g, coral: f, burble: v, grey } = HUE;
+            const { scarlet: r, night: n, orange: g, coral: f, burble: v } = HUE;
             const stone = [mix(r[4], n[1], 0.46), mix(r[6], v[7], 0.58), mix(r[7], n[5], 0.54), n[7]];
             b.marks.embers = [];
             b.isle({
@@ -10190,45 +9705,27 @@
                         b.marks.embers.push(p[1]);
                         for (const [x, y] of p.slice(0, 3)) b.glow(x, y, 4 * width, f[4], 0.55, 2.4 * width);
                     };
-                    fissure(5, [-1.03, -0.12], [-0.82, -0.09], [-0.77, -0.22], [-0.59, -0.3]);
-                    fissure(3, [-0.98, 0.34], [-0.86, 0.29], [-0.88, 0.1], [-0.82, -0.09], [-0.808, -0.11]);
-                    fissure(6, [0.98, 0.36], [0.79, 0.29], [0.85, 0.12], [0.72, 0.05]);
-                    fissure(4, [0.75, -0.74], [0.58, -0.65], [0.4, -0.66], [0.31, -0.52]);
-                    fissure(5, [0.19, 1.02], [0.08, 0.89], [0.15, 0.8], [0.069, 0.68], [0.005, 0.55]);
-                    fissure(2.5, [0.54, 0.86], [0.4, 0.82], [0.34, 0.91], [0.084, 0.89], [0.066, 0.877]);
-                    const d = b.dice(71);
-                    for (let i = 0; i < 33; i++) {
-                        const [x, y] = b.at(d() * 1.9 - 0.95, d() * 1.9 - 0.95);
-                        b.poly(veil(i % 2 ? f[2] : n[8], 0.11), [x - 4, y], [x + 1, y - 2], [x + 6, y - 1], [x + 2, y + 1]);
-                    }
+                    // one at the side that ends before the fighters, and one that runs over the near rim
+                    fissure(6, [0.98, 0.36], [0.83, 0.3], [0.88, 0.14], [0.77, 0.07]);
+                    if (b.full) fissure(5, [0.23, 1.02], [0.16, 0.92], [0.22, 0.85], [0.17, 0.79]);
                 }
             });
-            b.crumbs(11, stone, 27);
+            b.crumbs(4, stone, 27);
             // Molten rock over the lip
-            for (const [u, h, w] of [[0.17, 14, 5], [0.2, 9, 2], [0.51, 8, 3], [-0.95, 6, 2]]) {
+            if (b.full) for (const [u, h, w] of [[0.215, 14, 5], [0.25, 9, 2.4]]) {
                 const [x, y] = b.at(u, Math.sqrt(1 - u * u));
                 b.rect(x - w / 2, y - 1.7, w, h, f[4], w * 0.45); b.rect(x - w * 0.35, y - 1.8, w * 0.55, h * 0.76, g[4], w * 0.22);
                 b.glow(x, y, 16, f[4], 0.75);
             }
-            // Slag spires and heavy links stretching down from the horns
+            // Slag spires, one or two
             const y = b.at(0, -0.899)[1], k = Math.min(1.08, b.rx / 119, (y - 11) / 44);
-            for (const sign of [-1, 1]) {
+            for (const sign of b.full ? [-1, 1] : [-1]) {
                 const [x, h] = b.at(0.81 * sign, -0.51), height = sign < 0 ? 30 : 21;
                 b.shadow(x, h, 11);
                 b.on(x, h, height / 30, () => {
                     b.P('M-11 0L-8 -18L4 -34L6 -14L12 0Z', stone[1]);
                     b.P('M-11 0L-8 -18L4 -34L-3 -16Z', stone[0]); b.P('M4 -34L6 -14L12 0H1Z', stone[3]);
                 }, { flip: sign > 0 });
-                const point = a => [lerp(sign * k * 38, x, a), lerp(y - k * 29, h - height * 0.72, a) + 14 * Math.sin(Math.PI * a)];
-                const count = Math.ceil(Math.hypot(x - sign * k * 38, 39) / 4.25);
-                for (let i = 0; i <= count; i++) {
-                    const [a, p] = point(i / count), [e, l] = point((i + 1) / count);
-                    b.on(a, p, 1, () => {
-                        b.c.strokeStyle = i % 2 ? n[2] : n[6]; b.c.lineWidth = 1.5; b.c.beginPath();
-                        b.c.ellipse(0, 0, 3.8, i % 2 ? 0.82 : 2.3, 0, 0, TAU); b.c.stroke();
-                        b.line(-1.6, i % 2 ? -0.91 : -2.35, 1.2, i % 2 ? -0.91 : -2.35, 0.55, grey[4]);
-                    }, { rot: Math.atan2(l - p, e - a) });
-                }
             }
             // A horned arch cut from bloodstone
             b.on(0, y, k, () => {
@@ -10254,15 +9751,14 @@
             b.light(0, y, 26 * k, f[4], 0.77); b.glow(0, y + 4, 33 * k, g[4], 0.52, 8);
             b.marks.mouth = [y + 2 * k, k];
             b.marks.fire = new Path2D('M-5 0C-8 -5 0 -7 -2 -15Q4 -11 3 -6L5 -9Q8 -3 5 0Z');
-            // Hot stones, votives and the keeper's favourite chair
-            for (const [u, z, scale] of [[-0.9, -0.32, 1], [-0.83, -0.3, 0.62], [0.87, -0.32, 1.21], [0.95, -0.16, 0.51],
-                [0.82, 0.48, 0.81], [-0.83, 0.47, 0.73], [0.54, 0.8, 0.58], [-0.52, 0.78, 0.53]]) b.rock(...b.at(u, z), scale * b.deep(z), stone, Math.round(z * 31 + 44));
-            for (const [u, z, h] of [[-0.94, 0.01, 7], [-0.9, 0.03, 4], [0.94, 0.03, 10], [0.9, 0.06, 6], [0.62, 0.73, 6], [0.58, 0.77, 4]]) {
+            if (!b.full) return;
+            // Votives, and the keeper's favourite chair
+            for (const [u, z, h] of [[-0.89, 0.3, 10], [-0.85, 0.35, 6], [-0.9, 0.38, 4]]) {
                 const [x, a] = b.at(u, z);
                 b.shadow(x, a, 2.4); b.rect(x - 1.4, a - h, 2.8, h, g[1], 0.6); b.rect(x + 0.4, a - h, 1, h, f[2]);
                 b.dot(x, a - h - 2, 1.2, g[3], 2.2); b.dot(x, a - h - 1.4, 0.7, g[0], 1.4); b.light(x, a - h, 12, g[4]);
             }
-            const [cx, cy] = b.at(-0.213, 0.921);
+            const [cx, cy] = b.at(-0.03, 0.9);
             b.on(cx, cy, 1, () => {
                 b.dot(0, 0, 13, veil(n[8], 0.37), 2.6);
                 b.rect(-10, -21, 19, 18, r[7], 5); b.rect(-10, -21, 17, 15, r[3], 5); b.rect(-9, -20, 15, 14, r[4], 4);
@@ -10273,27 +9769,19 @@
                     b.dot(x, -10, 3, r[3]); b.dot(x, -10, 1, g[3]);
                 }
             });
-            const [tx, ty] = b.at(-0.056, 0.934);
-            b.on(tx, ty, 1, () => {
-                b.shadow(0, 0, 7); b.curve([[-4, -6], [-5, -14], [5, -14], [4, -6]], 1.3, grey[5]);
-                b.P('M4 -5L9 -9H11L5 -1Z', n[2]); b.dot(0, -4, 6, n[6], 4.6); b.dot(-1, -5, 4.2, n[1], 3.2);
-                b.dot(0, -8, 4, grey[4], 1.3); b.dot(0, -9.4, 1.3, g[4]); b.dot(-3, -5, 0.87, g[1]);
-            });
-            b.marks.spout = [tx + 10, ty - 9];
         },
         live(c, t, q, b, m) {
-            const { mouth: [y, k], fire, spout, embers } = b.marks;
+            const { mouth: [y, k], fire, embers } = b.marks;
             for (let i = -2; i <= 2; i++) {
                 const a = Math.sin(t * 0.007 + i * 1.9);
                 c.save(); c.translate(i * 6 * k, y); c.scale(k, k * (0.99 - 0.2 * Math.abs(i) + a * 0.16));
                 c.rotate(0.09 * a); c.fillStyle = HUE.coral[4]; c.fill(fire); c.scale(0.76, 0.71); c.fillStyle = HUE.orange[3]; c.fill(fire);
                 c.scale(0.65, 0.63); c.fillStyle = HUE.orange[0]; c.fill(fire); c.restore();
             }
-            for (let i = 0; i < embers.length + 3; i++) {
-                const [x, py] = embers[i] || spout;
-                const f = (t * 0.00046 + i * 0.37) % 1, steam = i >= embers.length;
-                c.globalAlpha = Math.sin(f * Math.PI) * (steam ? 0.32 : 0.91);
-                m.stamp(c, steam ? m.S.dot : m.S.ember, x + 1.6 * Math.sin(f * 7) - (steam ? 6 * f : 0), py - f * 15, steam ? 1 + 2 * f : 1, 0, HUE.orange[1]);
+            for (let i = 0; i < embers.length; i++) {
+                const [x, py] = embers[i], f = (t * 0.00046 + i * 0.37) % 1;
+                c.globalAlpha = Math.sin(f * Math.PI) * 0.9;
+                m.stamp(c, m.S.ember, x + 1.6 * Math.sin(f * 7), py - f * 15, 1, 0, HUE.orange[1]);
             }
             m.clear(c);
         }
@@ -10301,45 +9789,36 @@
     // The moon stair
     Slices.add('combat/jungle_planet', {
         sky: {
-            glow: HUE.jade[7], haze: [HUE.ocean[4], HUE.burble[4]], band: HUE.jade[1], stars: 91, tilt: 0.24, seed: 16,
+            glow: HUE.jade[7], haze: [HUE.ocean[4], HUE.burble[4]], band: HUE.jade[1], tilt: 0.24, stars: 32, seed: 16,
             paint(b) {
-                const x = b.rx * 0.81, y = b.high * 0.14;
+                const x = b.rx * 0.81, y = b.high * 0.135;
                 b.glow(x, y, 26, HUE.jade[2], 0.25);
-                b.icon('actions', 'jungle_planet', x, y, Math.min(36, b.rx * 0.35));
+                b.icon('actions', 'jungle_planet', x, y, Math.min(24, b.rx * 0.23));
             }
         },
         paint(b) {
-            const { jade: J, orange: O, burble: V, night: N, scarlet: R, coral: C, grey: G } = HUE;
+            const { jade: J, orange: O, night: N, scarlet: R, coral: C, grey: G } = HUE;
             const soil = [O[6], O[7], O[8], shade(O[8], -0.42)], fern = [J[4], J[6], J[7]], shadeLeaf = [J[5], J[7], J[8]];
             const stone = [G[2], G[3], G[4], G[5]].map(v => mix(v, J[7], 0.52)), moss = mix(O[3], J[4], 0.27);
-            const y = b.at(0, -0.86)[1], k = Math.min(b.rx / 125, b.high / 181, 1), d = b.dice(35);
+            const y = b.at(0, -0.91)[1], k = Math.min(1, (y - b.high * 0.075) / 45, b.rx / 152);
             // An old pavement swallowed by the forest
             b.isle({
-                top: [mix(J[4], O[3], 0.22), mix(J[6], O[7], 0.23), J[8]], side: soil, look: 'rock', depth: b.high * 0.113,
-                cuts: 17, rim: 'grass', rimCol: J[6], under: J[5], seed: 72,
+                top: b.evening([mix(J[4], O[3], 0.22), mix(J[6], O[7], 0.23), J[8]], N[5], 0.22), side: b.evening(soil, N[5], 0.32), look: 'rock', depth: b.high * 0.113,
+                cuts: 9, rim: 'grass', rimCol: J[6], under: J[5], seed: 72,
                 paint() {
                     b.on(0, b.cy, 1, () => {
-                        b.c.scale(b.rx / 100, b.ry / 50);
+                        b.c.scale(b.rx / 100, b.ry / 100);
                         for (let i = 0; i < 14; i++) {
                             b.on(0, 0, 1, () => {
-                                b.P('M-9 -44L9 -44L7 -32L-6 -32Z', veil(stone[1], 0.13 + d() * 0.12));
-                                b.P('M-6 -30L6 -30L4 -21L-4 -21Z', veil(stone[3], 0.22));
+                                b.P('M-6 -30L6 -30L4 -21L-4 -21Z', veil(stone[3], 0.13));
                             }, { rot: i * TAU / 14 });
                         }
                         b.dot(0, 0, 19.5, veil(J[8], 0.15));
-                        b.P('M7 -14C-19 -19 -19 19 7 14C-8 10 -7 -10 7 -14', veil(O[1], 0.2));
-                        b.spark(7, -1, 5, O[1], 0.23);
+                        b.P('M7 -14C-19 -19 -19 19 7 14C-8 10 -7 -10 7 -14', veil(O[1], 0.12));
+                        b.spark(7, -1, 5, O[1], 0.14);
                     });
-                    for (let i = 0; i < 36; i++) b.dot(...b.at(d() * 2 - 1, d() * 2 - 1), d() * 2 + 1, veil(J[8], 0.14), 0.65 + d(), -0.32);
                 }
             });
-            b.crumbs(8, soil, 28);
-            // Tendrils hanging from the torn-out clod
-            for (const x of [-0.76, -0.7, -0.52, -0.26, -0.23, 0.18, 0.45, 0.48, 0.53, 0.84]) {
-                const [X, Y] = b.at(x, Math.sqrt(1 - x * x)), h = 6 + 10 * d();
-                b.curve([[X, Y], [X - 3, Y + h * 0.48], [X + 1, Y + h]], 0.9, J[7]);
-                for (let i = 0; i < 3; i++) b.dot(X - 1 + (i % 2 ? 1 : -1), Y + 3 + i * h * 0.27, 1.1, J[5], 2, i % 2 ? 0.65 : -0.65);
-            }
             // Great spreading boughs and buttress roots
             b.shadow(0, y + 2, 27 * k, 0.23);
             for (const s of [-1, 1]) {
@@ -10354,18 +9833,13 @@
                     b.P('M12 -11Q24 -14 32 -6Q36 -2 48 -4Q38 2 31 -2Q21 -6 19 4L12 7Z', J[5]);
                     b.P('M13 -10Q25 -15 32 -6Q19 -12 18 0L11 5Z', J[3]);
                 }, { flip: s < 0 });
-                for (const s of [-1, 1]) b.tuft(s * 35, 3, 1.24, [moss, J[6]]);
                 // Lianas and the broccoli crown
-                for (const [x, h, len] of [[-47, -23, 18], [-32, -27, 13], [29, -28, 17], [42, -23, 15]]) {
+                for (const [x, h, len] of [[-44, -23, 16], [39, -25, 15]]) {
                     b.curve([[x - 7, h], [x - 4, h + len], [x + 2, h + len], [x + 6, h]], 1.4, J[7]);
                     b.line(x + 2, h, x + 2, h + len * 0.7, 1.1, moss);
                     for (const i of [0, 1, 2]) b.dot(x + 2 + (i % 2 ? -1 : 1), h + i * 3 + 4, 1.2, J[5], 2.3, i % 2 ? -0.7 : 0.7);
                 }
                 for (const [x, h, s] of [[-39, -28, 14], [36, -29, 17], [-19, -33, 18], [12, -32, 17], [-2, -32, 17]]) b.leafy(x, h, s, fern, s + x + 52, 0.56);
-                for (const [x, h] of [[-31, -22], [-41, -27], [37, -23], [20, -28], [-17, -30]]) {
-                    b.glow(x, h, 5, J[0], 0.44);
-                    b.spark(x, h, 2.6, J[0]);
-                }
                 // The guardian
                 for (const s of [-1, 1]) b.on(0, 0, 1, () => {
                     b.P('M2 -17L16 -22Q16 -12 7 -13Z', J[8]);
@@ -10381,18 +9855,13 @@
                     const w = 8 + i * 1.9, h = i * 2.1 - 2;
                     b.rect(-w, h, 2 * w, 2.5, stone[3], 0.5);
                     b.rect(-w, h, 2 * w, 1.1, stone[0], 0.4);
-                    b.rect(-w, h, 2 + d() * 4, 1, moss, 0.5);
                 }
             });
-            // Moonstone gateposts, little altars and glowing orchids
-            b.marks.blooms = [];
-            function bloom(x, y, s, col) {
-                b.flower(x, y, s, col, O[0]); b.glow(x, y - 4 * s, 8 * s, col, 0.58);
-                b.marks.blooms.push([x, y - 4 * s]);
-            }
-            function pillar(x, z, size) {
-                const [X, Y] = b.at(x, z), s = k * size;
-                b.shadow(X, Y, 11 * s);
+            b.marks.moon = [0, y - 27 * k, 10 * k];
+            if (b.full) {
+                // Moonstone with an orchid growing in the moss on its cap
+                const [X, Y] = b.at(-0.89, 0.075), s = Math.min(0.83, b.rx / 135);
+                b.shadow(X, Y, 9 * s);
                 b.on(X, Y, s, () => {
                     b.rect(-6, -27, 12, 26, stone[1]); b.rect(2, -27, 4, 26, stone[2]);
                     b.rect(-4, -22, 5, 16, stone[3], 2);
@@ -10400,43 +9869,30 @@
                     for (const h of [-28, -4]) {
                         b.rect(-8, h, 16, 4, stone[2], 0.6); b.rect(-8, h, 16, 1.5, stone[0], 0.6);
                     }
+                    b.line(-3, -28, -3, -34, 1.1, J[5]);
+                    b.flower(-3, -29, 1.4, R[1], O[0]);
                     b.puff(-3, -28, 6, J[6], 13, 0.3);
                     b.line(-6, -28, -6, -19, 1.6, J[5]);
-                    b.tuft(5, 0, 1.2, [J[5], J[7]]);
                 });
-                bloom(X - s * 4, Y - 28 * s, s, R[1]);
+                const [mx, my] = b.at(0.82, 0.397);
+                b.shadow(mx, my, 5);
+                b.shroom(mx, my, 1.32, [R[2], R[4]]);
+                // An offering cupped in a leaf on the near rim
+                const [ax, ay] = b.at(0.055, 0.89);
+                b.shadow(ax, ay, 8);
+                b.on(ax, ay, b.deep(0.89), () => {
+                    b.dot(0, -1.8, 7.6, J[6], 2);
+                    for (const [x, h, col] of [[-4, -3, R[3]], [0, -4, O[3]], [4, -3, C[3]]]) {
+                        b.dot(x, h, 2.5, col); b.dot(x - 0.7, h - 0.9, 0.7, O[0]);
+                    }
+                    b.P('M-8 -3Q-1 2 8 -4Q7 2 -2 1Z', J[7]);
+                });
             }
-            pillar(-0.55, -0.76, 1.18); pillar(0.63, -0.68, 0.8); pillar(0.84, 0.2, 0.67);
-            for (const [x, z, s] of [[-0.84, -0.36, 0.71], [0.86, -0.32, 0.61], [-0.91, 0.16, 0.34]]) {
-                b.tree(...b.at(x, z), k * s, { kind: 'palm', wood: [soil[1], soil[2]], cols: fern, flip: x > 0 });
-            }
-            for (const [x, z, s] of [[-0.86, -0.29, 0.94], [0.87, -0.24, 1.08], [0.8, 0.47, 0.83], [-0.91, 0.24, 0.67], [0.4, 0.86, 0.48], [-0.45, 0.82, 0.43]]) {
-                const [X, Y] = b.at(x, z), r = k * s;
-                b.bush(X, Y, r, fern, Math.round(100 * s));
-                bloom(X, Y - 7 * r, r * 1.7, R[1]); bloom(X - 6 * r, Y - 4 * r, r, V[1]);
-                b.tuft(X + 5 * r, Y + r, r, [J[3], J[6]]);
-            }
-            for (const [x, z, s] of [[-0.84, 0.46, 1.18], [-0.78, 0.53, 0.66], [0.89, 0.33, 0.66], [0.16, 0.92, 0.62], [-0.38, 0.87, 0.55]]) {
-                b.shadow(...b.at(x, z), 4 * k); b.shroom(...b.at(x, z), s * k, [R[2], R[4]], true);
-            }
-            // Offerings on a leaf
-            const [ax, ay] = b.at(-0.465, -0.71);
-            b.shadow(ax, ay, 7 * k);
-            b.on(ax, ay, k, () => {
-                b.P('M-8 -3Q-1 2 8 -4Q7 2 -2 1Z', J[7]);
-                for (const [x, h, col] of [[-4, -3, R[3]], [0, -4, O[3]], [4, -3, C[3]]]) {
-                    b.dot(x, h, 2.5, col); b.dot(x - 0.7, h - 0.9, 0.7, O[0]);
-                }
-            });
-            for (const s of [-1, 1]) b.lantern(s * 18 * k, y + 5 * k, 0.82 * k, { post: 5 * k });
         },
         live(c, t, q, b, m) {
-            // Dust lifted from the flowers
-            b.marks.blooms.forEach(([x, y], i) => {
-                const f = (t * 0.00014 + i * 0.38) % 1;
-                c.globalAlpha = 0.9 * Math.sin(f * Math.PI);
-                m.stamp(c, m.S.star, x + 4 * Math.sin(i + f * 4), y - 15 * f, 1.4, 0, HUE.orange[1]);
-            });
+            const [x, y, r] = b.marks.moon;
+            c.globalAlpha = 0.32 + 0.22 * Math.sin(t * 0.0016);
+            m.halo(c, x, y, r, HUE.orange[2]);
             m.clear(c);
         }
     });
@@ -10466,60 +9922,35 @@
                 const w = rx * 0.15, X = i * w, f = clamp(Z / 9), tone = (v) => mix(v, night, 0.24 + f * 0.6), q = d(), h = 9.5; if (Math.abs(P(X, Z)[0]) > rx * 1.12) continue;
                 const box = (x0, z0, x1, z1) => { const A = P(x0, z1), B = P(x1, z1), C = P(x1, z0), D = P(x0, z0), up = ([x, y, s]) => [x, y - h * s];
                     b.poly(tone(hedge[1]), up(A), up(B), up(C), up(D)); b.poly(tone(hedge[3]), up(D), up(C), C, D);
-                    if (Z < 5) for (let j = 0; j < 5; j++) { const t = d(), u = d(), T = up(P(lerp(x0, x1, t), lerp(z0, z1, u)));
-                    b.dot(T[0], T[1] + d() * 4 * T[2], (1.2 + d()) * T[2], tone(hedge[j % 2 ? 0 : 2]), 0.9 * T[2]); } if (x0 > 0) b.poly(tone(hedge[4]), up(A), up(D), D, A);
+                    if (x0 > 0) b.poly(tone(hedge[4]), up(A), up(D), D, A);
                     else if (x1 < 0) b.poly(tone(hedge[4]), up(B), up(C), C, B); };
                 if (d() < 0.4) box(X + w * 0.36, Z, X + w * 0.64, Z + 1.24); if (q < 0.6) box(X - w * 0.64, Z, X + w * 0.64, Z + 0.3);
-                if (q > 0.93 && Z < 6) { const [x, y, s] = P(X, Z + 0.5); b.glow(x, y - 9 * s, 13 * s, HUE.orange[3], 0.6); b.dot(x, y - 9 * s, 0.9 * s, HUE.orange[1]); }
             }
-
-
             c.save(); c.globalCompositeOperation = 'destination-in';
-                for (const [x0, y0, x1, y1, stops] of [[-rx * 1.1, 0, rx * 1.1, 0, [[0, 0], [0.16, 1], [0.84, 1], [1, 0]]], [0, near - ry * 0.1, 0, near + ry * 0.26, [[0, 1], [1, 0]]]]) {
+                for (const [x0, y0, x1, y1, stops] of [[-rx * 1.1, 0, rx * 1.1, 0, [[0, 0], [0.12, 0], [0.4, 1], [0.6, 1], [0.88, 0], [1, 0]]], [0, near - ry * 0.1, 0, near + ry * 0.26, [[0, 1], [1, 0]]]]) {
                 const g = c.createLinearGradient(x0, y0, x1, y1); for (const [p, a] of stops) g.addColorStop(p, `rgba(0,0,0,${a})`); c.fillStyle = g;
                 c.fillRect(-b.half - 1, -1, b.half * 2 + 2, high + 2); } c.restore();
-            // who else is in there
-            for (const [X, t, s, col] of [[-0.835, 0.66, 0.9, HUE.orange[1]], [0.725, 0.6, 0.8, HUE.scarlet[1]]]) { const x = cx + X * rx, y = lerp(sky, near, t);
-                b.dot(x, y, 6 * s, veil(HUE.night[8], 0.5), 2.6 * s); for (const e of [-1, 1]) { b.glow(x + e * 2.4 * s, y, 5 * s, col, 0.6);
-                b.P('M-1.6 -.8Q.4 -.8 1.6 .8Q-.6 1.2 -1.6 .2Z', col, x + e * 2.4 * s, y, -e * s, s); } }
-
             b.isle({
                 top, side: [stone[2], stone[3], stone[4], mix(stone[4], HUE.space[8], 0.5)], look: 'rock', cuts: 11, seed: 46, depth: high * 0.12, under: HUE.jade[5],
-                paint() { // flagstones, and the plan of a maze worn into them
+                paint() { // flagstones, and the plan of a maze worn into them, hardly to be seen
                     const nx = 13, nz = 10; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const o = (j % 2) * 0.5, x0 = -1 + ((i + o - 0.5) / nx) * 2.1, z0 = -1 + (j / nz) * 2,
                         [X0, Y0] = b.at(x0, z0), [X1, Y1] = b.at(x0 + 2.1 / nx, z0 + 2 / nz), r = d();
                         b.rect(X0 + 0.4, Y0 + 0.3, X1 - X0 - 0.8, Y1 - Y0 - 0.6, veil(r > 0.7 ? shade(top[0], 0.08) : r > 0.3 ? top[0] : mix(top[1], top[2], 0.5), 0.3), 1.4); }
-                    const g = (...p) => { const Q = p.map(([x, z]) => b.at(x, z)); c.lineJoin = 'round'; for (const [dy, col] of [[0.6, veil(top[0], 0.5)], [0, veil(top[2], 0.5)]]) {
+                    const g = (...p) => { const Q = p.map(([x, z]) => b.at(x, z)); c.lineJoin = 'round'; for (const [dy, col] of [[0.6, veil(top[0], 0.24)], [0, veil(top[2], 0.26)]]) {
                         c.strokeStyle = col; c.lineWidth = 1.7; c.lineCap = 'round'; c.beginPath(); Q.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y + dy)); c.stroke(); } };
                     g([-0.12, -0.5], [-0.5, -0.5], [-0.5, 0.1]); g([0.12, -0.5], [0.5, -0.5], [0.5, -0.1], [0.34, -0.1]); g([-0.36, -0.28], [-0.36, 0.56], [-0.62, 0.56]);
                         g([-0.2, -0.28], [0.2, -0.28], [0.2, 0.06]); g([-0.2, -0.28], [-0.2, 0.34], [0.05, 0.34]); g([0.34, 0.12], [0.34, 0.34], [0.2, 0.34], [0.2, 0.56]);
                         g([-0.2, 0.56], [0.05, 0.56], [0.05, 0.74]); g([0.5, 0.12], [0.5, 0.56], [0.36, 0.56]); g([-0.04, -0.08], [0.05, -0.08], [0.05, 0.14]);
-                    for (const [x, z, r] of [[-0.8, 0.0, 14], [0.84, 0.3, 13], [-0.5, 0.78, 11], [0.6, 0.72, 10], [0.7, -0.5, 9], [-0.66, -0.55, 10], [0.02, 0.9, 9]]) { const [X, Y] = b.at(x, z);
-                        b.puff(X, Y, r, veil(hedge[3], 0.42), Math.round(r * 3 + x * 9), 0.36); b.puff(X - 1, Y - 0.6, r * 0.6, veil(hedge[2], 0.36), Math.round(r + 30), 0.34); }
                     b.dusk(cx, cy + ry * 0.2, rx, 0.22, ry); b.glow(cx, cy - ry * 0.7, rx * 0.5, HUE.orange[4], 0.4, ry * 0.5);
-                        b.glow(cx - rx * 0.86, cy + ry * 0.24, rx * 0.36, HUE.orange[4], 0.42, ry * 0.6);
+                        b.glow(cx - rx * 0.88, cy + ry * 0.1, rx * 0.3, HUE.orange[4], 0.3, ry * 0.5);
                 }
             });
-            // the cut goes through the passages below: small rooms, each with somebody or something in it
-            const edge = (x) => cy + ry * Math.sqrt(Math.max(0, 1 - x * x)), room = (x, w, h, dy, fn) => { const X = x * rx, Y = edge(x) + dy;
-                b.rect(X - w / 2 - 1, Y - 1, w + 2, h + 2, stone[4], 2.4); b.rect(X - w / 2, Y, w, h, '#151a26', 1.8); b.inside((q) => q.roundRect(X - w / 2, Y, w, h, 1.8), () => fn(X, Y + h));
-                b.rect(X - w / 2, Y + h - 0.9, w, 1, stone[2]); };
-            room(-0.42, 17, 7.6, 4.8, (x, y) => { b.glow(x - 3, y - 3, 12, HUE.orange[3], 0.7); for (let i = 0; i < 5; i++) b.rect(x + 1 + i * 1.7, y - 1 - i * 1.4, 9, 9, stone[2 + (i % 2)]);
-                b.rect(x - 4, y - 3.4, 0.8, 2.6, HUE.orange[0]); b.P('M0 -2Q1 -.6 0 0Q-1 -.6 0 -2Z', HUE.orange[2], x - 3.6, y - 3.4); });
-            room(-0.13, 15, 7.4, 6.6, (x, y) => { for (const s of [-1, 1]) { b.glow(x + s * 2.4, y - 3.6, 5, HUE.jade[3], 0.7); b.dot(x + s * 2.4, y - 3.6, 1.2, HUE.jade[1]);
-                b.dot(x + s * 2.4, y - 3.6, 0.5, HUE.night[5]); } });
-            room(0.23, 19, 8.4, 6, (x, y) => { b.glow(x + 3, y - 3, 13, HUE.orange[3], 0.75); b.icon('items', 'labyrinth_refinement_chest', x + 3, y - 4, 7);
-                b.line(x - 6, y, x - 6, y - 9, 0.6, stone[1]); b.line(x - 3.6, y, x - 3.6, y - 9, 0.6, stone[1]);
-                for (let i = 0; i < 4; i++) b.line(x - 6, y - 1.6 - i * 2, x - 3.6, y - 1.6 - i * 2, 0.6, stone[1]); });
-            for (const [x, l] of [[-0.66, 11], [-0.3, 9], [0.05, 12], [0.42, 10], [0.62, 13]]) { const X = x * rx, Y = edge(x);
-                b.curve([[X, Y], [X + 1.6, Y + l * 0.4], [X - 1, Y + l * 0.7], [X + 0.6, Y + l]], 1, hedge[2]);
-                for (let i = 1; i < 5; i++) b.P('M0 0C.4 -2.2 2.6 -2.6 4 -1.6C3.4 .6 1.4 1 0 0Z', i % 2 ? hedge[1] : hedge[2], X + (i % 2 ? 0.8 : -0.4), Y + l * i / 5, i % 2 ? 0.8 : -0.8, 0.8); }
-            b.crumbs(7, [stone[1], stone[2], stone[3], stone[4]], 18);
+            b.crumbs(4, [stone[1], stone[2], stone[3], stone[4]], 18);
 
-            /** A low wall of the maze, stone below and hedge on top: from one spot to another, along x or along z */
-            const wall = (x0, z0, x1, z1, h = 7) => {
-                const [X0, Y0] = b.at(x0, z0), [X1, Y1] = b.at(x1, z1), along = z0 === z1, w = 6.4, L = along ? X0 : X0 - w / 2, R = along ? X1 : X0 + w / 2, yb = Y1, yt = along ? Y1 - 4 : Y0,
-                    D = b.dice(Math.round(x0 * 90 + z0 * 40 + 300)); b.poly('rgba(12,13,32,.3)', [L - 1, yb + 1], [R + 5, yb + 1.6], [R + 5, yt + 1], [R, yt - 2]);
+            /** A low wall of the maze, stone below and hedge on top, from x0 to x1 */
+            const wall = (x0, x1, z, h = 7) => {
+                const [L, yb] = b.at(x0, z), [R] = b.at(x1, z), yt = yb - 4,
+                    D = b.dice(Math.round(x0 * 90 + z * 40 + 300)); b.poly('rgba(12,13,32,.3)', [L - 1, yb + 1], [R + 5, yb + 1.6], [R + 5, yt + 1], [R, yt - 2]);
                 b.rect(L, yb - h, R - L, h, stone[2], 0.6); b.rect(L, yb - h, 1.2, h, stone[1]); b.rect(R - 1.6, yb - h, 1.6, h, stone[3]);
                     for (let i = 0; i < (h > 6 ? 2 : 1); i++) for (let X = L + (i ? 2 : 5); X < R - 1; X += 6.4) b.rect(X, yb - h + 1.6 + i * 2.8, 0.45, 2.6, stone[4]);
                     b.rect(L, yb - h * 0.44, R - L, 0.45, stone[4]);
@@ -10527,8 +9958,6 @@
                     lump(0, hedge[3], 0); lump(0.5, hedge[2], 0.9); for (let i = 0, n = Math.round((R - L) * (yb - yt + 5) / 13); i < n; i++) {
                     const X = lerp(L + 1, R - 1, D()), Y = lerp(yt - h - 3, yb - h - 0.6, D()), r = 1.1 + D() * 1.1; b.dot(X, Y, r, hedge[i % 3 === 0 ? 0 : 1], r * 0.72);
                     } for (let X = L + 0.6; X < R; X += 2.3) b.dot(X, yb - h + 0.7, 1.5, hedge[2 + (Math.round(X * 7) & 1)], 1.3);
-                if (D() < 0.7) for (let i = 0; i < 3; i++) { const X = lerp(L + 1, R - 1, D()), Y = lerp(yt - h - 2.4, yb - h - 1, D()); b.dot(X, Y, 0.8, HUE.grey[0]);
-                    b.dot(X, Y, 0.35, HUE.orange[2]); }
             };
 
             // ── the gate: horns, one eye in its keystone, and light far inside ──
@@ -10536,8 +9965,8 @@
             const bank = (s, x0, x1, h, yy) => b.on(cx, y + yy * k, k, () => { const L = Math.min(s * x0, s * x1), W = x1 - x0, D = b.dice(x0 + s + 9);
                 b.rect(L, -h, W, h + 1, hedge[s < 0 ? 2 : 3], 2); b.rect(L, -h - 3, W, 6, hedge[1], 2.6);
                 for (let i = 0; i < W * h / 19; i++) { const X = L + 1.6 + D() * (W - 3), Y = -h - 2 + D() * (h + 1), r = 1.7 + D() * 1.6;
-                b.dot(X, Y, r, hedge[clamp((Y + h) / h * 1.6 + D() * 0.8 + (s > 0 ? 0.7 : 0), 0, 3) | 0], r * 0.74); } for (let i = 0; i < 5; i++) { const X = L + 2 + D() * (W - 4), Y = -h * D();
-                b.dot(X, Y, 1.1, HUE.grey[0]); b.dot(X, Y, 0.45, HUE.orange[2]); } b.rect(L, -2, W, 3.4, stone[3], 0.8); for (let X = L + 3; X < L + W - 1; X += 5) b.rect(X, -2, 0.5, 3.2, stone[4]);
+                b.dot(X, Y, r, hedge[clamp((Y + h) / h * 1.6 + D() * 0.8 + (s > 0 ? 0.7 : 0), 0, 3) | 0], r * 0.74); }
+                b.rect(L, -2, W, 3.4, stone[3], 0.8); for (let X = L + 3; X < L + W - 1; X += 5) b.rect(X, -2, 0.5, 3.2, stone[4]);
                 });
             for (const s of [-1, 1]) { bank(s, 50, 76, 15, 8); bank(s, 22, 56, 22, 3.4); }
             b.on(cx, y, k, () => {
@@ -10567,48 +9996,25 @@
             // lamps on chains to both sides, and flames on the walls
             for (const s of [-1, 1]) { const X = cx + s * 30 * k; b.line(cx + s * 25 * k, y - 24 * k, X, y - 24 * k, 1.1 * k, HUE.night[1]);
                 b.lantern(X, y - 24 * k, 0.72 * k, { hang: 3 * k, r: 40, a: 0.5 }); }
-            // ── low walls round the clearing, cut off where the slice ends ──
-            wall(-0.85, -0.42, -0.7, -0.42); wall(-0.855, -0.42, -0.855, -0.08); wall(0.68, -0.5, 0.835, -0.5); wall(0.835, -0.5, 0.835, -0.14); wall(0.86, -0.14, 0.965, -0.14);
-            const torch = (x, z, h) => { const [X, Y] = b.at(x, z); b.shadow(X, Y, 3.4); b.rect(X - 0.9, Y - h, 1.8, h, HUE.orange[7]); b.rect(X + 0.2, Y - h, 0.7, h, HUE.orange[8]);
+            // ── a torch on each side, and in the fuller scenery a low wall behind each ──
+            if (b.full) { wall(-0.9, -0.68, -0.4); wall(0.68, 0.9, -0.44); }
+            const torch = (x, z, h) => { const [X, Y] = b.at(x, z); b.dot(X + 1, Y, 4, 'rgba(12,13,32,.34)', 1.2); b.rect(X - 0.9, Y - h, 1.8, h, HUE.orange[7]); b.rect(X + 0.2, Y - h, 0.7, h, HUE.orange[8]);
                 b.poly(HUE.night[1], [X - 2.6, Y - h - 2], [X + 2.6, Y - h - 2], [X + 1.4, Y - h + 1.6], [X - 1.4, Y - h + 1.6]); b.light(X, Y - h - 4, 32, HUE.orange[3], 0.5); return [X, Y - h - 2];
-                }; b.marks.fires = [torch(-0.94, -0.14, 13), torch(0.775, -0.04, 12), torch(0.74, 0.6, 10)];
+                }; b.marks.fires = [torch(-0.9, 0.1, 17), torch(0.92, -0.08, 17)];
+            if (!b.full) return;
 
-            // ── left: the camp of somebody who has been here for a while ──
-            const [lx, ly] = b.at(-0.87, 0.24); b.shadow(lx + 1, ly + 2, 15); b.on(lx, ly, 1, () => {
-                b.P('M-11 -3L9 -5.6Q13 -4.6 13.6 -1L-7 4Q-12 3 -11 -3Z', HUE.ocean[5]); b.P('M-11 -4.6L9 -7.2Q12.6 -6.4 13.4 -2.4L-7 2.4Q-12 1.4 -11 -4.6Z', HUE.ocean[4]);
-                    b.P('M-2.6 -5.8L9 -7.2Q12.6 -6.4 13.4 -2.4L0 .8Q-3 -1.6 -2.6 -5.8Z', HUE.scarlet[4]); b.P('M-2.6 -5.8L.6 -6.2Q.6 -2.4 3 0L0 .8Q-3 -1.6 -2.6 -5.8Z', HUE.scarlet[2]);
-                    b.dot(-7.4, -3.6, 3.8, HUE.grey[1], 2.4, -0.2); b.dot(-8, -4.2, 2.6, HUE.grey[0], 1.4, -0.2); b.P('M4.4 -6.4L8 -7L9.6 -1.4L6.4 -.7Z', HUE.scarlet[5]);
-            });
-            b.on(lx + 6, ly + 11.4, 1, () => { b.shadow(0, 0.6, 8); b.on(0, 0, 1, () => { b.poly(HUE.orange[1], [-8, -3], [5.6, -4.4], [8, 1.4], [-6, 3.2]);
-                b.poly(HUE.orange[2], [1, -4], [5.6, -4.4], [8, 1.4], [3, 2.1]); c.transform(1, -0.12, 0.36, 0.42, 0, -0.6); b.icon('misc', 'labyrinth', 0, 0, 10); });
-                b.dot(-8.2, 0, 1.2, HUE.orange[0], 3, -0.1); b.dot(7, -1.6, 1.1, HUE.orange[2], 3, -0.2); });
-            const [kx, ky] = [lx + 16.4, ly + 4.4]; b.shadow(kx, ky, 4); b.dot(kx, ky - 0.3, 3, HUE.orange[6], 1.1); b.dot(kx, ky - 0.7, 2.4, HUE.orange[4], 0.8);
-                b.rect(kx - 1.2, ky - 6, 2.4, 5.4, HUE.orange[0], 0.6); b.rect(kx + 0.3, ky - 6, 0.9, 5.4, HUE.orange[1], 0.4); b.dot(kx - 1, ky - 4.4, 0.7, HUE.orange[0], 1.4);
-                b.light(kx, ky - 7.6, 20, HUE.orange[2], 0.5); b.marks.candle = [kx, ky - 6];
-            // days, counted on the wall
-            { const [X, Y] = b.at(-0.84, -0.42); for (let i = 0; i < 8; i++) b.line(X + 1.6 + i * 1.5 + (i > 3 ? 1.6 : 0), Y - 5.2, X + 1.4 + i * 1.5 + (i > 3 ? 1.6 : 0), Y - 2.2, 0.45,
-                HUE.grey[1]); b.line(X + 1, Y - 2.8, X + 6.8, Y - 4.8, 0.45, HUE.grey[1]); }
             // ── right: a signpost that is no help ──
-            const [sx, sy] = b.at(0.9, 0.24); b.shadow(sx, sy, 5); b.rect(sx - 1.1, sy - 25, 2.2, 25, HUE.orange[7], 0.6); b.rect(sx + 0.3, sy - 25, 0.8, 25, HUE.orange[8]);
+            const [sx, sy] = b.at(0.82, 0.5); b.dot(sx + 1, sy, 5, 'rgba(12,13,32,.34)', 1.4); b.rect(sx - 1.1, sy - 25, 2.2, 25, HUE.orange[7], 0.6); b.rect(sx + 0.3, sy - 25, 0.8, 25, HUE.orange[8]);
                 for (const [Y, s, r, col, w] of [[-22, 1, -0.12, HUE.orange[4], 12], [-16.4, -1, -0.08, HUE.orange[3], 13], [-10.8, 1, 0.14, HUE.orange[5], 10]]) b.on(sx, sy + Y, 1, () => {
                 b.poly(HUE.orange[8], [-3, -1.8], [w - 3, -1.8], [w, 0.7], [w - 3, 3], [-3, 3]); b.poly(col, [-3, -2.4], [w - 3, -2.4], [w, 0], [w - 3, 2.4], [-3, 2.4]);
                 b.dot(0, 0, 0.5, HUE.orange[8]); for (let i = 0; i < 3; i++) b.rect(2 + i * 2.1, -0.5, 1.3, 1, HUE.orange[8]); }, { rot: r, flip: s < 0 });
-                b.tuft(sx + 3, sy + 1, 0.9, [hedge[1], hedge[2]]); b.icon('items', 'explorers_compass', sx - 10, sy + 3, 7.4, { rot: -0.2 });
-            // ── the golden thread: out of the gate, over the floor, and away with the ball over the edge ──
-            const T = [[0, -0.9], [0.03, -0.66], [-0.1, -0.52], [-0.05, -0.3], [0.1, -0.16], [0.03, 0.02], [-0.12, 0.16], [-0.07, 0.4], [0.08, 0.52], [0.06, 0.66], [-0.1, 0.72], [-0.2, 0.82],
-                [-0.08, 0.89], [0.02, 0.89], [0.1, 0.88]].map((p) => b.at(...p)); b.curve(T.map(([X, Y]) => [X + 0.4, Y + 0.6]), 1, 'rgba(12,13,32,.28)'); b.curve(T, 0.8, mix(gold[3], top[1], 0.2));
-                b.curve(T.map(([X, Y]) => [X - 0.1, Y - 0.2]), 0.4, mix(gold[1], top[0], 0.2));
-            const [qx, qy] = b.at(0.13, 0.875), E = [[qx + 5, qy - 4], [qx + 15, qy], [qx + 24, qy - 1], [qx + 30, qy + 4], [qx + 28, qy + 15], [qx + 40, qy + 22], [qx + 62, qy + 14],
-                [b.half * 0.86, qy + 22], [b.half + 6, qy + 10]]; b.curve(E, 1, gold[3]); b.curve(E.map(([X, Y]) => [X - 0.1, Y - 0.25]), 0.5, gold[1]);
-            b.shadow(qx + 1, qy + 0.6, 7.6, 0.36); b.glow(qx, qy - 5, 17, HUE.orange[3], 0.5); b.dot(qx, qy - 5.4, 6.4, gold[2]);
+            // ── the golden thread: out of the gate, over the floor, to the ball ──
+            const T = [[0, -0.9], [0.02, -0.7], [-0.05, -0.45], [0.05, -0.1], [-0.05, 0.25], [0.04, 0.55], [-0.02, 0.8], [0.06, 0.92], [0.13, 0.9]].map((p) => b.at(...p)), [qx, qy] = b.at(0.13, 0.875);
+            b.curve(T.map(([X, Y]) => [X + 0.4, Y + 0.6]), 1, 'rgba(12,13,32,.2)'); b.curve(T, 0.9, mix(gold[3], top[1], 0.3));
+            b.dot(qx + 1.4, qy + 0.6, 6.6, 'rgba(12,13,32,.36)', 1.8); b.glow(qx, qy - 5, 17, HUE.orange[3], 0.5); b.dot(qx, qy - 5.4, 6.4, gold[2]);
                 b.inside((g) => g.arc(qx, qy - 5.4, 6.4, 0, TAU), () => { b.dot(qx + 4, qy - 2, 6, gold[3], 7); b.dot(qx - 1, qy - 6.4, 5.4, gold[2]);
                 for (let i = -3; i < 4; i++) { b.curve([[qx - 8, qy - 6 + i * 2.1], [qx, qy - 9 + i * 2.1], [qx + 8, qy - 3 + i * 2.1]], 0.7, i % 2 ? gold[1] : gold[0]);
                 if (Math.abs(i) < 3) b.curve([[qx - 3 + i * 2, qy - 13], [qx + i * 2.4 + 2, qy - 6], [qx - 2 + i * 2, qy + 2]], 0.55, veil(gold[0], 0.75)); } });
-            // near the front: a piece of wall, mushrooms, a bone, grass between the stones
-            wall(-0.62, 0.77, -0.44, 0.77, 5); b.shroom(...b.at(-0.36, 0.84), 0.7, [HUE.ocean[2], HUE.ocean[4]], true); b.shroom(...b.at(-0.32, 0.87), 0.46, [HUE.ocean[1], HUE.ocean[3]], true);
-                b.shroom(...b.at(0.83, 0.5), 0.6, [HUE.ocean[2], HUE.ocean[4]], true); b.shroom(...b.at(-0.79, -0.34), 0.6, [HUE.ocean[2], HUE.ocean[4]], true);
-            for (const [x, z, q] of [[-0.66, 0.74, 1], [0.6, 0.78, 1], [0.7, 0.7, 0.8], [-0.2, 0.95, 0.9], [0.24, 0.95, 0.8], [-0.97, 0.12, 1], [0.975, 0.02, 0.9],
-                [-0.74, -0.03, 0.8]]) b.tuft(...b.at(x, z), q, [hedge[1], hedge[2]]);
         },
         live(c, t, q, b, m) {
             const S = m.S, e = b.marks.eye, fire = [HUE.orange[0], HUE.orange[3], HUE.coral[4]]; if (!e) return; const [x, y, k] = e;
@@ -10617,75 +10023,40 @@
                 if (lid) m.stamp(c, S.dot, x, y, 6.6 * k, 0, HUE.orange[6], 0.56); else { m.stamp(c, S.dot, x + dx, y + 0.2 * k, 3.1 * k, 0, HUE.jade[4]);
                 m.stamp(c, S.dot, x + dx, y + 0.2 * k, 2.2 * k, 0, HUE.jade[2]); m.stamp(c, S.leaf, x + dx, y + 0.2 * k, 2.6 * k, Math.PI / 2, '#0d1420', 0.8);
                 m.stamp(c, S.dot, x + dx - 1 * k, y - 1.1 * k, 0.7 * k, 0, '#ffffff'); }
-            b.marks.fires.forEach(([X, Y], i) => m.tongue(c, X, Y + 0.6, 2, 6.4, t, i * 2.3, fire)); const w = b.marks.candle; m.tongue(c, w[0], w[1] + 0.2, 0.9, 3, t * 0.6, 5, fire);
-            for (let i = 0; i < 4; i++) { // moths round the flames
-                const [X, Y] = b.marks.fires[i % 3], r = 6 + i * 1.7, f = t * (0.0011 + i * 0.00017) + i * 2, px = X + Math.cos(f) * r, py = Y - 4 + Math.sin(f * 1.7) * r * 0.6,
-                    o = 0.3 + 0.7 * Math.abs(Math.sin(t * 0.016 + i)); for (const s of [-1, 1]) m.stamp(c, S.leaf, px + s * o * 1.1, py, 1.5 * o + 0.2, s * -0.6, i % 2 ? HUE.orange[0] : HUE.space[0],
-                    1.1);
-            }
+            b.marks.fires.forEach(([X, Y], i) => m.tongue(c, X, Y + 0.6, 2, 6.4, t, i * 2.3, fire));
             m.clear(c);
         }
     });
     // The last stop before the belt. Even the hills are holding their breath.
     Slices.add('combat/smelly_planet', {
         sky: {
-            glow: HUE.burble[6], haze: [HUE.coral[4], HUE.orange[6]], band: HUE.orange[1], tilt: 0.16, seed: 44,
+            glow: HUE.burble[6], haze: [HUE.coral[4], HUE.orange[6]], band: HUE.orange[1], tilt: 0.16, stars: 32, seed: 44,
             paint(b) {
-                const x = b.rx * 0.79, y = b.high * 0.14;
+                const x = b.rx * 0.79, y = b.high * 0.135;
                 b.glow(x, y, 30, HUE.orange[3], 0.3);
-                b.icon('actions', 'smelly_planet', x, y, Math.min(32, b.rx * 0.31), { dark: 0.1 });
+                b.icon('actions', 'smelly_planet', x, y, Math.min(24, b.rx * 0.23), { dark: 0.1 });
             }
         },
         paint(b) {
             const { orange: O, jade: J, grey: G, scarlet: R, night: N, coral: C } = HUE;
             const cream = mix(G[0], O[0], 0.58), ooze = mix(J[3], O[2], 0.54), moss = mix(J[6], O[6], 0.46);
             const honey = mix(O[6], C[4], 0.36), wood = mix(C[6], O[8], 0.55), dark = mix(N[4], wood, 0.6);
-            const d = b.dice(9), k = Math.min(1, b.high / 169, b.rx / 114), y = b.at(0, -0.89)[1];
-            // Rings of toffee and a trail of slime
-            function pool(x, y, r) {
-                b.dot(x, y, r, moss, r * 0.32);
-                b.dot(x - 0.3, y - 0.6, r * 0.96, ooze, r * 0.3);
-                b.dot(x + r * 0.8, y + 0.6, r * 0.46, ooze, r * 0.18);
-                b.dot(x - r * 0.36, y - 1, r * 0.28, cream, 0.4);
-                b.dot(x + r * 0.55, y, 0.7, J[0]);
-            }
+            const y = b.at(0, -0.91)[1], k = Math.min(1, (y - b.high * 0.075) / 39, b.rx / 110);
+            // Broad ribbons of toffee
             b.isle({
-                top: b.evening([O[0], mix(O[1], G[3], 0.51), mix(C[2], N[0], 0.37)], HUE.orange[7], 0.24), side: [O[3], O[5], honey, wood],
-                rim: 'melt', rimCol: O[0], depth: b.high * 0.105, under: O[5], seed: 27,
+                top: b.evening([O[1], mix(O[2], G[4], 0.56), mix(C[3], N[1], 0.48)], N[3], 0.37),
+                side: [O[6], honey, wood, dark], rim: 'melt', rimCol: mix(O[2], wood, 0.46), depth: b.high * 0.105, under: O[6], seed: 27,
                 paint() {
-                    for (let i = 0; i < 24; i++) {
-                        const [x, y] = b.at(d() * 2 - 1, d() * 2 - 1);
-                        b.dot(x, y, 2 + d() * 5, veil(wood, 0.09), 1 + d());
-                    }
                     b.on(0, b.cy, 1, () => {
                         b.c.scale(b.rx / 100, b.ry / 50);
-                        b.P('M-90 -26Q-55 10 -4 -6T105 5Q51 -9 -6 4T-90 -26M-78 14Q-36 39 21 21T96 26Q73 12 20 29T-78 14', veil(cream, 0.21));
+                        b.P('M-90 -26Q-55 10 -4 -6T105 5Q51 -9 -6 4T-90 -26M-78 14Q-36 39 21 21T96 26Q73 12 20 29T-78 14', veil(cream, 0.09));
                     });
-                    for (const [x, z, r] of [[-0.88, 0.12, 17], [0.83, -0.3, 12], [0.28, 0.91, 15], [0.46, 0.8, 5], [-0.15, -0.77, 10]]) pool(...b.at(x, z), r * k);
                 }
             });
-            // One puddle is making a break for it
-            const [px, py] = b.at(0.28, 0.96);
-            b.on(px, py, k, () => {
-                b.P('M-7 -4L9 -5Q7 -2 5 0Q4 6 2 5C0 5 2 1 -1 2S0 12 -4 12Q-6 12 -5 4Q-5 1 -7 -4', ooze);
-                b.line(-4, 5, -4, 9, 0.7, cream);
-            });
-            // Soft serve with a little curl at the tip
-            function hill(x, z, size) {
-                const [X, Y] = b.at(x, z), s = size * k * b.deep(z);
-                b.shadow(X, Y, 16 * s);
-                b.on(X, Y, s, () => {
-                    b.solid('M-16 -5Q-16 -12 -10 -13Q-11 -19 -5 -21Q-4 -26 5 -30Q3 -24 7 -22Q13 -19 11 -14Q17 -11 16 -5C15 4 -15 4 -16 -5',
-                        cream, 'M2 -30Q-1 -24 3 -20Q9 -15 -4 -16Q14 -12 1 -8Q13 -6 6 2L20 4V-32Z', mix(G[2], C[1], 0.36));
-                    b.P('M-10 -14Q-5 -6 9 -12Q-2 -2 -10 -14M-5 -21Q-3 -18 5 -18Q-2 -15 -5 -21', mix(G[3], O[1], 0.34));
-                    b.dot(-11, -6, 2, G[0], 1, -0.7);
-                });
-            }
-            for (const p of [[-0.49, -0.79, 1.18], [0.42, -0.81, 1.22], [0.56, -0.73, 0.72], [-0.76, -0.55, 0.79], [-0.85, -0.37, 0.52], [0.89, -0.26, 0.81]]) hill(...p);
             // The outhouse has a tenant. Crooked planks, a slice of moon and a roll on the spindle
-            b.shadow(0, y + 2, 17 * k, 0.19);
+            b.shadow(0, y + k, 16 * k, 0.19);
             b.on(0, y, k, () => {
-                b.P('M-15 1L-17 -26L-3 -35L16 -28L14 0Z', wood);
+                b.P('M-15 1L-17 -26L-3 -35L16 -28L14 -1L8 1Z', wood);
                 b.P('M-15 1L-17 -26L-3 -35L10 -27L9 1Z', honey);
                 b.P('M-14 1L-14 -23L8 -24L7 1Z', dark);
                 b.P('M-13 0L-13 -22L6 -22L5 0Z', O[3]);
@@ -10707,138 +10078,93 @@
                 b.dot(17, -11, 1.6, G[3], 2.9); b.dot(17, -11, 0.8, wood, 1.5);
             });
             b.light(-4 * k, y - 15 * k, 17 * k, O[2], 0.56);
-            // Cheese left on the step
-            b.on(-21 * k, y + k, k, () => {
-                b.shadow(0, 0, 5, 0.14);
-                b.rect(-4, -3, 8, 3.4, O[4], 0.4);
-                b.poly(O[1], [-4, -3], [2.5, -6], [4, -3]);
-                for (const [x, h] of [[-2, -1], [1, -4], [2, -2]]) b.dot(x, h, 0.7, O[6]);
+            // A single tilted lid, propped open by the ooze
+            const [bx, by] = b.at(0.89, -0.045), size = b.deep(-0.045);
+            b.shadow(bx, by, 7 * size);
+            b.on(bx, by, size, () => {
+                b.solid('M-7 -14H7L5.6 0H-5.6Z', J[6], 'M2 -14H9V1H2Z', J[7]);
+                for (const i of [-4, -1, 2]) b.line(i, -10, i, -3, 1, J[5]);
+                b.P('M-7 -13Q-3 -21 6 -14V-12C1 -14 5 -6 2 -6S2 -13 -2 -11S-5 -7 -7 -13Z', ooze);
+                b.line(-8, -14, 7, -19, 2.6, J[5]); b.curve([[-5, -15], [-5, -18], [0, -20], [1, -17]], 1.6, J[7]);
+                for (const i of [-2, 1]) b.dot(i, -13.6, 0.7, N[6], 1.1);
             });
-            // Wash day
-            const [a, h] = b.at(-0.37, -0.78);
-            b.shadow(a, h, 4); b.line(a, h, a - 2, h - 24 * k, 1.9, wood);
-            const x = (a - 2 - 16 * k) / 2, w = (h + y) / 2 - 20 * k;
-            b.curve([[a - 2, h - 23 * k], [x, w + 3 * k], [-16 * k, y - 23 * k]], 0.7, N[3]);
-            b.on(x, w, k, () => {
-                b.P('M-3 0H3V10Q-7 14 -7 10Q-7 8 -3 7Z', R[3]); b.rect(-3, 1, 6, 2, cream);
-                b.line(-1, -2, -1.5, 1.4, 1.8, O[2]); b.line(6, -2, 6.5, 1, 1.6, O[3]);
-            });
-            // Leftovers and the bins
-            function bones(x, z, angle) {
-                const [X, Y] = b.at(x, z);
-                b.shadow(X, Y, 9 * k, 0.1);
-                b.on(X, Y, k, () => {
-                    b.line(-6, 0, 7, 0, 1.2, cream);
-                    for (const i of [-3, 0, 3]) b.curve([[i + 1, -2.4], [i - 0.6, 0], [i + 1, 2.3]], 1, cream);
-                    b.P('M-4 -3Q-14 0 -4 3ZM6 0L10 -3V3Z', cream); b.dot(-6.2, 0, 0.85, dark);
-                }, { rot: angle });
-            }
-            bones(-0.31, 0.86, -0.22); bones(0.89, 0.055, 0.32);
-            for (const [x, z, s] of [[-0.92, -0.01, 1.1], [0.83, 0.44, 0.77]]) {
-                const [X, Y] = b.at(x, z);
-                b.shadow(X, Y, 9 * k);
-                b.on(X, Y, k * s, () => {
-                    b.solid('M-7 -14H7L5.6 0H-5.6Z', J[6], 'M2 -14H9V1H2Z', J[7]);
-                    for (const i of [-4, -1, 2]) b.line(i, -10, i, -3, 1, J[5]);
-                    b.P('M-7 -13Q-3 -21 6 -14V-12C1 -14 5 -6 2 -6S2 -13 -2 -11S-5 -7 -7 -13Z', ooze);
-                    b.line(-8, -14, 7, -19, 2.6, J[5]); b.line(-3, -18, 1, -19.5, 2, J[7]);
-                    for (const i of [-2, 1]) b.dot(i, -13.6, 0.7, N[6], 1.1);
+            b.marks.bin = [bx - 2, by - 17 * size];
+            if (b.full) {
+                // The peg grips the sock at the midpoint of the line.
+                const a = -38 * k, h = y + 4 * k;
+                b.shadow(a, h, 3 * k);
+                b.line(a, h, a, h - 24 * k, 2 * k, wood);
+                b.curve([[a, h - 22 * k], [-29 * k, y - 11 * k], [-16 * k, y - 23 * k]], 0.8 * k, N[3]);
+                b.on(-28 * k, y - 15.75 * k, k, () => {
+                    b.P('M-3 0H3V10Q-7 14 -7 10Q-7 8 -3 7Z', R[3]); b.rect(-3, 1, 6, 2, cream);
+                    b.line(0, -2, -0.6, 2, 1.7, O[2]);
+                });
+                // One low hill and a spill that folds over the lip
+                const [X, Y] = b.at(-0.877, 0.012), s = Math.min(0.74, b.rx / 166);
+                b.shadow(X, Y, 16 * s);
+                b.on(X, Y, s, () => {
+                    b.solid('M-16 -5Q-16 -12 -10 -13Q-11 -19 -5 -21Q-4 -26 5 -30Q3 -24 7 -22Q13 -19 11 -14Q17 -11 16 -5C15 4 -15 4 -16 -5',
+                        cream, 'M2 -30Q-1 -24 3 -20Q9 -15 -4 -16Q14 -12 1 -8Q13 -6 6 2L20 4V-32Z', mix(G[2], C[1], 0.36));
+                    b.P('M-10 -14Q-5 -6 9 -12Q-2 -2 -10 -14M-5 -21Q-3 -18 5 -18Q-2 -15 -5 -21', mix(G[3], O[1], 0.34));
+                    b.dot(-11, -6, 2, G[0], 1, -0.7);
+                });
+                const [px, py] = b.at(0.08, Math.sqrt(1 - 0.08 ** 2));
+                b.on(px, py, 1, () => {
+                    b.dot(0, -4, 12, moss, 4.3);
+                    b.dot(0, -4.5, 12, ooze, 4);
+                    b.dot(-4, -5, 3, cream, 0.7);
+                    b.P('M-7 -4L9 -5Q7 -2 5 0Q4 6 2 5C0 5 2 1 -1 2S0 12 -4 12Q-6 12 -5 4Q-5 1 -7 -4', ooze);
+                    b.line(-4, 5, -4, 9, 0.7, cream);
                 });
             }
-            b.lantern(...b.at(-0.84, 0.43), 0.84, { post: 7 });
-            for (const [x, z] of [[-0.44, 0.84], [0.77, 0.56], [-0.93, 0.27], [0.9, -0.06], [0.23, -0.83]]) b.tuft(...b.at(x, z), 0.85, [moss, J[7]]);
-            b.marks.stink = [[-0.94, -0.01, 18], [0.42, -0.81, 29], [0.83, 0.44, 12], [-0.49, -0.79, 27]].map(([x, z, h]) => [b.rx * x, b.at(x, z)[1] - h * k]);
         },
         live(c, t, q, b, m) {
-            b.marks.stink.forEach(([x, y], i) => {
-                const a = t * 0.002 + i, dx = 2 * Math.sin(a);
-                c.strokeStyle = HUE.jade[1]; c.lineWidth = 1.2; c.globalAlpha = 0.37 + 0.14 * Math.sin(a);
-                c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x - 8, y - 6, x + 8, y - 6, x + dx, y - 14); c.stroke();
-                for (const j of [0, 3]) {
-                    const X = x + 8 * Math.sin(3 * a + j), Y = y - 4 + 3.5 * Math.cos(5 * a + j);
-                    c.globalAlpha = 0.9;
-                    m.stamp(c, m.S.dot, X, Y - 0.8, 0.8, 0, HUE.grey[0]);
-                    m.stamp(c, m.S.dot, X, Y, 0.83, 0, HUE.night[7]);
-                }
-            });
+            const [x, y] = b.marks.bin, a = t * 0.002;
+            c.strokeStyle = HUE.jade[1]; c.lineWidth = 1.2; c.globalAlpha = 0.37 + 0.14 * Math.sin(a);
+            c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x - 8, y - 6, x + 8, y - 6, x + 2 * Math.sin(a), y - 14); c.stroke();
             m.clear(c);
         }
     });
     // Sorcerers' Tower | the roof of the library
     Slices.add('combat/sorcerers_tower', {
         sky: {
-            glow: HUE.burble[5], haze: [HUE.ocean[4], HUE.scarlet[5]], band: HUE.burble[1], seed: 84, tilt: 0.18,
+            glow: HUE.burble[5], haze: [HUE.ocean[4], HUE.scarlet[5]], band: HUE.burble[1], stars: 32, seed: 84, tilt: 0.18,
             paint(b) {
-                b.world(-b.rx * 0.77, b.high * 0.14, 10, HUE.ocean, { ring: HUE.space[2], bands: [[0.23, 0.12]], halo: HUE.ocean[2] });
+                b.world(-b.rx * 0.77, b.high * 0.11, 8, HUE.ocean, { ring: HUE.space[2], bands: [[0.23, 0.12]], halo: HUE.ocean[2] });
             }
         },
         paint(b) {
             const { space: s, burble: v, orange: g, night: n, ocean: ice, scarlet: red } = HUE;
             const { c, rx, ry, cy } = b, wall = [s[1], s[2], s[5], s[7]], brass = mix(g[3], v[3], 0.38);
-            const ring = (r, w, color, dy = 0) => {
-                c.beginPath(); c.ellipse(0, cy + dy, rx * r, ry * r, 0, 0, TAU); c.lineWidth = w; c.strokeStyle = color; c.stroke();
+            const ring = (r, w, color) => {
+                c.beginPath(); c.ellipse(0, cy, rx * r, ry * r, 0, 0, TAU); c.lineWidth = w; c.strokeStyle = color; c.stroke();
             };
             b.isle({
-                top: [s[3], mix(s[6], v[4], 0.45), v[7]], side: [s[5], s[6], s[7], v[8]], depth: 17, under: v[3],
+                top: [s[4], mix(s[6], v[4], 0.45), v[7]], side: [s[5], s[6], s[7], v[8]], depth: b.high * 0.104, under: v[3],
                 paint() {
-                    // Wedge stones and the spell of the two triangles
-                    for (const r of [0.97, 0.83, 0.68]) ring(r, 0.8, veil(n[6], 0.32));
+                    // The six points of a faded spell
+                    const chalk = veil(v[0], 0.14);
+                    ring(0.84, 1, veil(n[6], 0.19));
+                    ring(0.53, 0.85, chalk);
                     const point = (a, r) => b.at(r * Math.sin(a), r * Math.cos(a));
-                    for (let i = 0; i < 32; i++) {
-                        const a = i * TAU / 32;
-                        b.line(...point(a, 0.83), ...point(a, 1), 0.7, veil(n[6], 0.32));
-                        b.line(...point(a + 0.1, 0.68), ...point(a + 0.1, 0.83), 0.5, veil(n[6], 0.28));
+                    for (let i = 0; i < 6; i++) {
+                        const a = i * TAU / 6;
+                        b.line(...point(a, 0.47), ...point(a + TAU / 3, 0.47), 0.78, chalk);
                     }
-                    const chalk = veil(v[0], 0.36);
-                    for (const r of [0.61, 0.585, 0.51, 0.258]) ring(r, 0.67, chalk);
-                    for (let i = 0; i < 24; i++) {
-                        const a = i * TAU / 24;
-                        if (!(i % 4)) b.line(...point(a, 0.51), ...point(a + TAU / 3, 0.51), 0.86, chalk);
-                        const [x, y] = point(a, 0.547);
-                        if (i % 2) b.dot(x, y, 0.7, chalk);
-                        else b.P('M0 -2L2.8 0L0 2L-2.8 0Z', veil(i % 4 ? ice[1] : g[1], 0.55), x, y);
-                    }
-                    b.glow(0, cy, rx * 0.47, v[2], 0.25, ry * 0.46);
-                    b.dot(0, cy, 11, veil(s[0], 0.27), 6); b.dot(4, cy - 2, 9, mix(v[3], s[5], 0.6), 5);
-                    b.spark(7, cy, 3.6, g[1], 0.65);
                 }
             });
-            // Gold binding round the terrace, and the windows of the stacks below it
-            b.inside(p => p.rect(-rx, cy + 2, rx * 2, ry + 20), () => {
-                ring(0.995, 1.2, brass, 3);
-                for (let i = -4; i <= 4; i++) {
-                    const [x, y] = b.at(i * 0.184, Math.sqrt(1 - (i * 0.184) ** 2));
-                    b.rect(x - 2.4, y + 5, 4.8, 6, n[4], 2);
-                    b.rect(x - 1.55, y + 5.7, 3.1, 4.6, i % 3 ? g[2] : ice[1], 1.5);
-                    b.glow(x, y + 8, 8, i % 3 ? g[3] : ice[2], 0.46);
-                }
-            });
-            const y = b.at(0, -0.86)[1], k = Math.min(1, rx / 111, (y - 14) / 49);
+            const [center, y] = b.at(b.small ? -0.08 : 0, -0.91), k = Math.min(1, rx / 125, (y - b.high * 0.07) / 52);
             const windowAt = (x, h, size, col) => b.on(x, h, size, () => {
                 b.P('M-3 0V-6L0 -10L3 -6V0Z', s[7]);
                 b.P('M-2 0V-5.5L0 -8L2 -5.5V0Z', col);
                 b.line(0, -6.8, 0, 0, 0.55, s[6]); b.glow(0, -4, 10, col, 0.59);
             });
-            // Low parapet around the far curve
-            for (const sign of [-1, 1]) {
-                let last;
-                for (let i = 0; i < 7; i++) {
-                    const u = 0.14 + 0.106 * i, [x, h] = b.at(sign * u, -Math.sqrt(0.964 - u * u));
-                    if (last) {
-                        const [a, p] = last;
-                        b.poly(s[6], [a, p], [a, p - 6], [x, h - 6], [x, h]);
-                        b.line(a, p - 6, x, h - 6, 1.6, s[2]);
-                        b.rect(a, p - 7.6, 3, 8.5, s[5]);
-                    }
-                    b.rect(x - 3, h - 9, 6, 10, s[3], 0.5); b.rect(x, h - 9, 3, 10, s[5]);
-                    b.rect(x - 3.4, h - 10, 6.8, 2.4, s[1], 0.5); last = [x, h];
-                }
-                b.lantern(last[0], last[1] - 10, 0.75);
-            }
             // The ice and flame turrets, and the octagonal keep
-            b.on(0, y, k, () => {
-                c.scale(1.26, 1); b.dot(0, 1, 41, veil(n[6], 0.34), 7);
-                for (const sign of [-1, 1]) b.on(sign * 27, 0, sign === 1 ? 0.95 : 0.81, () => {
+            b.shadow(center, y + 2 * k, 23 * k);
+            for (const sign of [-1, 1]) b.shadow(center + sign * 30 * k, y + k, 10 * k);
+            b.on(center, y, k, () => {
+                c.scale(1.12, 1);
+                for (const sign of [-1, 1]) b.on(sign * 27, 0, 0.9, () => {
                     b.rect(-8, -21, 16, 22, wall[1], 2); b.rect(2, -21, 6, 22, wall[2], 2);
                     b.dot(0, -20, 10, s[6], 2.6); b.P('M-10 -20L0 -38L10 -20Q0 -17 -10 -20', s[4]);
                     b.P('M0 -38L10 -20L3 -19Z', s[6]); b.dot(0, -38, 1.4, g[2]);
@@ -10849,7 +10175,7 @@
                 b.poly(s[5], [10, 1], [9, -29], [17, -29], [21, 1]);
                 b.rect(-19, -30, 38, 12, s[0], 1); b.rect(9, -30, 10, 12, s[3]); b.rect(-19, -30, 10, 12, s[2]);
                 b.rect(-20, -19, 40, 1.5, brass);
-                for (const x of [-14, -4, 4, 14]) windowAt(x, -20, 0.62, g[1]);
+                for (const x of [-13, 0, 13]) windowAt(x, -20, 0.72, g[1]);
                 b.P('M-25 -30L-13 -33L0 -48L13 -33L25 -30L11 -26H-11Z', v[4]);
                 b.P('M-11 -26L0 -48L6 -26Z', v[3]); b.P('M0 -48L13 -33L25 -30L11 -26Z', v[5]);
                 b.line(-11, -26, 11, -26, 1, g[2]); b.dot(0, -48, 1.6, g[2]); b.spark(0, -48, 4, g[0]);
@@ -10861,114 +10187,70 @@
                     b.rect(-9 - 2 * i, 2 * i, 18 + i * 4, 1.2, s[1]);
                 }
             });
-            // A pair of reading nooks with enchanted lecterns
-            b.marks.tomes = [];
-            for (const [u, z, h, col] of [[-0.89, -0.35, 20, red[4]], [0.9, -0.13, 13, ice[5]]]) {
-                const [x, py] = b.at(u, z);
-                b.shadow(x, py, 11);
-                for (const [w, top, height, tone] of [[16, -3, 3, 2], [11, -h, h - 3, 1], [16, -h - 2, 3, 0]]) {
-                    b.rect(x - w / 2, py + top, w, height, wall[tone], 0.6);
-                    b.rect(x + w / 6, py + top, w / 3, height, wall[tone + 1], 0.6);
-                }
-                b.spark(x - 1.6, py - h * 0.53, 3, g[0]); b.glow(x, py - h - 9, 21, v[2], 0.55);
-                b.marks.tomes.push([x, py - h - 10, col]);
+            b.marks.spire = [center, y - 48 * k, 10 * k];
+            if (b.full) {
+                // The sloping stone desk supports both covers, with a stop at the foot.
+                const [x, h] = b.at(-0.881, 0.04), scale = Math.min(1, b.rx / 139);
+                b.shadow(x, h, 10 * scale);
+                b.on(x, h, scale, () => {
+                    b.rect(-5, -15, 10, 14, wall[1]);
+                    b.rect(2, -15, 3, 14, wall[2]);
+                    b.rect(-8, -3, 16, 3, wall[2], 0.7);
+                    b.spark(-1, -8, 3, g[0]);
+                    b.poly(wall[2], [-11, -14], [-9, -23], [9, -23], [11, -14]);
+                    b.P('M-10 -14L-8 -23H8L10 -14L0 -13Z', red[5]);
+                    for (const sign of [-1, 1]) b.on(0, 0, 1, () => {
+                        b.P('M0 -21Q3 -24 8 -23L9 -15Q4 -16 0 -13Z', g[0]);
+                        for (const dy of [0, 2]) b.line(1.5, -20 + dy, 6.5, -21 + dy, 0.65, red[2]);
+                    }, { flip: sign < 0 });
+                    b.rect(-11, -13.5, 22, 1.7, brass, 0.4);
+                });
+                // Two corked potions on the near curve
+                const [px, py] = b.at(0.095, 0.89);
+                b.shadow(px, py, 8);
+                b.jar(px - 6, py, 6, 8, red[3]); b.jar(px, py + 1, 5, 6, ice[3]);
             }
-            // A little outdoor study
-            const candle = (x, py, h) => {
-                b.shadow(x, py, 2.7); b.rect(x - 1.5, py - h, 3, h, g[1], 0.7); b.rect(x + 0.45, py - h, 1, h, g[4], 0.5);
-                b.P('M0 0Q-3 -1 0 -5Q3 -1 0 0', g[2], x, py - h); b.dot(x, py - h - 1.5, 0.8, g[0], 1.4);
-                b.light(x, py - h - 2, 13, g[2]);
-            };
-            for (const [u, z, h] of [[-0.95, 0.08, 9], [-0.91, 0.12, 5], [0.84, 0.41, 6], [0.88, 0.39, 10], [0.337, 0.895, 3.6]]) candle(...b.at(u, z), h);
-            const [px, py] = b.at(0.246, 0.92);
-            b.dot(px, py, 8, veil(n[7], 0.32), 2.5);
-            b.jar(px - 6, py, 6, 8, red[3]); b.jar(px, py + 1, 5, 6, ice[3]);
-            const [dx, dy] = b.at(-0.25, 0.906);
-            b.dot(dx, dy, 14, veil(n[7], 0.32), 2.2); b.books(dx - 9, dy, 6, 0.85, 12);
-            b.jar(dx + 5, dy + 1, 6, 7, HUE.jade[4]); candle(dx - 12, dy, 9);
-            b.marks.script = new Path2D();
-            for (const side of [-1, 1]) {
-                for (let i = 0; i < 3; i++) {
-                    const y = -2.8 + i * 1.5, end = side * (6.5 - i);
-                    b.marks.script.moveTo(side * 1.8, y);
-                    b.marks.script.lineTo(end, y - 0.85); b.marks.script.lineTo(end, y - 0.29);
-                    b.marks.script.lineTo(side * 1.8, y + 0.55); b.marks.script.closePath();
-                }
-            }
-            b.marks.book = new Path2D('M0 4Q-3 1 -9 1L-8 -6Q-2 -6 0 -3Q3 -6 8 -6L9 1Q4 1 0 4');
         },
         live(c, t, q, b, m) {
-            for (let i = 0; i < 3; i++) {
-                const x = b.rx * (0.57 + i * 0.107), y = b.high * (i === 1 ? 0.092 : 0.145) + 2 * Math.sin(t * 0.0013 + i * 2);
-                c.fillStyle = HUE.orange[1]; c.fillRect(x - 1.1, y, 2.2, 6);
-                c.globalAlpha = 0.5; m.halo(c, x, y - 2, 11, HUE.orange[3]); c.globalAlpha = 1;
-                m.stamp(c, m.S.ember, x, y - 2, 1.7, 0, HUE.orange[0]);
-            }
-            for (const [x, y, col] of b.marks.tomes) {
-                const a = Math.sin(t * 0.0017 + x); c.globalAlpha = 1;
-                c.save(); c.translate(x, y + a * 2); c.rotate(a * 0.16);
-                c.fillStyle = col; c.fill(b.marks.book); c.translate(0, -1.4); c.scale(0.91, 0.95);
-                c.fillStyle = HUE.orange[0]; c.fill(b.marks.book); c.fillStyle = HUE.orange[2]; c.fillRect(-0.5, -3, 1, 6.6);
-                c.fillStyle = HUE.coral[2]; c.fill(b.marks.script); c.restore();
-                for (let i = 0; i < 4; i++) {
-                    const f = (i / 4 + t * 0.00034) % 1;
-                    c.globalAlpha = Math.sin(Math.PI * f); m.stamp(c, m.S.star, x + Math.sin(i * 4 + f * 5) * 11, y + 8 - f * 23, 1.4, 0, HUE.orange[1]);
-                }
-            }
+            const [x, y, r] = b.marks.spire;
+            c.globalAlpha = 0.4 + 0.3 * Math.cos(t * 0.0019);
+            m.halo(c, x, y, r, HUE.orange[2]);
             m.clear(c);
         }
     });
-    // A fen of black water and floating gardens
+    // A fen of black water and a hollow alder
     Slices.add('combat/swamp_planet', {
         sky: {
-            glow: HUE.ocean[7], haze: [HUE.jade[5], HUE.burble[5]], band: HUE.jade[2], seed: 72, tilt: -0.08,
+            glow: HUE.ocean[7], haze: [HUE.jade[5], HUE.burble[5]], band: HUE.jade[2], stars: 32, seed: 72, tilt: -0.08,
             paint(b) {
                 b.glow(-0.78 * b.rx, b.high * 0.12, 27, HUE.jade[3], 0.32);
-                b.icon('actions', 'swamp_planet', -0.78 * b.rx, b.high * 0.12, Math.min(29, b.rx * 0.3), { rot: -0.2, dark: 0.12 });
+                b.icon('actions', 'swamp_planet', -0.78 * b.rx, b.high * 0.12, Math.min(24, b.rx * 0.23), { rot: -0.2, dark: 0.12 });
             }
         },
         paint(b) {
             const { jade: J, ocean: B, night: N, orange: O, burble: V, scarlet: R } = HUE;
             const bark = mix(O[8], V[6], 0.55), lit = mix(O[7], V[3], 0.47), ink = mix(N[6], J[8], 0.36);
-            const grass = mix(J[5], O[3], 0.26), tips = mix(J[3], O[2], 0.42), d = b.dice(67);
-            const k = Math.min(1, b.high / 170, b.rx / 120), y = b.at(0, -0.87)[1];
+            const grass = mix(J[5], O[3], 0.26), d = b.dice(67);
+            const y = b.at(0, -0.89)[1], k = Math.min(1, (y - b.high * 0.075) / 43, b.rx / 124);
             const ripples = (x, y, r, col) => {
                 b.c.beginPath(); b.c.ellipse(x, y, r, r * 0.29, 0, 0, TAU);
                 b.c.lineWidth = 0.52; b.c.strokeStyle = col; b.c.stroke();
             };
-            // The blue of the planet shows through between the banks
+            // The blue of the planet shows through between the reeds
             b.isle({
                 top: [mix(J[4], B[4], 0.5), mix(B[6], J[7], 0.46), B[8]], side: [J[7], mix(J[8], B[7], 0.6), B[8], N[6]],
                 under: J[4], depth: b.high * 0.1, lip: 2.6, seed: 76,
                 paint() {
-                    for (const [x, z, r] of [[-0.23, 0.24, 23], [0.53, -0.32, 17], [0.14, 0.76, 12], [-0.57, -0.65, 15]]) {
-                        for (const t of [1, 0.74, 0.46]) ripples(...b.at(x, z), r * t, veil(J[1], 0.14));
-                    }
-                    for (let i = 0; i < 65; i++) {
-                        const [x, y] = b.at(d() * 2 - 1, d() * 2 - 1);
-                        b.dot(x, y, 1 + d() * 8, veil(i % 2 ? J[1] : B[8], 0.12), 0.2 + d() * 0.52);
-                    }
-                    for (const [x, z, r] of [[-0.86, 0.08, 24], [-0.89, -0.33, 15], [0.88, 0.32, 23], [0.07, -0.91, 51], [-0.48, -0.81, 22], [-0.4, 0.94, 25], [0.94, -0.43, 19]]) {
-                        const [X, Y] = b.at(x, z), s = r * k;
-                        b.dot(X, Y + 2, s + 0.6, veil(J[8], 0.7), s * 0.4);
-                        b.dot(X, Y, s, J[6], s * 0.4);
-                        b.dot(X - 1, Y - 1, s * 0.94, grass, s * 0.36);
-                        b.dot(X - s * 0.34, Y - s * 0.06, s * 0.42, veil(tips, 0.23), s * 0.18);
-                    }
+                    for (const t of [1, 0.79]) ripples(...b.at(0.09, 0.4), b.rx * 0.24 * t, veil(J[1], 0.1));
+                    // One bank carries the full spread of the roots.
+                    const s = 46 * k;
+                    b.dot(0, y + 2, s, J[8], s * 0.35);
+                    b.dot(0, y, s, J[6], s * 0.35);
+                    b.dot(0, y - k, s * 0.98, mix(grass, J[7], 0.28), s * 0.32);
                 }
             });
-            // Long weeds trailing under the lip
-            for (const x of [-0.46, -0.39, -0.36, -0.29, 0.63, 0.7, 0.73]) {
-                const [X, Y] = b.at(x, Math.sqrt(1 - x * x));
-                for (let j = 0; j < 4; j++) {
-                    const h = 4 + d() * 9, a = X + j * 1.5;
-                    b.curve([[a, Y + 1.2 - j * x * 2], [a, Y + h / 2], [a + 1, Y + h]], 1.7, j % 2 ? J[7] : J[6]);
-                }
-            }
             // The old alder, with a split crown and knuckled roots
             b.shadow(0, y, 30 * k);
-            b.tuft(30 * k, y + 5 * k, 1.5 * k, [J[7], J[5]]);
-            b.tuft(-28 * k, y + k, k, [J[7], J[5]]);
             b.on(0, y, k, () => {
                 b.P('M-12 -13Q-34 -15 -39 -26L-46 -27L-47 -30L-38 -29L-37 -36L-34 -36Q-36 -21 -24 -25L-29 -34L-25 -33Q-23 -26 -13 -28Z', bark);
                 b.P('M9 -20Q29 -20 32 -31L34 -37H38L36 -29L45 -31L50 -37L52 -34L47 -26Q29 -24 29 -15L13 -8Z', bark);
@@ -10981,93 +10263,57 @@
                 for (const s of [-1, 1]) {
                     b.on(0, 0, 1, () => {
                         b.P('M1 -21L15 -28Q15 -16 5 -16Z', ink);
-                        b.P('M4 -21L13 -25Q11 -16 4 -21', O[2]); b.dot(9, -21.5, 0.8, O[0]);
+                        b.P('M4 -21L13 -25Q11 -16 4 -21', J[1]); b.dot(9, -21.5, 0.8, J[0]);
                         b.P('M0 -22Q7 -30 16 -29L4 -23Z', lit);
                         b.P('M7 -12Q18 -13 18 -4L29 3Q16 4 13 -3Q13 4 20 6Q11 8 9 4Z', bark);
                         b.curve([[10, -10], [14, 0], [22, 3]], 1.6, lit);
                         b.poly(O[1], [4, -13], [7, -10], [5, -6]);
                     }, { flip: s < 0 });
-                    b.glow(s * 9, -21, 9, O[4], 0.64);
+                    b.glow(s * 9, -21, 9, J[4], 0.64);
                 }
-                for (const [x, h, r] of [[-35, -27, 7], [42, -29, 8], [-15, -35, 6], [16, -34, 5]]) {
+                for (const [x, h, r] of [[-32, -26, 7], [42, -29, 8]]) {
                     for (let j = 0; j < 5; j++) b.line(x - 5 + j * 2, h, x - 5 + j * 2, h + 2 + d() * 9, 1.5, J[7]);
                     b.leafy(x, h, r, [grass, J[6], J[7]], r, 0.4);
                 }
             });
-            b.lantern(-42 * k, y - 26 * k, 0.72 * k, { hang: 5 * k });
-            // The ferryman's stilt house, and streaks of lamplight on the water
-            const [hx, hy] = b.at(0.59, -0.68), lift = b.small ? 14 : 0;
-            b.shadow(hx - 3 * k, hy + 1, 16 * k, 0.24);
-            b.on(hx, hy, k, () => {
-                for (let i = 0; i < 8; i++) b.dot(1 + d() * 7, 2 + i * 1.5, 2 + d() * 5, veil(O[2], 0.43 - i * 0.05), 0.45);
-                for (const x of [-13, -6, 8, 13]) b.line(x, 0, x - 1, -12 - lift, 2, bark);
-                ripples(10, 0, 4.5, veil(J[1], 0.37));
-                b.c.translate(0, -lift);
-                b.P('M-13 -9L-14 -24L-3 -34L12 -23L14 -9Z', lit);
-                b.P('M4 -9L1 -26L12 -23L14 -9Z', bark);
-                b.rect(-17, -10, 35, 2.3, O[8], 0.7);
-                b.rect(6, -38, 4, 13, bark);
-                b.rect(5, -39, 6, 2, lit, 0.4);
-                for (const [x, h, r] of [[8, -42, 1.7], [10, -46, 2.2], [15, -50, 3]]) b.puff(x, h, r, veil(B[1], 0.22), r * 10);
-                b.P('M-20 -20L-3 -37L10 -31L18 -21L2 -24L-3 -31Z', J[8]);
-                b.P('M-20 -22L-3 -38L11 -32L18 -22L2 -25L-3 -33Z', J[5]);
-                b.line(-19, -21, -3, -36, 2.6, grass);
-                b.line(5, -13, 12, -13, 1, bark);
-                b.rect(-11, -21, 7, 11, bark, 2);
-                b.dot(-4, -26, 2.3, bark); b.dot(-4, -26, 1.6, O[1]);
-                b.dot(-6, -15, 0.65, O[3]);
-                for (const x of [-2, 6]) {
-                    b.rect(x, -21, 5, 7, O[2], 1); b.rect(x + 0.6, -20, 3.8, 5, O[0]);
-                    b.line(x + 2.5, -21, x + 2.5, -14, 0.6, bark);
-                }
-                for (const x of [-14, -9]) b.line(x, -9, x - 5 - lift / 2, lift, 1.5, lit);
-                for (let j = 0; j < 3 + lift / 3; j++) b.line(-15 - j * 1.5, -7 + j * 3, -10 - j * 1.5, -7 + j * 3, 1, O[5]);
-            });
-            b.light(hx + 4 * k, hy - (17 + lift) * k, 22 * k, O[3], 0.64);
-            // Cattails, willows and lilies
-            const leaves = [grass, J[6], J[7]];
-            for (const [x, z, s] of [[-0.84, -0.3, 0.61], [-0.51, -0.76, 0.57], [0.91, 0.26, 0.46]]) b.tree(...b.at(x, z), s * k, { kind: 'willow', cols: leaves, wood: [lit, bark] });
-            for (const [x, z, size] of [[-0.92, 0.04, 1.2], [-0.8, 0.2, 0.7], [0.88, -0.41, 0.86], [0.82, 0.42, 0.85], [-0.42, 0.87, 0.6], [-0.53, -0.7, 0.74]]) {
-                const [X, Y] = b.at(x, z);
-                b.shadow(X, Y, 6 * k);
-                b.on(X, Y, size * k, () => {
+            // Loop over the end of the broken bough
+            b.curve([[-45 * k, y - 28 * k], [-45 * k, y - 32 * k], [-43 * k, y - 31 * k], [-43 * k, y - 27 * k]], k, N[1]);
+            b.lantern(-43 * k, y - 27 * k, 0.95 * k, { hang: 6 * k });
+            if (b.full) {
+                // Reeds break the water on the left, a single lily floats near the front.
+                const [rx, ry] = b.at(-0.89, 0.035);
+                ripples(rx, ry, 8, veil(J[1], 0.32));
+                b.on(rx, ry, b.deep(0.035), () => {
                     for (const i of [-1, 0, 1]) {
                         const h = 11 + d() * 8;
                         b.line(i, 0, i * 4, -h, 0.75, J[8]);
                         b.line(i * 4, -h, i * 4.8, -h - 4, 2.2, O[7]);
                         b.dot(i * 4.8, -h - 4, 0.9, O[3]);
                     }
-                    b.tuft(0, 0, 1.5, [J[5], J[7]]);
                 });
-            }
-            for (const [x, z, r, flower] of [[-0.84, 0.42, 8, 1], [-0.77, 0.53, 5], [0.33, 0.85, 10, 1], [0.19, 0.9, 6], [0.44, 0.76, 4], [0.8, -0.17, 7, 1], [-0.33, -0.62, 6]]) {
-                const [X, Y] = b.at(x, z);
-                b.on(X, Y, k * r / 8, () => {
+                const [X, Y] = b.at(0.09, 0.84);
+                b.on(X, Y, 1.16 * b.deep(0.84), () => {
                     ripples(0, 0.7, 10, veil(J[1], 0.39)); b.dot(0, 0.7, 8, J[8], 3.6);
                     b.P('M8 0A8 3.6 0 1 0 5 2.4L0 0Z', grass);
-                    if (flower) {
-                        for (let i = -2; i <= 2; i++) b.dot(i * 1.3, -3 + Math.abs(i), 1.4, i % 2 ? R[1] : R[0], 3.3, 0.53 * i);
-                        b.dot(0, -1, 1.5, O[1]); b.glow(0, -2, 9, R[1], 0.48);
-                    }
+                    for (let i = -2; i <= 2; i++) b.dot(i * 1.3, -3 + Math.abs(i), 1.4, i % 2 ? R[1] : R[0], 3.3, 0.53 * i);
+                    b.dot(0, -1, 1.5, O[1]); b.glow(0, -2, 9, R[1], 0.48);
                 });
             }
         },
         live(c, t, q, b, m) {
-            for (let i = 0; i < 12; i++) {
-                const a = t * 0.001 + i * 17, s = i % 2 ? 1 : -1;
-                const x = s * m.spread(i, 0.76, 0.97) * b.rx + Math.cos(a) * 4, y = b.cy + m.spread(i * 7, -0.85, 0.45) * b.ry + Math.sin(a * 1.4) * 3;
-                c.globalAlpha = 0.18 + 0.7 * Math.pow(Math.sin(1.5 * a), 4);
-                m.stamp(c, m.S.dot, x, y, 0.83, 0, HUE.orange[0]);
-                c.globalAlpha *= 0.6;
-                m.halo(c, x, y, 5, HUE.orange[2]);
-            }
+            // A firefly tracing a slow loop near the lamp
+            const a = t * 0.0013, x = -b.rx * 0.455 + 5 * Math.cos(a), y = b.at(0, -0.9)[1] - 18 + Math.sin(a * 1.6) * 4;
+            c.globalAlpha = 0.18 + 0.7 * Math.pow(Math.sin(1.5 * a), 4);
+            m.stamp(c, m.S.dot, x, y, 0.83, 0, HUE.jade[0]);
+            c.globalAlpha *= 0.6;
+            m.halo(c, x, y, 5, HUE.jade[2]);
             m.clear(c);
         }
     });
 
     // ───────────────────────── fights: Trials ─────────────────────────
     Slices.add('combat/trials', (() => {
-        // who has to be beaten here, as cut into the eight stones: about 10 wide each
+        // who has to be beaten here, as they light up in the two stones: about 10 wide each
         const both = (d) => { const p = new Path2D(d); p.addPath(new Path2D(d), new DOMMatrix([-1, 0, 0, 1, 0, 0])); return p; };
         const SIGNS = [
             both('M0 5.4Q1.4 4.8 2 3Q4.6 .4 4.2 -2.4Q4.8 -5 3 -5Q2.2 -4.8 2 -4L.9 -4L1.5 2.4L0 3.6ZM0 -4.4H.35V2.6H0Z'),
@@ -11091,17 +10337,13 @@
                     rose = [HUE.scarlet[0], HUE.scarlet[1], HUE.scarlet[2], HUE.scarlet[3], HUE.scarlet[4]];
                 const depth = high * 0.112, low = (t) => Math.pow(Math.max(0, 1 - (t * 2 - 1) ** 2), 0.55), pt = (t, v) => { const a = Math.PI * (1 - t);
                     return [cx + Math.cos(a) * rx * (1 - 0.05 * low(t) * v), cy + Math.sin(a) * ry + depth * low(t) * v]; };
-                /** A drop of dew */
-                const dew = (x, y, r) => { b.dot(x, y, r, veil(HUE.ocean[2], 0.55)); b.dot(x + r * 0.16, y + r * 0.2, r * 0.76, veil(HUE.ocean[4], 0.45));
-                    b.dot(x - r * 0.1, y + r * 0.44, r * 0.5, veil(HUE.jade[0], 0.55), r * 0.26); b.dot(x - r * 0.36, y - r * 0.4, r * 0.28, '#ffffff', r * 0.2, -0.6); };
-
                 // the glass over it all, as far as it is behind: panes between ribs of brass
                 const top = Math.max(1.5, cy - rx * 1.02), H = cy - top, dome = (q) => { q.moveTo(cx - rx, cy); q.ellipse(cx, cy, rx, H, 0, Math.PI, TAU);
                     q.ellipse(cx, cy, rx, ry, 0, TAU, Math.PI, true); q.closePath(); };
                 b.inside(dome, () => { c.fillStyle = veil(HUE.jade[4], 0.1); c.fillRect(-b.half, 0, b.half * 2, high); b.glow(cx, cy - ry, rx * 0.9, HUE.jade[4], 0.3, H * 0.6);
-                    for (const [x, w] of [[-0.78, 7], [-0.64, 2.6], [0.52, 4]]) b.poly('rgba(255,255,255,.055)', [cx + x * rx, cy], [cx + (x + 0.34) * rx, 0], [cx + (x + 0.34) * rx + w * 1.6, 0],
+                    for (const [x, w] of [[-0.78, 7], [-0.64, 2.6]]) b.poly('rgba(255,255,255,.055)', [cx + x * rx, cy], [cx + (x + 0.34) * rx, 0], [cx + (x + 0.34) * rx + w * 1.6, 0],
                     [cx + x * rx + w * 1.6, cy]); });
-                for (const q of [-0.93, -0.62, -0.24, 0.24, 0.62, 0.93]) { const [x0, y0] = [cx + q * rx, cy - ry * Math.sqrt(1 - q * q)]; c.strokeStyle = veil(brass[2], 0.5); c.lineWidth = 1.1;
+                for (const q of [-0.62, 0.62]) { const [x0, y0] = [cx + q * rx, cy - ry * Math.sqrt(1 - q * q)]; c.strokeStyle = veil(brass[2], 0.5); c.lineWidth = 1.1;
                     c.beginPath(); c.moveTo(x0, y0); c.bezierCurveTo(cx + q * rx * 1.02, lerp(y0, top, 0.52), cx + q * rx * 0.62, top + H * 0.08, cx, top); c.stroke(); }
                 for (const [w, col] of [[2.6, brass[3]], [1.5, brass[1]], [0.4, brass[0]]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.ellipse(cx, cy, rx - 0.6, H, 0, Math.PI, TAU);
                     c.stroke(); }
@@ -11110,35 +10352,26 @@
                     top: [mix(leaf[2], HUE.ocean[4], 0.1), mix(leaf[3], HUE.ocean[5], 0.14), leaf[4]], side: [HUE.orange[6], HUE.orange[7], HUE.orange[8], '#3b2608'], depth, seed: 9,
                         under: HUE.jade[4],
                     paint() { // moss, and in it the arena: rings of slabs round a flower
-                        for (let i = 0; i < 26; i++) { const a = d() * TAU, q = 0.84 + d() * 0.16;
-                            b.puff(cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, 6 + d() * 8, veil(i % 3 ? leaf[4] : leaf[2], 0.4), i + 2, 0.42); }
+                        for (let i = 0; i < 12; i++) { const a = (i + d() * 0.5) / 12 * TAU, q = 0.92 + d() * 0.08;
+                            b.puff(cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, 9 + d() * 6, veil(i % 3 ? leaf[4] : leaf[2], 0.26), i + 2, 0.42); }
                         const oval = (q, col, dy = 0) => b.dot(cx, cy + dy, rx * q, col, ry * q); oval(0.845, veil('#0b0d20', 0.34), 1.4); oval(0.83, floor[2]); oval(0.82, floor[1]);
                         for (const [q0, q1, n, o] of [[0.6, 0.815, 22, 0], [0.4, 0.59, 16, 0.1], [0.2, 0.39, 10, 0.2]]) for (let i = 0; i < n; i++) { const a0 = o + (i / n) * TAU + 0.012 / q1,
                             a1 = o + ((i + 1) / n) * TAU - 0.012 / q1, r = d(), P = [];
                             for (let j = 0; j <= 5; j++) P.push([cx + Math.cos(lerp(a0, a1, j / 5)) * rx * q1, cy + Math.sin(lerp(a0, a1, j / 5)) * ry * q1]);
                             for (let j = 5; j >= 0; j--) P.push([cx + Math.cos(lerp(a0, a1, j / 5)) * rx * q0, cy + Math.sin(lerp(a0, a1, j / 5)) * ry * q0]);
-                            b.poly(veil(r > 0.75 ? shade(floor[0], 0.05) : r > 0.35 ? floor[0] : mix(floor[0], floor[1], 0.6), 0.62), ...P);
-                            if (r < 0.13) b.puff(...P[2], 4, veil(leaf[3], 0.6), i + 5, 0.4); }
+                            b.poly(veil(r > 0.75 ? shade(floor[0], 0.05) : r > 0.35 ? floor[0] : mix(floor[0], floor[1], 0.6), 0.4), ...P); }
                         for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + 0.2; b.on(cx, cy, 1, () => { c.scale(rx * 0.185, ry * 0.185); c.rotate(a);
                             b.P('M.16 0Q.5 -.36 1 0Q.5 .36 .16 0Z', veil(floor[1], 0.9)); }); } b.dot(cx, cy, rx * 0.026, floor[1], ry * 0.026);
                         b.dusk(cx, cy + ry * 0.25, rx * 0.9, 0.2, ry, HUE.jade[8]); b.glow(cx, cy - ry * 0.75, rx * 0.5, HUE.scarlet[4], 0.4, ry * 0.5);
-                            b.glow(cx - rx * 0.86, cy + ry * 0.05, rx * 0.36, HUE.orange[4], 0.4, ry * 0.6);
+                            if (b.full) b.glow(cx - rx * 0.86, cy + ry * 0.3, rx * 0.34, HUE.orange[4], 0.36, ry * 0.6);
                     }
                 });
-                // the bowl: earth, sand and pebbles in layers behind the glass
+                // the bowl: earth, sand and gravel in layers behind the glass
                 const layer = (v0, v1, col, wob, s) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i <= 48; i++) { const t = i / 48, [x, y] = pt(t, v0);
                     c[i ? 'lineTo' : 'moveTo'](x, y + (v0 ? Math.sin(i * 0.7 + s) * wob * low(t) : 0)); } for (let i = 48; i >= 0; i--) { const t = i / 48, [x, y] = pt(t, v1);
                     c.lineTo(x, y + (v1 < 1 ? Math.sin(i * 0.6 + s * 2) * wob * low(t) : 0)); } c.closePath(); c.fill(); };
                 layer(0, 0.5, mix(HUE.orange[8], HUE.coral[7], 0.3), 0, 1); layer(0.36, 0.62, mix(HUE.orange[7], HUE.coral[6], 0.35), 1, 2);
                     layer(0.56, 0.78, mix(HUE.orange[3], HUE.coral[2], 0.3), 0.9, 4); layer(0.74, 1, mix(HUE.space[4], HUE.jade[5], 0.4), 0.8, 7);
-                for (let i = 0; i < 70; i++) { const t = 0.1 + d() * 0.8, [x, y] = pt(t, 0.84 + d() * 0.09);
-                    b.dot(x, y, 1.1 + d() * 1.5, [HUE.space[2], HUE.jade[2], HUE.grey[2], HUE.space[3], HUE.burble[2]][i % 5], 0.9 + d() * 0.8); } for (let i = 0; i < 26; i++) {
-                    const t = 0.08 + d() * 0.84, [x, y] = pt(t, 0.12 + d() * 0.3); b.dot(x, y, 0.5 + d() * 0.8, i % 2 ? HUE.orange[7] : HUE.coral[7]); }
-                for (const [t, l] of [[0.2, 0.5], [0.33, 0.7], [0.6, 0.62], [0.74, 0.5]]) { const P = [0.02, 0.2, 0.4, l].map((v, i) => { const [x, y] = pt(t, v);
-                    return [x + (i % 2 ? 1.6 : -1), y]; }); b.curve(P, 0.9, HUE.orange[5]); b.curve([P[1], [P[1][0] + 3, P[1][1] + 2], [P[1][0] + 4, P[1][1] + 5]], 0.6, HUE.orange[5]); }
-                // somebody lives there
-                { const [x, y] = pt(0.45, 0.33); b.curve([[x - 7, y], [x - 4, y - 2.6], [x - 1, y + 1], [x + 3, y - 1.4], [x + 7, y + 0.4]], 2.4, HUE.scarlet[2]);
-                    b.curve([[x - 6.6, y - 0.6], [x - 4, y - 3], [x - 1, y + 0.4], [x + 3, y - 2], [x + 6.6, y - 0.2]], 0.7, HUE.scarlet[1]); b.dot(x + 7, y, 0.35, HUE.night[5]); }
                 b.inside((q) => { for (let i = 0; i <= 48; i++) q[i ? 'lineTo' : 'moveTo'](...pt(i / 48, 0)); for (let i = 48; i >= 0; i--) q.lineTo(...pt(i / 48, 1)); q.closePath();
                     }, () => { b.poly(veil('#0b0d20', 0.3), [cx + rx * 0.5, cy], [cx + rx * 1.1, cy], [cx + rx, high], [cx + rx * 0.16, high]);
                     for (const [x, w] of [[-0.7, 9], [-0.52, 3]]) b.poly('rgba(255,255,255,.16)', [cx + x * rx, cy], [cx + x * rx + w, cy], [cx + (x + 0.16) * rx + w, high],
@@ -11146,11 +10379,10 @@
                 for (const [e, w, col] of [[0, 1.2, veil(HUE.jade[0], 0.5)], [-1.5, 0.5, 'rgba(255,255,255,.35)']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath();
                     for (let i = 2; i <= 46; i++) { const [x, y] = pt(i / 48, 1); c[i > 2 ? 'lineTo' : 'moveTo'](x, y + e); } c.stroke(); }
                 for (const [e, w, col] of [[1, 3.4, brass[3]], [0.4, 2.4, brass[2]], [0, 1, brass[1]]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath();
-                    c.ellipse(cx, cy + e, rx, ry, 0, -0.02, Math.PI + 0.02); c.stroke(); } for (let i = 1; i < 12; i++) { const a = Math.PI * i / 12;
-                    b.dot(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry + 0.8, 0.8, brass[0]); }
+                    c.ellipse(cx, cy + e, rx, ry, 0, -0.02, Math.PI + 0.02); c.stroke(); }
 
                 // ── the flower at the far rim: beautiful, awake, and it has teeth ──
-                const y = b.at(0, -0.93)[1], k = Math.min(0.9, high * 0.0058, rx / 122), X = cx, Y = y - 23.4 * k; b.glow(X, Y, 58 * k, HUE.scarlet[4], 0.45); b.dusk(cx, y + 3, 62 * k, 0.4, 10 * k);
+                const y = b.at(0, -0.93)[1], k = Math.min(0.84, high * 0.0054, rx / 124), X = cx, Y = y - 23.4 * k; b.glow(X, Y, 58 * k, HUE.scarlet[4], 0.45); b.dusk(cx, y + 3, 62 * k, 0.4, 10 * k);
                 const blade = (x, yy, l, w, r, cols) => b.on(x, yy, 1, () => { b.P(`M0 0Q${l * 0.34} ${-w} ${l} 0Q${l * 0.4} ${w * 0.72} 0 0Z`, cols[0]);
                     b.P(`M0 0Q${l * 0.4} ${w * 0.72} ${l} 0Q${l * 0.4} ${w * 0.1} 0 0Z`, cols[1]); b.curve([[l * 0.04, 0], [l * 0.45, -w * 0.06], [l * 0.9, 0]], 0.7, cols[2]); }, { rot: r });
                 for (const [r, l, w, q] of [[-2.95, 62, 13, 1], [-0.2, 62, 13, 1], [-2.62, 58, 14, 0], [-0.52, 58, 14, 0], [-2.3, 46, 11, 1], [-0.84, 46, 11, 1]]) blade(X, y + 1 * k, l * k, w * k,
@@ -11172,70 +10404,55 @@
                         b.inside(maw, () => { b.dot(0, 9.6, 4, HUE.scarlet[4], 2.4); for (let i = 0; i < 6; i++) b.poly(HUE.orange[0], [-6.6 + i * 2.2, 2], [-4.4 + i * 2.2, 2], [-5.5 + i * 2.2, 6]);
                         for (let i = 0; i < 4; i++) b.poly(HUE.orange[1], [-4.4 + i * 2.2, 9.6], [-2.2 + i * 2.2, 9.6], [-3.3 + i * 2.2, 6.6]); });
                 }); b.marks.eyes = [[X - 4.4 * k, Y - 2.6 * k], [X + 4.4 * k, Y - 2.6 * k], k];
-                for (const [x, h, r] of [[-20, 33, 2.4], [14, 44, 1.8], [22, 19, 2.6], [-38, 17, 1.8], [44, 21, 1.5]]) dew(X + x * k, y - h * k, r * k);
                 for (const s of [-1, 1]) b.curve([[X + s * 6 * k, y], [X + s * 34 * k, y - 4 * k], [X + s * 44 * k, y - 26 * k], [X + s * 34 * k, y - 32 * k], [X + s * 31 * k, y - 25 * k],
                     [X + s * 36 * k, y - 23 * k]], 1.3 * k, leaf[1]);
 
-                // ── eight stones, one for each trial ──
-                b.marks.signs = [-2, -2.32, -2.61, -2.9, -1.14, -0.82, -0.53, -0.25].map((a, i) => {
-                    const q = 0.915, sx = cx + Math.cos(a) * rx * q, sy = cy + Math.sin(a) * ry * q, z = Math.sin(a), g = 1.02 * b.deep(z), r = (d() - 0.5) * 0.14;
-                        b.shadow(sx + 1, sy + 0.4, 8 * g, 0.36);
-                    // a flat stone from a brook, set on its edge, with a ring and a sign cut into it
+                // ── two stones in which the trials light up ──
+                b.marks.signs = [-2.56, -0.58].map((a, i) => {
+                    const q = 0.94, sx = cx + Math.cos(a) * rx * q, sy = cy + Math.sin(a) * ry * q, z = Math.sin(a), g = 1.5 * b.deep(z), r = (d() - 0.5) * 0.14;
+                        b.dot(sx + 2, sy, 8.6 * g, 'rgba(12,13,32,.36)', 2 * g);
+                    // a flat stone from a brook, set on its edge, with a ring cut into it
                     b.on(sx, sy, g, () => { const p = ['M-7.4 1C-9.4 -4 -8.6 -12 -4 -14.6C0 -16.8 6 -15.6 7.8 -11C9 -7 8.4 -2 7.4 1Z',
                         'M-7.6 1C-9 -5 -7.6 -11 -5 -14C-1 -17 4.4 -15.6 7 -12.4C9.2 -8 8.6 -3 7 1Z'][i % 2]; b.P(p, stone[3], 1.5, 0); b.P(p, stone[1]);
                         b.inside(p, () => { b.poly(stone[2], [4.6, -18], [12, -18], [12, 4], [2, 4], [6.6, -6]); b.dot(-4.4, -14, 6, stone[0], 3.6, -0.6); });
-                        b.dot(0, -7.2, 5.9, mix(LIT[i], stone[2], 0.3)); b.dot(0, -7.2, 5.3, stone[3]); b.P(SIGNS[i], mix(LIT[i], stone[1], 0.45), 0, -7.2, 0.72);
+                        b.dot(0, -7.2, 5.9, stone[0]); b.dot(0, -7.2, 5.2, stone[3]);
                         b.P('M-8 1.4Q-8.4 -2 -6 -1.6Q-5 -3.4 -3.6 -1.2Q-2.4 -1.4 -2 1.4Z', leaf[2]); }, { rot: r });
                     b.tuft(sx + 5.6 * g, sy + 1.4, 0.7 * g, [leaf[1], leaf[2]]); return [sx + Math.sin(r) * 7.2 * g, sy - 7.2 * g, 0.72 * g];
                 });
 
-                // ── left: somebody has moved into a toadstool ──
-                const [tx, ty] = b.at(-0.87, 0.34); for (const [x, l, r] of [[-7, 26, -1.9], [9, 24, -1.2]]) blade(tx + x, ty - 2, l, 5, r, [leaf[1], leaf[2], leaf[0]]);
-                b.shadow(tx, ty + 1, 13, 0.34); b.solid('M-7.4 0Q-6 -8 -7 -15H7Q6 -8 8 0Q0 3 -7.4 0Z', HUE.orange[0], [['M2 -16Q3 -6 1 3H10V-16Z', mix(HUE.orange[1], HUE.burble[1], 0.4)]], 0, tx,
-                    ty); b.rect(tx - 4.8, ty - 8.6, 5.4, 9.4, HUE.orange[7], 2.6); b.rect(tx - 4, ty - 7.6, 3.8, 8.4, HUE.orange[5], 1.9); b.dot(tx - 0.9, ty - 3.2, 0.4, brass[0]);
-                    b.light(tx + 3.9, ty - 7.6, 20, HUE.orange[2], 0.5); b.dot(tx + 3.9, ty - 7.6, 2.3, HUE.orange[7]); b.dot(tx + 3.9, ty - 7.6, 1.7, HUE.orange[1]);
-                    b.rect(tx + 3.7, ty - 9.3, 0.5, 3.4, HUE.orange[7]); b.rect(tx + 2.2, ty - 7.8, 3.4, 0.5, HUE.orange[7]);
-                b.rect(tx + 4.6, ty - 31, 2.8, 7, HUE.grey[4]); b.rect(tx + 4, ty - 32, 4, 1.4, HUE.grey[2], 0.4);
-                    b.solid('M-16 -13.4Q-15 -28 0 -28.6Q15 -28 16 -13.4Q8 -10.4 0 -10.4Q-8 -10.4 -16 -13.4Z', HUE.scarlet[3], [['M4 -30Q12 -20 6 -9H20V-30Z', HUE.scarlet[4]],
-                    ['M-16 -13.4Q0 -11 16 -13.4V-8H-16Z', HUE.scarlet[5]]], 0, tx, ty);
-                    for (const [x, h, r] of [[-7, 22, 2.5], [1.6, 25.4, 1.7], [4.6, 18.4, 2.3], [-11.4, 16, 1.5], [10.8, 15.8, 1.4], [-2.4, 16.4, 1.3]]) b.dot(tx + x, ty - h, r,
-                    x > 3 ? HUE.scarlet[1] : HUE.orange[0], r * 0.8);
-                b.dot(tx - 2, ty + 2.6, 4.4, stone[1], 1.2); b.dot(tx + 2.6, ty + 5, 3.2, stone[2], 1); b.shroom(tx + 12, ty + 3, 0.72, [HUE.scarlet[2], HUE.scarlet[4]]);
-                    b.shroom(tx - 11.6, ty + 0.6, 0.5, [HUE.burble[2], HUE.burble[4]], true);
-                // ── right: clover as high as trees, a bed in a matchbox under it ──
+                if (!b.full) { const [lx, ly] = b.at(0.86, -0.24); b.lantern(lx, ly, 0.8, { r: 32 }); return; } // by the stone
+                // ── left: a toadstool with a lamp under it ──
+                const [tx, ty] = b.at(-0.86, 0.3); b.dot(tx + 3, ty, 14, 'rgba(12,13,32,.34)', 3.2);
+                b.on(tx, ty, 1.12, () => {
+                    b.solid('M-6 0Q-4.6 -8 -5 -17H5Q4.6 -8 6.4 0Q0 2.4 -6 0Z', HUE.orange[0], [['M1.6 -18Q2.4 -6 1 3H10V-18Z', mix(HUE.orange[1], HUE.burble[1], 0.4)]]);
+                    b.solid('M-16 -14.4Q-15 -30 0 -30.6Q15 -30 16 -14.4Q8 -11.4 0 -11.4Q-8 -11.4 -16 -14.4Z', HUE.scarlet[3], [['M4 -32Q12 -22 6 -10H20V-32Z', HUE.scarlet[4]],
+                        ['M-16 -14.4Q0 -12 16 -14.4V-9H-16Z', HUE.scarlet[5]]]);
+                    for (const [x, h, r] of [[-7, 24, 2.7], [2, 27, 1.8], [5.4, 20, 2.4], [-11, 17.4, 1.5]]) b.dot(x, -h, r, x > 3 ? HUE.scarlet[1] : HUE.orange[0], r * 0.8);
+                });
+                b.lantern(tx + 12, ty + 2.4, 0.78, { r: 34 });
+                // ── right: clover as high as trees ──
                 const clover = (x, yy, h, q, lean, cols) => { b.curve([[x, yy], [x + lean * 0.2, yy - h * 0.5], [x + lean, yy - h]], 1.7 * q, cols[1]);
                     b.on(x + lean, yy - h, q, () => { for (const a of [-1.57, 0.36, 2.78]) b.on(0, 0, 1, () => {
-                    const p = 'M0 -.6C-6.4 -3 -8 -8.6 -5 -11.4Q-2 -13.4 0 -10.2Q2 -13.4 5 -11.4C8 -8.6 6.4 -3 0 -.6Z'; b.P(p, cols[3], 0, 0, 1.08); b.P(p, cols[0]);
-                    b.inside(p, () => b.rect(0, -16, 12, 18, cols[1])); b.P('M-5 -5.6Q-2 -9.6 0 -7Q2 -9.6 5 -5.6Q2 -7.4 0 -5Q-2 -7.4 -5 -5.6Z', veil(HUE.jade[1], 0.6)); }, { rot: a + Math.PI / 2 });
+                        const p = 'M0 -.6C-6.4 -3 -8 -8.6 -5 -11.4Q-2 -13.4 0 -10.2Q2 -13.4 5 -11.4C8 -8.6 6.4 -3 0 -.6Z'; b.P(p, cols[3], 0, 0, 1.08); b.P(p, cols[0]);
+                        b.inside(p, () => b.rect(0, -16, 12, 18, cols[1])); b.P('M-5 -5.6Q-2 -9.6 0 -7Q2 -9.6 5 -5.6Q2 -7.4 0 -5Q-2 -7.4 -5 -5.6Z', veil(HUE.jade[1], 0.6)); }, { rot: a + Math.PI / 2 });
                     }); };
-                const [vx, vy] = b.at(0.9, 0.3); clover(vx + 2, vy - 4, 18, 0.84, 0, [leaf[2], leaf[3], leaf[3], leaf[4]]);
-                    clover(vx - 9, vy - 3, 12, 0.62, -2, [leaf[1], leaf[2], leaf[2], leaf[3]]); dew(vx - 14, vy - 13, 1.2); dew(vx + 9, vy - 19, 1.5);
-                    b.on(vx - 1, vy - 29, 0.9, () => { b.dot(0, 0, 2.6, HUE.scarlet[4], 2.1); b.dot(-2.3, 0.2, 1.2, HUE.night[4]); b.line(0.4, -2, 0.4, 2, 0.4, HUE.night[4]);
-                    for (const [p, r] of [[-0.8, -0.8], [1.5, -0.6], [-0.6, 0.9], [1.5, 0.8]]) b.dot(p, r, 0.42, HUE.night[4]); }, { rot: -0.3 });
-                b.on(vx - 4, vy + 2, 1, () => { b.shadow(0, 1.4, 11); b.poly(HUE.ocean[4], [-10, -4], [8, -6], [11, -1], [-8, 1.6]);
-                    b.poly(HUE.orange[0], [-9, -4], [7.4, -5.6], [10, -1.6], [-7.4, 0.6]); b.poly(HUE.ocean[5], [-8, 1.6], [11, -1], [11, 3], [-8, 5.8]);
-                    b.poly(HUE.ocean[4], [-10, -4], [-8, 1.6], [-8, 5.8], [-10, 0.6]); b.poly(HUE.orange[2], [-5, 3.2], [7, 1.6], [7, 3.2], [-5, 4.8]); b.dot(-6, -2.6, 3, HUE.grey[0], 1.7, -0.1);
-                    b.P('M-3.4 -4.6L7.4 -5.7L10 -1.7L-1.6 -.2Z', leaf[2]); b.P('M-3.4 -4.6L-.8 -4.8L1 -.6L-1.6 -.2Z', leaf[1]); b.line(0, -2.6, 8.6, -3.7, 0.4, leaf[3]); });
-                b.lantern(vx - 17, vy + 6, 0.66, { post: 8, r: 34 });
-                // near the front: an acorn, snail shell, more dew, grass in front of the glass ring
-                b.on(...b.at(-0.5, 0.86), 1, () => { b.shadow(0, 0, 5); b.P('M-3.6 -4Q-3.6 0 0 1.4Q3.6 0 3.6 -4Z', HUE.orange[3]); b.P('M1 -4Q1.4 0 0 1.4Q3.6 0 3.6 -4Z', HUE.orange[5]);
-                    b.P('M-4.6 -3.8Q-4.4 -7 0 -7.2Q4.4 -7 4.6 -3.8Q0 -2.8 -4.6 -3.8Z', HUE.orange[7]); b.rect(-0.5, -9, 1, 2.2, HUE.orange[8]); }, { rot: 0.5 });
-                b.on(...b.at(0.5, 0.875), 1, () => { b.shadow(0, 0.4, 6); b.P('M-7 0Q-7.6 -4.6 -6 -5Q-4.6 -4 -4.4 -1.6H5Q8 -.8 8 .4H-6Z', HUE.space[1]);
+                const [vx, vy] = b.at(0.9, 0.2); b.dot(vx, vy, 9, 'rgba(12,13,32,.32)', 2.2);
+                clover(vx + 1, vy, 27, 0.95, 1, [leaf[2], leaf[3], leaf[3], leaf[4]]); clover(vx - 3, vy + 0.6, 14, 0.66, -5, [leaf[1], leaf[2], leaf[2], leaf[3]]);
+                // near the front: a snail on its way
+                b.on(...b.at(0.1, 0.9), 1.25, () => { b.dot(0, 0.4, 7.4, 'rgba(12,13,32,.32)', 1.6); b.P('M-7 0Q-7.6 -4.6 -6 -5Q-4.6 -4 -4.4 -1.6H5Q8 -.8 8 .4H-6Z', HUE.space[1]);
                     b.line(-6.4, -4.6, -7.6, -7.4, 0.5, HUE.space[1]); b.line(-5.6, -4.6, -5.2, -7.6, 0.5, HUE.space[1]); b.dot(-7.6, -7.6, 0.6, HUE.night[4]); b.dot(-5.2, -7.8, 0.6, HUE.night[4]);
                     b.dot(1, -4.4, 4.6, HUE.coral[2]); b.dot(1.5, -4, 3.6, HUE.coral[3]); b.curve([[4.4, -3.6], [2, -0.6], [-1.6, -3], [0, -6.6], [3, -5.6], [2.6, -3.4], [1, -4]], 0.8, HUE.coral[5]);
-                    });
-                for (const [x, z, r] of [[-0.66, 0.68, 1.7], [-0.62, 0.72, 1], [0.24, 0.93, 1.6], [0.7, 0.66, 1.4], [-0.14, 0.94, 1.1]]) { const [p, q] = b.at(x, z);
-                    b.dot(p, q + 0.4, r * 1.1, 'rgba(12,13,32,.25)', r * 0.4); dew(p, q - r * 0.7, r); }
-                for (const [x, z, q] of [[-0.74, 0.62, 1.2], [-0.32, 0.93, 1.1], [0.32, 0.92, 1.3], [0.76, 0.6, 1.1], [0.12, 0.965, 0.9]]) b.tuft(...b.at(x, z), q, [leaf[1], leaf[2]]);
-                    for (const [x, z, col] of [[-0.24, 0.95, HUE.scarlet[1]], [0.38, 0.9, HUE.burble[1]], [0.665, 0.72, HUE.orange[1]]]) b.flower(...b.at(x, z), 1, col);
+                });
             },
             live(c, t, q, b, m) {
-                const S = m.S, e = b.marks.eyes, all = b.marks.signs; if (!all) return; for (const [x, y] of [e[0], e[1]]) { c.globalAlpha = 0.1 + 0.1 * Math.sin(t * 0.0015);
+                const S = m.S, e = b.marks.eyes, stones = b.marks.signs; for (const [x, y] of [e[0], e[1]]) { c.globalAlpha = 0.1 + 0.1 * Math.sin(t * 0.0015);
                     m.stamp(c, S.dot, x, y, 2.6 * e[2], 0, HUE.orange[0]); }
-                const n = Math.floor(t / 7000) % 8, f = (t % 7000) / 7000, a = Math.min(1, Math.sin(f * Math.PI) * 2.4), [x, y, k] = all[n]; // the next trial: one stone after the other lights up
-                c.globalAlpha = a * 0.3; m.stamp(c, S.dot, x, y, 8.2 * k, 0, LIT[n]); c.globalAlpha = a * (0.86 + 0.14 * Math.sin(t * 0.004)); m.stamp(c, SIGNS[n], x, y, k, 0, LIT[n]);
-                    c.globalAlpha = a; m.stamp(c, S.star, x + 5 * k, y - 8 * k, 1.8 * a, t * 0.0006, '#ffffff');
-                for (let i = 0; i < 9; i++) { // real fireflies: they drift, shine and go out
+                // the trials light up one after the other, by turns on the left and on the right
+                stones.forEach(([x, y, k], i) => {
+                    const u = t / 7000 + i * 0.5, n = (Math.floor(u) * 2 + i) % 8, a = Math.min(1, Math.sin((u % 1) * Math.PI) * 2.4);
+                    c.globalAlpha = a * 0.24; m.halo(c, x, y, 11 * k, LIT[n]); c.globalAlpha = a * (0.86 + 0.14 * Math.sin(t * 0.004)); m.stamp(c, SIGNS[n], x, y, k, 0, LIT[n]);
+                });
+                for (let i = 0; i < (b.full ? 6 : 4); i++) { // real fireflies: they drift, shine and go out
                     const s = i % 2 ? 1 : -1, X = b.cx + s * b.rx * (m.spread(i * 3, 0.3, 0.94) + 0.05 * Math.sin(t * 0.0004 + i * 2)), Y = b.cy + b.ry * m.spread(i * 5 + 2, -1.25,
                         0.6) + Math.sin(t * 0.0007 + i * 3) * 6 - 8, g = Math.max(0, Math.sin(t * 0.0016 + i * 1.7)); c.globalAlpha = 0.08 + g * 0.16; m.stamp(c, S.dot, X, Y, 1.9, 0, HUE.orange[2]);
                         c.globalAlpha = 0.4 + g * 0.6; m.stamp(c, S.dot, X, Y, 0.8, 0, HUE.orange[0]);
@@ -11247,48 +10464,23 @@
     // Twilight Zone | last house on the moon
     Slices.add('combat/twilight_zone', {
         sky: {
-            glow: HUE.burble[6], haze: [HUE.scarlet[4], HUE.space[4]], band: null, stars: 127, seed: 26,
+            glow: HUE.burble[6], haze: [HUE.scarlet[4], HUE.space[4]], band: null, stars: 43, seed: 26,
             paint(b) {
-                const x = -b.rx * 0.61, y = b.high * 0.18, size = Math.min(64, b.high * 0.36);
+                const x = -b.rx * 0.8, y = b.high * 0.107, size = Math.min(27, b.rx * 0.29);
                 b.glow(x, y, size, HUE.scarlet[3], 0.6); b.glow(b.rx * 0.74, b.high * 0.22, 45, HUE.burble[3], 0.43);
                 b.icon('actions', 'twilight_zone', x, y, size);
-                for (const [a, h, w] of [[-0.76, 0.22, 33], [-0.43, 0.16, 24], [0.74, 0.24, 28]]) {
-                    b.on(a * b.rx, b.high * h, 1, () => {
-                        b.c.scale(1, 0.14); b.puff(0, 0, w, veil(HUE.burble[6], 0.48), w, 0.8, 12);
-                    });
-                }
             }
         },
         paint(b) {
             const { night: n, burble: v, scarlet: r, orange: g, space: s, coral: fire } = HUE;
             const soil = [r[5], r[6], r[7], mix(r[8], v[8], 0.45)];
             b.isle({
-                top: [r[3], mix(r[4], v[6], 0.29), soil[2]], side: soil, under: r[5], depth: 16, seed: 36,
-                paint() {
-                    // The crater lips catch a blade of moonlight
-                    for (const [u, z, w] of [[-0.88, -0.13, 9], [0.86, 0.3, 10], [0.73, 0.55, 5], [-0.48, 0.77, 7], [0.05, 0.87, 10],
-                        [-0.1, 0.91, 4], [0.19, -0.57, 5], [0.05, -0.46, 10], [-0.12, 0.23, 13], [-0.23, 0.33, 4], [0.45, -0.65, 7]]) {
-                        const [x, y] = b.at(u, z);
-                        b.dot(x, y + 0.9, w, veil(r[2], 0.48), w * 0.43);
-                        b.dot(x, y, w, veil(r[8], 0.53), w * 0.43);
-                        b.dot(x + 0.09 * w, y + 0.09 * w, w * 0.78, veil(n[7], 0.32), w * 0.31);
-                    }
-                }
+                top: b.evening([r[3], mix(r[4], v[6], 0.29), soil[2]], n[5], 0.33),
+                side: soil, under: r[5], depth: b.high * 0.104, seed: 36
             });
-            b.glow(...b.at(-0.04, -0.84), 29, g[4], 0.4, 9);
-            b.crumbs(9, soil, 9);
-            const dusk = mix(s[6], n[5], 0.5), wood = [v[8], n[7]];
-            for (const [u, z, scale] of [[-0.69, -0.68, 0.69], [0.56, -0.79, 0.65], [0.84, -0.46, 0.86]]) {
-                b.tree(...b.at(u, z), scale, { kind: 'dead', wood, flip: u > 0 });
-                b.on(...b.at(u, z), scale, () => {
-                    b.curve([[0, -35], [-4, -41], [-4, -45]], 1.5, wood[0]);
-                    b.curve([[0, -37], [4, -39], [6, -44]], 1.6, wood[1]);
-                    b.curve([[6, -29], [5, -34], [6, -37]], 1.2, wood[1]);
-                    b.curve([[-8, -30], [-13, -36], [-17, -37]], 1.4, wood[0]);
-                }, { flip: u > 0 });
-            }
-            // Leaning weatherboards, slate gables and a watchful attic
-            const base = b.at(-0.04, -0.87), k = Math.min(1.12, (base[1] - 11) / 48, b.rx / 112);
+            const dusk = mix(s[6], n[5], 0.5);
+            // The haunted house and its front steps
+            const base = b.at(b.small ? -0.054 : 0, -0.91), k = Math.min(1.07, (base[1] - b.high * 0.075) / 49, b.rx / 119);
             b.on(...base, k, () => {
                 b.dot(0, 1, 40, veil(n[8], 0.42), 6);
                 const windowAt = (x, y, size, rot) => b.on(x, y, size, () => {
@@ -11300,76 +10492,55 @@
                 b.P('M-38 -17L-28 -28L31 -31L38 -19L18 -21Z', n[7]);
                 b.P('M18 -21L31 -38L39 -18Z', v[7]); b.P('M15 -20L31 -41L41 -17L31 -35Z', n[8]);
                 b.P('M-28 -26L-32 -38H-26L-23 -26Z', v[8]); b.line(-33, -38, -25, -38, 3, n[6], 'butt');
-                for (const x of [-26, -19, 20, 27]) windowAt(x, -10, 0.76, x < 0 ? 0.14 : -0.12);
+                for (const x of [-23, 24]) windowAt(x, -10, 0.9, x < 0 ? 0.14 : -0.12);
                 b.P('M-14 1L-19 -31L-7 -45L12 -33L16 1Z', n[0]);
                 b.P('M-7 -45L13 -33L17 1H5L0 -29Z', dusk);
                 b.P('M-26 -23Q-18 -32 -8 -49Q0 -42 20 -27L10 -29L-8 -42L-18 -25Z', n[7]);
                 b.P('M-26 -23Q-18 -32 -8 -49L-6 -47L-9 -45Z', v[3]);
                 b.dot(-5, -31, 6, v[8]); b.dot(-5, -31, 4.6, g[3]); b.glow(-5, -31, 10, fire[3], 0.48);
                 b.line(-5, -36, -5, -26, 1, n[5]); b.line(-10, -31, 0, -31, 1, n[5]);
-                windowAt(-10, -18, 0.84, -0.28); windowAt(7, -19, 0.84, 0.16);
-                b.P('M-8 1L-9 -9L-2 -16L6 -9L8 1Z', v[8]); b.P('M-6 1L-7 -8L-2 -13L4 -8L6 1Z', n[8]);
+                b.P('M-8 1L-10 -11L-2 -21L8 -11L8 1Z', v[8]); b.P('M-6 1L-8 -10L-2 -18L6 -10L6 1Z', n[8]);
                 for (const x of [-3, 1]) b.dot(x, -6, 1.3, g[2], 0.68, x < 0 ? 0.43 : -0.43);
                 b.rect(-11, 0, 22, 2.2, n[2]); b.rect(-13, 2, 27, 2.3, n[4]);
             });
-            // Iron railings and headstones
-            for (const [start, end] of [[-0.67, -0.36], [0.34, 0.58]]) {
-                let last;
-                for (let i = 0; i < 9; i++) {
-                    const x = lerp(start, end, i / 8), [a, h] = b.at(x, -Math.sqrt(0.942 - x * x));
-                    const size = i % 4 ? 6 : 8.5;
-                    b.line(a, h, a, h - size, 0.8, n[6]); b.P('M-1 0L0 -2L1 0Z', n[6], a, h - size);
-                    if (last) for (const level of [2, 5]) b.line(last[0], last[1] - level, a, h - level, 0.72, n[6]);
-                    last = [a, h];
-                }
-            }
-            const grave = (u, z, scale, rot, cross) => b.on(...b.at(u, z), scale * b.deep(z), () => {
-                b.shadow(0, 0, 8);
-                b.on(0, 0, 1, () => {
-                    if (cross) {
-                        b.rect(-2, -19, 4, 19, s[3], 0.6); b.rect(-7, -14, 14, 4, s[3], 0.6); b.rect(1, -19, 1.4, 19, n[1]);
-                    } else {
-                        b.P('M-6 0V-12A6 6 0 0 1 6 -12V0Z', n[1]);
-                        b.P('M-7 0V-12A5.4 5.4 0 0 1 3.8 -12V0Z', mix(s[2], n[1], 0.46));
-                        b.rect(-2.3, -14, 1.4, 7, n[1]); b.rect(-4, -12, 5, 1.4, n[1]); b.rect(-4.4, -5, 6, 0.7, n[1]);
-                    }
-                }, { rot });
-                b.tuft(4, 0, 0.78, [v[7], n[5]]);
-            });
-            for (const args of [[-0.45, -0.84, 0.75, -0.22], [0.42, -0.87, 0.85, 0.24, true], [-0.86, -0.41, 1, 0.21],
-                [-0.9, -0.25, 0.63, -0.12, true], [0.91, -0.13, 1.1, -0.18], [-0.82, 0.49, 0.78, 0.18], [0.61, 0.75, 0.7, 0.26, true]]) grave(...args);
-            const pumpkin = (u, z, size) => b.on(...b.at(u, z), size, () => {
-                b.shadow(0, 0, 8); b.line(0, -8, 1, -13, 2.4, g[8]);
-                for (const x of [-3, 3, 0]) b.dot(x, -5, 4, x > 0 ? fire[4] : g[5], x ? 4.7 : 5.5);
-                b.P('M-5 -8L-1 -6L-4 -5ZM5 -8L1 -6L4 -5ZM-4 -4L-1 -3V-4H2V-3L4 -4Q0 1 -4 -4', n[7]);
-                if (size > 1) {
+            if (b.full) {
+                // One upright stone at the edge of the graveyard
+                b.on(...b.at(0.79, 0.47), b.deep(0.47), () => {
+                    b.shadow(0, 0, 8);
+                    b.P('M-6 0V-12A6 6 0 0 1 6 -12V0Z', n[1]);
+                    b.P('M-7 0V-12A5.4 5.4 0 0 1 3.8 -12V0Z', mix(s[2], n[1], 0.46));
+                    b.rect(-2.3, -14, 1.4, 7, n[1]); b.rect(-4, -12, 5, 1.4, n[1]); b.rect(-4.4, -5, 6, 0.7, n[1]);
+                });
+                // A carved pumpkin on the left
+                b.on(...b.at(-0.89, 0.04), b.deep(0.04), () => {
+                    b.shadow(0, 0, 8); b.line(0, -8, 1, -13, 2.4, g[8]);
+                    for (const x of [-3, 3, 0]) b.dot(x, -5, 4, x > 0 ? fire[4] : g[5], x ? 4.7 : 5.5);
+                    b.P('M-5 -8L-1 -6L-4 -5ZM5 -8L1 -6L4 -5ZM-4 -4L-1 -3V-4H2V-3L4 -4Q0 1 -4 -4', n[7]);
                     b.P('M-4.6 -7.5L-1.7 -6L-4 -5.5ZM4.6 -7.5L1.7 -6L4 -5.5Z', g[0]);
                     b.glow(0, -5, 13, g[2], 0.48);
-                }
-            });
-            pumpkin(-0.936, 0.069, 0.92); pumpkin(-0.879, 0.08, 0.61); pumpkin(0.86, -0.05, 0.8); pumpkin(0.50, 0.813, 1.1);
-            b.lantern(...b.at(0.82, 0.48), 0.82, { post: 10 }); b.lantern(...b.at(-0.407, 0.856), 0.76);
-            // Velvet lining and a freshly fluffed pillow
-            b.on(...b.at(-0.225, 0.806), Math.min(1, b.rx / 132), () => {
-                b.dot(0, 2, 19, veil(n[7], 0.54), 7);
-                const shape = 'M-19 -5L-11 -9L18 -5V5L-11 9L-19 5Z';
-                b.P(shape, n[7], 0, 3); b.P(shape, g[6]); b.P(shape, v[8], 0, 0, 0.93, 0.84);
-                b.P(shape, r[6], 0, 1, 0.87, 0.64);
-                b.rect(-15, -5, 9, 10, v[1], 2.8); b.rect(-15, -5, 8.6, 8.5, v[0], 2.6);
-                b.P('M-2 -3L15 -2V4L-2 5Z', r[4]); b.line(-2, -3, -2, 5, 2, r[2]);
-                b.P('M4 -1L6 1L8 -1L7 2H5Z', r[2]);
-                b.rect(-12, 8.8, 3, 2.3, g[3], 0.4); b.rect(8, 6.2, 3, 2.3, g[3], 0.4);
-            }, { rot: 0.12 });
+                });
+                // A coffin bed set back far enough to support the whole footboard
+                b.on(...b.at(0, 0.84), Math.min(1, b.rx / 130), () => {
+                    b.c.scale(1, Math.min(1, b.ry / 90));
+                    b.dot(0, 4, 20, veil(n[7], 0.54), 7);
+                    const shape = 'M-19 -5L-11 -9L18 -5V5L-11 9L-19 5Z';
+                    b.P(shape, n[7], 0, 3); b.P(shape, g[6]); b.P(shape, v[8], 0, 0, 0.93, 0.84);
+                    b.P(shape, r[6], 0, 1, 0.87, 0.64);
+                    b.rect(-15, -5, 9, 10, v[1], 2.8); b.rect(-15, -5, 8.6, 8.5, v[0], 2.6);
+                    b.P('M-2 -3L15 -2V4L-2 5Z', r[4]); b.line(-2, -3, -2, 5, 2, r[2]);
+                    b.P('M4 -1L6 1L8 -1L7 2H5Z', r[2]);
+                    b.rect(-12, 8.8, 3, 2.3, g[3], 0.4); b.rect(8, 6.2, 3, 2.3, g[3], 0.4);
+                });
+            }
             b.marks.wing = new Path2D('M0 0Q3 -5 9 -4Q6 -2 7 1Q4 0 4 3Q2 2 0 4Z');
         },
         live(c, t, q, b, m) {
-            for (let i = 0; i < 6; i++) {
-                const a = t * 0.00054 + i * 2.1, size = 0.42 + (i % 3) * 0.15;
-                c.save(); c.translate(b.rx * ((i < 3 ? -0.57 : 0.66) + 0.17 * Math.sin(a)), b.high * (0.105 + 0.04 * Math.cos(a * 2)) + i % 3 * 5);
-                c.scale(size, size); c.rotate(Math.cos(a) * 0.26); c.fillStyle = HUE.night[8];
-                c.beginPath(); c.ellipse(0, 1, 1.8, 3, 0, 0, TAU); c.fill();
-                c.scale(1, 0.62 + 0.54 * Math.sin(t * 0.014 + i)); c.fill(b.marks.wing); c.scale(-1, 1); c.fill(b.marks.wing); c.restore();
-            }
+            const a = t * 0.0007, size = 0.78;
+            c.save();
+            c.translate(b.rx * (0.63 + 0.14 * Math.sin(a)), b.high * (0.12 + 0.028 * Math.cos(a * 2)));
+            c.scale(size, size); c.rotate(Math.cos(a) * 0.26); c.fillStyle = HUE.night[8];
+            c.beginPath(); c.ellipse(0, 1, 1.8, 3, 0, 0, TAU); c.fill();
+            c.scale(1, 0.8 + 0.38 * Math.sin(t * 0.014)); c.fill(b.marks.wing); c.scale(-1, 1); c.fill(b.marks.wing); c.restore();
             m.clear(c);
         }
     });
@@ -11378,76 +10549,68 @@
     Slices.add('foraging/asteroid_belt', {
         bush: [HUE.space[7], HUE.space[6], HUE.space[5], HUE.space[3]],
         sky: {
-            glow: HUE.space[5], haze: [HUE.burble[4], HUE.space[4]], band: HUE.burble[2], stars: 90,
+            glow: HUE.space[5], haze: [HUE.burble[4], HUE.space[4]], band: HUE.burble[2], stars: 36,
             paint(b) {
-                const { cx, high, rx } = b, d = b.dice(21), W = Math.min(b.half * 0.98, rx * 1.16);
-                b.world(cx + W * 0.74, high * 0.17, 6.4, [HUE.coral[1], HUE.coral[3], HUE.coral[4]], { ring: HUE.orange[2], bands: [[-0.2, 0.1], [0.34, 0.14]], halo: HUE.coral[3] });
+                const { cx, high, rx } = b, d = b.dice(21), W = Math.min(b.half * 0.905, rx * 1.12);
+                if (b.full) {
+                    b.world(cx + W * 0.18, high * 0.19, 5.5, [HUE.coral[1], HUE.coral[3], HUE.coral[4]], { ring: HUE.orange[2], bands: [[-0.2, 0.1], [0.34, 0.14]], halo: HUE.coral[3] });
+                }
                 // the belt itself goes over everything in one great bow
-                for (let i = 0; i < 34; i++) {
-                    const t = i / 33, a = Math.PI * (1.04 - t * 1.08), s = 0.16 + d() * 0.5 * (0.5 + Math.abs(t - 0.5) * 1.6);
-                    b.rock(cx + Math.cos(a) * W * (0.93 + d() * 0.1), high * 0.56 - Math.sin(a) * high * (0.47 + d() * 0.05), s, [HUE.grey[2], HUE.grey[3], HUE.grey[4], HUE.grey[5]].map((v) => mix(v, HUE.space[6], 0.2 + d() * 0.25)), i + 2, true);
+                for (let i = 0; i < 16; i++) {
+                    const t = i / 15, a = Math.PI * (1.025 - t * 1.04), s = 0.21 + d() * 0.43 * (0.5 + Math.abs(t - 0.5) * 1.6);
+                    b.rock(cx + Math.cos(a) * W * (0.93 + d() * 0.1), high * 0.56 - Math.sin(a) * high * (0.47 + d() * 0.05), s,
+                        [HUE.grey[2], HUE.grey[3], HUE.grey[4], HUE.grey[5]].map((v) => mix(v, HUE.space[6], 0.2 + d() * 0.25)), i + 2, true);
                 }
             }
         },
         paint(b) {
-            const X = (x) => x * b.rx, grey = [HUE.grey[1], HUE.grey[2], HUE.grey[4], HUE.grey[5]];
+            const X = (x) => x * b.rx;
             b.isle({
-                top: [HUE.orange[1], mix(HUE.orange[2], HUE.orange[3], 0.3), mix(HUE.orange[4], HUE.orange[5], 0.6)], side: [HUE.orange[4], HUE.orange[5], HUE.orange[6], HUE.orange[7]], under: HUE.orange[4], seed: 8, gems: [HUE.space[3], HUE.burble[3], HUE.ocean[3]],
-                spots: [[-0.62, 0.36, 7, 1], [0.58, 0.5, 9, 1], [0.86, -0.1, 5, 1], [-0.2, 0.74, 5, 1], [-0.9, -0.12, 4, 1], [0.2, 0.3, 3.4, 1]]
+                top: b.evening([HUE.orange[1], HUE.orange[3], HUE.orange[5]], HUE.space[7], 0.26),
+                side: [HUE.orange[4], HUE.orange[5], HUE.orange[6], HUE.orange[7]], under: HUE.orange[4], seed: 8,
+                spots: [[-0.51, 0.52, 7, 1], [0.84, -0.21, 4, 1]]
             });
-            b.crumbs(6, [HUE.orange[2], HUE.orange[4], HUE.orange[5], HUE.orange[7]], 4);
-            // the back row: rocks, the greenhouse under its dome, the mast
-            b.rock(X(-0.83), b.at(0, -0.5)[1], 1.25, grey, 5); b.rock(X(-0.7), b.at(0, -0.34)[1], 0.7, grey, 9); b.rock(X(0.86), b.at(0, -0.44)[1], 1.5, grey, 12); b.rock(X(0.72), b.at(0, -0.3)[1], 0.62, grey, 3);
-            const dx = X(-0.03), dy = b.at(0, -0.62)[1], R = Math.min(29, b.rx * 0.32);
+            // Set the greenhouse clear of the gatherer's silhouette.
+            const dx = X(-0.68), dy = b.at(0, -0.24)[1], R = Math.min(26, b.rx * 0.25);
             b.shadow(dx, dy + 1, R * 1.06, 0.24); b.glow(dx, dy - R * 0.4, R * 1.5, HUE.orange[2], 0.32);
             const dome = (q) => { q.moveTo(dx - R, dy); q.arc(dx, dy, R, Math.PI, 0); q.closePath(); };
             b.inside(dome, () => {
-                b.rect(dx - R, dy - R, R * 2, R + 1, HUE.space[7]); b.glow(dx, dy - 3, R * 1.1, HUE.orange[2], 0.75); for (const [x, k, s] of [[-0.62, 0.8, 1], [0.66, 0.9, 5], [-0.2, 0.62, 3], [0.28, 0.56, 7]]) b.bush(dx + x * R, dy, k, [HUE.jade[3], HUE.jade[4], HUE.jade[5]], s);
-                b.tree(dx - R * 0.42, dy, 0.42, { kind: 'palm' }); b.tree(dx + R * 0.44, dy, 0.44, { cols: [HUE.jade[3], HUE.jade[4], HUE.jade[5]] }); b.glow(dx, dy - 3, R * 0.8, HUE.orange[1], 0.3);
+                b.rect(dx - R, dy - R, R * 2, R + 1, HUE.space[7]); b.glow(dx, dy - 3, R * 1.1, HUE.orange[2], 0.75);
+                for (const [x, k, s] of [[-0.62, 0.8, 1], [0.66, 0.9, 5]]) b.bush(dx + x * R, dy, k, [HUE.jade[3], HUE.jade[4], HUE.jade[5]], s);
+                b.tree(dx - R * 0.42, dy, R / 65, { kind: 'palm' }); b.tree(dx + R * 0.44, dy, R / 58, { cols: [HUE.jade[3], HUE.jade[4], HUE.jade[5]] }); b.glow(dx, dy - 3, R * 0.8, HUE.orange[1], 0.3);
             });
-            const { c } = b, at = (a, r) => [dx + Math.cos(a) * R * r, dy - Math.sin(a) * R * r], net = [[180, 1], [142, 1], [98, 1], [54, 1], [0, 1], [150, 0.52], [96, 0.6], [34, 0.56], [178, 0.3], [2, 0.34]].map(([a, r]) => at(a * RAD, r));
+            const { c } = b, at = (a, r) => [dx + Math.cos(a) * R * r, dy - Math.sin(a) * R * r];
+            const net = [[180, 1], [142, 1], [98, 1], [54, 1], [0, 1], [150, 0.52], [96, 0.6], [34, 0.56], [178, 0.3], [2, 0.34]].map(([a, r]) => at(a * RAD, r));
             c.save(); c.beginPath(); dome(c); c.strokeStyle = HUE.grey[0]; c.lineWidth = 1.5; c.stroke(); c.restore();
             for (const [i, j] of [[0, 5], [5, 1], [5, 6], [6, 1], [6, 2], [6, 3], [6, 7], [7, 3], [7, 4], [5, 8], [8, 6], [6, 9], [9, 7]]) b.line(...net[i], ...net[j], 0.95, i > 5 && j > 6 ? HUE.space[0] : HUE.grey[0]);
-            b.dot(dx - R * 0.5, dy - R * 0.62, R * 0.2, 'rgba(255,255,255,.13)', R * 0.1, -0.7); b.rect(dx - R * 1.05, dy - 1.4, R * 2.1, 3, HUE.space[0], 1); b.rect(dx - R * 1.05, dy + 0.4, R * 2.1, 1.2, HUE.space[2], 0.6);
-            b.rect(dx - 5, dy - 10, 10, 11.4, HUE.space[1], 4.6); b.rect(dx - 3.8, dy - 8.8, 7.6, 10, HUE.space[6], 3.6); b.rect(dx - 3.8, dy - 8.8, 7.6, 4.4, HUE.orange[2], 3.4);
-            const mx = X(-0.45), my = b.at(0, -0.5)[1];
+            b.dot(dx - R * 0.5, dy - R * 0.62, R * 0.2, veil(HUE.grey[0], 0.13), R * 0.1, -0.7);
+            b.rect(dx - R * 1.05, dy - 1.4, R * 2.1, 3, HUE.space[0], 1); b.rect(dx - R * 1.05, dy + 0.4, R * 2.1, 1.2, HUE.space[2], 0.6);
+            b.rect(dx - 6, dy - 16, 12, 17.4, HUE.space[1], 2);
+            b.rect(dx - 4.8, dy - 14.8, 9.6, 16, HUE.space[6], 1.6);
+            b.dot(dx, dy - 10, 3, HUE.orange[2]);
+            b.light(dx, dy - 10, 13, HUE.orange[2]);
+            // Signal tower
+            const mx = X(0.68), my = b.at(0, -0.36)[1];
             b.shadow(mx, my, 5);
             b.poly(HUE.grey[1], [mx - 4, my], [mx - 0.8, my - 35], [mx + 0.8, my - 35], [mx + 4, my], [mx + 2.6, my], [mx, my - 29], [mx - 2.6, my]);
             for (const [h, w] of [[8, 3], [16, 2.1], [24, 1.3]]) b.rect(mx - w, my - h, w * 2, 1.1, HUE.grey[2]);
             b.glow(mx, my - 37, 11, HUE.scarlet[3], 0.6); b.dot(mx, my - 37, 2.2, HUE.scarlet[3]); b.dot(mx - 0.6, my - 37.7, 0.8, HUE.scarlet[0]); b.marks.lamp = [mx, my - 37];
-            b.fairy([[mx, my - 30], [dx - R * 0.86, dy - R * 0.5]], 5); b.fairy([[dx + R * 0.86, dy - R * 0.5], [X(0.82), my - 11]], 6);
-            // what grows here, each on its own kind of bush
-            const night = [HUE.space[3], HUE.space[5], HUE.space[6]];
-            b.laden(X(-0.66), b.at(0, 0.02)[1], 1.05, night, ['spaceberry'], 3);
-            b.laden(X(0.74), b.at(0, 0.14)[1], 0.95, night, ['spacia_coffee_bean'], 6);
-            b.icon('items', 'radiant_fiber', X(0.9), b.at(0, 0.24)[1] - 6, 13);
-            b.icon('items', 'radiant_fiber', X(-0.9), b.at(0, 0.2)[1] - 5, 11, { flip: true });
-            for (const [x, z, k] of [[-0.86, 0.34, 0.9], [0.68, 0.46, 0.9], [-0.5, 0.36, 0.7], [0.93, 0.06, 0.7]]) b.tuft(...b.at(x, z), k, [HUE.jade[4], HUE.jade[6]]);
-            b.crate(X(-0.77), b.at(0, 0.5)[1], 0.66);
-            b.icon('items', 'star_fruit', X(-0.79), b.at(0, 0.5)[1] - 8.2, 6.4);
-            b.icon('items', 'star_fruit', X(-0.75), b.at(0, 0.5)[1] - 7.6, 5.4, { rot: 0.6 });
-            b.lantern(X(-0.6), b.at(0, 0.56)[1], 0.62);
-            b.lantern(X(0.5), b.at(0, -0.42)[1], 0.6, { post: 11 });
-            b.rock(X(0.46), b.at(0, 0.84)[1], 0.34, grey, 14); b.rock(X(-0.36), b.at(0, 0.88)[1], 0.26, grey, 6);
+            if (b.full) {
+                b.laden(...b.at(0.802, 0.29), 0.69, [HUE.space[3], HUE.space[5], HUE.space[6]], ['spaceberry'], 3);
+                b.crate(...b.at(-0.79, 0.32), 0.9);
+            }
         },
         live(c, t, q, b, m) {
             const l = b.marks.lamp, k = Math.pow(Math.max(0, Math.sin(t * 0.0022)), 3); if (l && k > 0.05) { c.globalAlpha = k * 0.9; m.halo(c, l[0], l[1], 9, HUE.scarlet[2]); } // the lamp on the mast
-            for (let i = 0; i < 9; i++) { // specks of light rise from the fibres
-                const s = i % 2 ? 1 : -1, f = (t * 0.00009 * (1 + (i % 3) * 0.3) + m.spread(i, 0, 1)) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.8; m.stamp(c, m.S.dot, b.cx + s * b.rx * m.spread(i * 3, 0.78, 0.96) + Math.sin(f * 7 + i) * 1.6, b.cy + 2 - f * 22, 0.42, 0, HUE.space[0]);
-            }
             m.clear(c);
         }
     });
 
     // ───────────────────────── foraging: Burble Beach, where the red sun never quite sets ─────────────────────────
     {
-        const FLAME = new Path2D('M0 -10C1 -7.6 4 -6.4 4 -2.8C4 -.6 2.2 .6 0 .6C-2.2 .6 -4 -.6 -4 -2.8C-4 -5 -2.2 -5.4 -1.6 -7.4C-1 -6.6 -.4 -7.6 0 -10Z'),
-            CRAB = new Path2D('M-3.4 -2.4Q-3.2 -4.8 0 -4.8Q3.2 -4.8 3.4 -2.4Q2.6 -.6 0 -.6Q-2.6 -.6 -3.4 -2.4Z'),
-            CLAWS = new Path2D('M-3 -3Q-5.6 -3.6 -5 -5.8L-4 -5L-3.6 -6.2Q-2.4 -4.8 -3 -3ZM3 -3Q5.6 -3.6 5 -5.8L4 -5L3.6 -6.2Q2.4 -4.8 3 -3Z'
-                + 'M-2.6 -1.4L-4.6 .2L-3.8 .3L-1.8 -.9ZM2.6 -1.4L4.6 .2L3.8 .3L1.8 -.9ZM-1.4 -1L-2.4 .4L-1.6 .4L-.6 -.8ZM1.4 -1L2.4 .4L1.6 .4L.6 -.8Z');
         const WOOD = [HUE.orange[6], HUE.orange[7], HUE.orange[8]];
 
-        /** A palm as in the game's own picture: a bent trunk, seven long leaves, golden coconuts. bend: how far its top hangs to the side */
+        /** A palm as in the game's own picture: a bent trunk, long leaves, golden coconuts. bend: how far its top hangs to the side */
         function palm(b, x, y, h, bend, k, seed) {
             const at = (t) => [x + bend * t * t, y - h * t], w = (t) => lerp(3, 1.5, t) * k, up = [], down = []; b.shadow(x, y, 9 * k);
             for (let i = 0; i <= 14; i++) { const t = i / 14, [X, Y] = at(t); up.push([X - w(t) - (i ? 0 : 1.4 * k), Y]); down.unshift([X + w(t) + (i ? 0 : 1.4 * k), Y]); }
@@ -11470,122 +10633,77 @@
         Slices.add('foraging/burble_beach', {
             bush: [HUE.jade[8], HUE.jade[7], HUE.jade[6], HUE.jade[4]],
             sky: {
-                glow: HUE.burble[5], haze: [HUE.burble[4], HUE.coral[5]], band: HUE.scarlet[2], tilt: -0.24, stars: 70, seed: 27,
+                glow: HUE.burble[5], haze: [HUE.burble[4], HUE.coral[5]], band: HUE.scarlet[2], tilt: -0.24, stars: 35, seed: 27,
                 paint(b) { // the sun stands right on the edge of the world, thin clouds before it
-                    const x = Math.max(62, b.rx * 0.62), W = Math.min(b.half * 0.98, b.rx * 1.16); b.glow(x, 40, 74, HUE.coral[4], 0.62, 52); b.glow(x, 38, 40, HUE.scarlet[3], 0.6);
+                    const x = b.rx * 0.685; b.glow(x, 40, 74, HUE.coral[4], 0.62, 52); b.glow(x, 38, 40, HUE.scarlet[3], 0.6);
                         b.dot(x, 37, 16.6, HUE.coral[4]); b.inside((q) => q.arc(x, 37, 16.6, 0, TAU), () => { b.dot(x - 3, 34, 16, mix(HUE.coral[4], HUE.scarlet[3], 0.34));
                         b.dot(x - 6, 31, 11.4, mix(HUE.coral[4], HUE.scarlet[3], 0.8)); });
-                    for (const [X, y, w, col] of [[-13, 30, 26, HUE.burble[4]], [12, 36, 30, HUE.scarlet[5]], [-22, 41, 22, HUE.scarlet[4]], [24, 26, 17, HUE.burble[4]], [6, 43, 34, HUE.burble[5]]]) {
+                    for (const [X, y, w, col] of [[-13, 30, 26, HUE.burble[4]], [12, 36, 30, HUE.scarlet[5]], [6, 43, 34, HUE.burble[5]]]) {
                         b.rect(x + X - w / 2, y, w, 1.9, veil(col, 0.82), 0.95); b.rect(x + X - w * 0.16, y - 1.6, w * 0.4, 1.8, veil(col, 0.82), 0.9); }
-                    b.world(W * 0.09, 13, 3.6, [HUE.space[0], HUE.space[1], HUE.space[3]], { ring: HUE.burble[1], halo: HUE.space[3] });
                 }
             },
             paint(b) {
-                const { c, cx, cy, rx, ry } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], s = Math.min(1, rx / 100), roomy = rx > 100, V = HUE.burble, P = HUE.space,
-                    sand = [mix(V[1], P[1], 0.4), mix(V[2], P[2], 0.5), mix(V[3], P[4], 0.55)], sea = mix(HUE.ocean[4], V[4], 0.42), sun = Math.max(62, rx * 0.62);
+                const { c, cy, rx, ry } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], s = Math.min(1, rx / 100), V = HUE.burble, P = HUE.space,
+                    sand = [mix(V[1], P[1], 0.4), mix(V[2], P[2], 0.5), mix(V[3], P[4], 0.55)], sea = mix(HUE.ocean[4], V[4], 0.42), sun = rx * 0.685;
                 const edge = [[-0.52, -1], [-0.4, -0.84], [-0.16, -0.66], [0.12, -0.56], [0.36, -0.42], [0.54, -0.16], [0.7, 0.04], [0.86, 0.12], [1.06, 0.16]].map(([x, z]) => b.at(x, z));
                     b.marks.shore = edge;
                 const bay = (dy) => { c.beginPath(); c.moveTo(edge[0][0], edge[0][1] + dy);
                     for (let i = 1; i < edge.length - 1; i++) c.quadraticCurveTo(edge[i][0], edge[i][1] + dy, (edge[i][0] + edge[i + 1][0]) / 2, (edge[i][1] + edge[i + 1][1]) / 2 + dy);
                     c.lineTo(X(1.1), edge[8][1] + dy); c.lineTo(X(1.1), cy - ry * 1.4); c.lineTo(X(-0.6), cy - ry * 1.4); c.closePath(); };
                 b.isle({
-                    top: sand, side: [P[4], P[5], P[6], P[7]], under: HUE.coral[4], seed: 42, depth: 17, rim: 'none', lip: 2.2,
-                    paint() { // the wet sand, the sea, the sun in it; ripples of the wind in the dry sand
+                    top: b.evening(sand, V[7], 0.24), side: [P[4], P[5], P[6], P[7]], under: HUE.coral[4], seed: 42, depth: 17, rim: 'none', lip: 2.2,
+                    paint() { // the wet sand, the sea, the sun in it
                         bay(2); c.fillStyle = veil(V[4], 0.4); c.fill(); bay(0.7); c.fillStyle = P[0]; c.fill(); bay(0); c.fillStyle = mix(sea, P[2], 0.34); c.fill(); bay(-1.7); c.fillStyle = sea;
                             c.fill(); b.dot(X(0.55), Y(-0.86), X(0.5), veil(V[5], 0.4), 2.6);
-                        for (let i = 0; i < 11; i++) b.rect(sun - (15 - i) / 2 + Math.sin(i * 2.1) * 3.4, Y(-0.8) + i * 0.98, 15 - i, 0.6, [HUE.coral[3], HUE.orange[3], HUE.scarlet[2]][i % 3], 0.3);
-                        for (const [x, z, w] of [[-0.62, 0.02, 12], [-0.3, 0.64, 16], [0.1, 0.78, 18], [-0.08, 0.36, 10], [0.44, 0.7, 13], [-0.8, 0.34, 10]]) for (const q of [0,
-                            1.5]) b.curve([[X(x) - w / 2 + q, Y(z) + q], [X(x) - w / 4, Y(z) - 0.9 + q], [X(x), Y(z) + q], [X(x) + w / 4, Y(z) + 0.8 + q], [X(x) + w / 2, Y(z) - 0.1 + q]], 0.5,
-                            veil(sand[2], 0.55));
+                        c.save(); bay(-0.6); c.clip();
+                        for (let i = 0; i < 10; i++) b.rect(sun - (15 - i) / 2 + Math.sin(i * 2.1) * 3.4, Y(-0.8) + i * 0.98, 15 - i, 0.6, [HUE.coral[3], HUE.orange[3], HUE.scarlet[2]][i % 3], 0.3);
+                        c.restore();
                         b.glow(X(0.72), Y(0.34), 32 * s, HUE.orange[3], 0.42, 9);
                     }
                 });
-                b.crumbs(6, [P[2], P[4], P[5], P[7]], 244);
-                // a violet dune behind the palms with a lookout's flag, a little boat on its way home
+                // Dunes and the last sail coming home
                 const dune = (x0, x1, h, col, top = 0.5) => { const foot = (x) => cy - ry * 0.95 * Math.sqrt(Math.max(0, 1 - (x / (rx * 0.99)) ** 2)); c.fillStyle = col; c.beginPath();
                     c.moveTo(x0, foot(x0)); c.bezierCurveTo(lerp(x0, x1, top * 0.5), foot(x0) - h * 1.2, lerp(x0, x1, top), foot(lerp(x0, x1, top)) - h * 1.3, x1, foot(x1));
                     for (let i = 0; i <= 12; i++) { const x = lerp(x1, x0, i / 12); c.lineTo(x, foot(x) + 1.4 * Math.sin((i / 12) * Math.PI)); } c.fill(); };
                 dune(X(-0.97), X(-0.44), 13, V[4]); dune(X(-0.8), X(-0.22), 11, V[3], 0.4); dune(X(-0.74), X(-0.36), 6, mix(V[2], V[3], 0.4), 0.4);
-                const sx = sun - 7 * s, sy = Y(-0.38); b.dot(sx, sy + 0.4, 6, veil(V[6], 0.5), 0.9); b.poly(HUE.grey[0], [sx - 0.4, sy - 2.6], [sx - 0.4, sy - 15], [sx - 6, sy - 3.6]);
+                const sx = sun + 1.5 * s, sy = Y(-0.34); b.dot(sx, sy + 0.4, 6, veil(V[6], 0.5), 0.9); b.poly(HUE.grey[0], [sx - 0.4, sy - 2.6], [sx - 0.4, sy - 15], [sx - 6, sy - 3.6]);
                     b.poly(HUE.scarlet[1], [sx + 0.6, sy - 2.6], [sx + 0.6, sy - 13], [sx + 5, sy - 3.4]); b.line(sx, sy - 2, sx, sy - 16, 0.6, WOOD[2]);
                     b.poly(HUE.coral[4], [sx, sy - 16], [sx + 3, sy - 15], [sx, sy - 14]); b.solid('M-6 -2.4H6.4L4.4 .4H-4.4Z', WOOD[0], 'M1 -3H7V1H0Z', WOOD[1], sx, sy, 1);
-                    b.light(sx - 4.4, sy - 3.4, 6, HUE.orange[2], 0.6); b.dot(sx - 4.6, sy - 3.4, 0.7, HUE.orange[0]);
-                // bamboo and the board at the right
-                for (const [x, z, h, l, q] of [[0.955, 0.02, 34, 5, 1], [0.925, 0.06, 42, 2, 0], [0.89, 0.1, 30, -4, 2]]) { const [px, py] = b.at(x, z), H = h * s; b.shadow(px, py, 4);
-                    for (let i = 0; i < 5; i++) { const y0 = py - (H * i) / 5, y1 = py - (H * (i + 1)) / 5 + 0.5, a = px + l * (i / 5) ** 2, e = px + l * ((i + 1) / 5) ** 2;
-                    b.line(a, y0, e, y1, 2.2, [HUE.jade[4], HUE.jade[5], HUE.jade[6]][q], 'butt'); b.line(a + 0.6, y0, e + 0.6, y1, 0.8, [HUE.jade[5], HUE.jade[6], HUE.jade[7]][q], 'butt');
-                    b.rect(e - 1.5, y1 - 0.4, 3, 0.9, HUE.jade[3], 0.4); if (i > 1) for (const w of [-1, 1]) b.on(e, y1, 1, () => b.P(`M0 0Q${w * 3} -2.6 ${w * 8} .8Q${w * 3} 1.4 0 0Z`,
-                    [HUE.jade[3], HUE.jade[4], HUE.jade[5]][(i + q) % 3]), { rot: (i % 2 ? 0.3 : -0.3) * w }); } }
-                const bx = X(0.845), by = Y(0.3); b.shadow(bx, by, 5); b.on(bx, by, 0.88 * s, () => { b.solid('M-4 1Q-6.4 -14 0 -30Q6.4 -14 4 1Z', HUE.orange[1], 'M0 -31V2H8V-31Z', HUE.orange[2]);
-                    b.inside('M-4 1Q-6.4 -14 0 -30Q6.4 -14 4 1Z', () => { b.poly(HUE.coral[4], [-8, -8], [8, -14], [8, -10], [-8, -4]); b.poly(HUE.jade[4], [-8, -13], [8, -19], [8, -17], [-8, -11]);
-                    }); b.dot(0, 0.8, 5.6, sand[1], 1.3); }, { rot: 0.09 });
+                    b.light(sx - 4.4, sy - 2.8, 13, HUE.orange[2], 0.6); b.dot(sx - 4.4, sy - 2.8, 0.85, HUE.orange[0]);
                 // two palms, a hammock between them
-                const [p1, q1] = [X(-0.92), Y(-0.1)], [p2, q2] = [X(-0.53), Y(-0.44)], h1 = palm(b, p1, q1, 41 * s, 8 * s, 1 * s, 3), h2 = palm(b, p2, q2, 38 * s, 5 * s, 0.96 * s, 7), A = h1(0.46),
+                const [p1, q1] = [X(-0.89), Y(-0.1)], [p2, q2] = [X(-0.49), Y(-0.48)], h1 = palm(b, p1, q1, 43, 8 * s, 0.94 * s, 3), h2 = palm(b, p2, q2, 37, 5 * s, 0.87 * s, 7), A = h1(0.46),
                     B = h2(0.36), hm = (t, sag) => [lerp(A[0] + 1, B[0] - 2, t), lerp(A[1], B[1], t) + Math.sin(t * Math.PI) * sag];
-                b.shadow((p1 + p2) / 2, Y(0.06), 13 * s, 0.24); const up = [], lo = []; for (let i = 0; i <= 12; i++) { const t = 0.14 + (i / 12) * 0.72; up.push(hm(t, 6.4 * s));
-                    lo.unshift(hm(t, (7 + 5.6 * Math.sin((i / 12) * Math.PI)) * s)); } for (const [t, e] of [[0.14, A], [0.86, B]]) for (const g of [-1, 0.4, 1.6]) b.line(e[0], e[1],
-                    hm(t, 6.4 * s)[0], hm(t, 6.4 * s)[1] + g, 0.4, HUE.orange[1]);
+                b.shadow((p1 + p2) / 2, (q1 + q2) / 2, 13 * s, 0.24); const up = [], lo = []; for (let i = 0; i <= 12; i++) { const t = 0.14 + (i / 12) * 0.72; up.push(hm(t, 6.4 * s));
+                    lo.unshift(hm(t, (7 + 5.6 * Math.sin((i / 12) * Math.PI)) * s));
+                }
+                for (const [anchor, end] of [[A, up[0]], [B, up[12]]]) {
+                    b.line(...anchor, ...end, 0.65, HUE.orange[1]);
+                    b.dot(...anchor, 0.85, HUE.orange[2]);
+                }
                 b.on(lerp(A[0], B[0], 0.27), lerp(A[1], B[1], 0.27) + 5 * s, 0.9 * s, () => b.solid('M-4 -2Q-3.6 -4.6 0 -3.8Q4 -4 4 -1Q4 2 0 1.6Q-4 2 -4 -2Z', HUE.grey[0], 'M1 -5H5V3H1Z',
                     HUE.grey[2]), { rot: 0.5 });
                 b.poly(HUE.scarlet[3], ...up, ...lo); b.inside((q) => { [...up, ...lo].forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); },
                     () => { for (let i = 0; i < 4; i++) { const [x, y] = hm(0.24 + i * 0.17, 0); b.poly(HUE.orange[1], [x, y - 4], [x + 2.6 * s, y - 4], [x + 3.4 * s, y + 24], [x + 0.6 * s, y + 24]);
-                    } b.rect(lerp(A[0], B[0], 0.62), A[1] - 6, 30, 30, veil('#10122b', 0.16)); });
-                b.P('M0 0Q4 -2 9 0L9.6 5Q5 7.4 .6 5.4Z', HUE.jade[4], lerp(A[0], B[0], 0.6), lerp(A[1], B[1], 0.6) + 5.2 * s, s);
-                    b.P('M5.6 -1L9 0L9.6 5L6.2 6.2Z', HUE.jade[5], lerp(A[0], B[0], 0.6), lerp(A[1], B[1], 0.6) + 5.2 * s, s);
-                b.fairy([[A[0] + 2, A[1] - 7 * s], [B[0] - 1, B[1] - 9 * s]], 4, [HUE.orange[2], HUE.scarlet[2], HUE.orange[2], HUE.ocean[2]], 6);
-                // the fire, stones round it, a log to sit on with a mug, the kettle
-                const fx = X(0.715), fy = Y(0.5); b.shadow(fx, fy + 0.4, 10 * s); b.light(fx, fy - 6, 36, HUE.orange[3], 0.5);
-                    b.on(fx, fy, s, () => { for (const [x, y, r] of [[-7, -0.6, 1.9], [-4.6, 1, 2.1], [-0.6, 1.8, 2.3], [3.6, 1.3, 2], [7, -0.2, 1.8]]) { b.dot(x, y - 1, r, HUE.grey[4], r * 0.8);
-                    b.dot(x - 0.4, y - 1.4, r * 0.66, HUE.grey[3], r * 0.5); } b.line(-5.4, -0.6, 4.6, -4, 2, WOOD[1]); b.line(5.4, -0.6, -4.6, -4, 2, WOOD[2]); b.dot(-5.6, -0.6, 1, HUE.orange[2]);
-                    b.dot(5.6, -0.6, 1, HUE.orange[3]); }); b.marks.fire = [fx, fy - 1.8 * s, 1.16 * s];
-                const lx = X(0.85), ly = Y(0.5) - 0.6; b.shadow(lx, ly + 0.6, 8 * s);
-                    b.on(lx, ly, s, () => { b.rect(-8, -4.6, 15, 4.8, WOOD[1], 2.2); b.rect(-7, -4.6, 13, 1.5, WOOD[0], 0.7); b.dot(7, -2.2, 1.7, HUE.orange[2], 2.4);
-                    b.dot(7, -2.2, 0.8, HUE.orange[5], 1.2); b.solid('M-1.8 -4.4V-8H1.8V-4.4Z', HUE.jade[3], 'M.5 -9H3V-4H.5Z', HUE.jade[4], -1.6, 0); b.c.strokeStyle = HUE.jade[4];
-                    b.c.lineWidth = 0.6; b.c.beginPath(); b.c.arc(0.9, -6, 1.1, -1.4, 1.4); b.c.stroke(); b.dot(-1.6, -8, 1.8, WOOD[2], 0.5); });
-                // what grows here
-                b.laden(X(-0.72), Y(0.4), 0.62, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], ['strawberry'], 5);
-                    if (roomy) b.laden(X(0.54), Y(0.42), 0.5, [HUE.jade[5], HUE.jade[6], HUE.jade[7]], ['plum'], 9); b.icon('items', 'bamboo_branch', X(0.975), Y(0.2) - 3, 8 * s);
-                    if (roomy) b.laden(X(-0.885), Y(0.3), 0.46, [HUE.jade[5], HUE.jade[6], HUE.jade[7]], ['liberica_coffee_bean'], 2);
-                // a castle of sand with a moat, shells, a star, a bottle with a letter
-                const kx = X(-0.52), ky = Y(0.62), S = [sand[0], shade(sand[1], -0.06), shade(sand[2], -0.12)]; b.shadow(kx, ky + 0.4, 9 * s);
+                    } b.rect(lerp(A[0], B[0], 0.62), A[1] - 6, 30, 30, veil(HUE.space[8], 0.16)); });
+                if (b.full) {
+                    // A striped board bedded in the sand, and a castle in front of the palms
+                    const bx = X(0.862), by = Y(0.3); b.shadow(bx, by, 5); b.on(bx, by, 0.83 * s, () => { b.solid('M-4 1Q-6.4 -14 0 -30Q6.4 -14 4 1Z', HUE.orange[1], 'M0 -31V2H8V-31Z', HUE.orange[2]);
+                        b.inside('M-4 1Q-6.4 -14 0 -30Q6.4 -14 4 1Z', () => { b.poly(HUE.coral[4], [-8, -8], [8, -14], [8, -10], [-8, -4]); b.poly(HUE.jade[4], [-8, -13], [8, -19], [8, -17], [-8, -11]);
+                        }); b.dot(0, 0.8, 5.6, sand[1], 1.3); }, { rot: 0.09 });
+                    const kx = X(-0.65), ky = Y(0.57), S = [sand[0], shade(sand[1], -0.06), shade(sand[2], -0.12)]; b.shadow(kx, ky + 0.4, 9 * s);
                     b.on(kx, ky, 0.94 * s, () => { for (const [x, w, h] of [[0, 6, 12], [-5.4, 4.4, 7.6], [5.2, 4.4, 8.4]]) { b.rect(x - w / 2, -h, w, h, S[0]);
-                    b.rect(x + w * 0.16, -h, w * 0.34, h, S[1]); for (const q of [-0.42, -0.08, 0.26]) b.rect(x + q * w, -h - 1.3, w * 0.2, 1.4, S[q > 0 ? 1 : 0]);
-                    } b.P('M-1.3 0V-3Q-1.3 -4.6 0 -4.6Q1.3 -4.6 1.3 -3V0Z', V[6]); b.rect(-0.3, -9.4, 0.8, 2, V[6], 0.4); b.line(0, -12, 0, -17.6, 0.5, WOOD[1]);
-                    b.poly(HUE.coral[4], [0, -17.6], [4, -16.4], [0, -15.2]); b.dot(-5.4, -4.4, 0.5, V[6], 0.8); b.dot(5.2, -5, 0.5, V[6], 0.8); });
-                const star = (x, y, r, col, rot) => { for (let i = 0; i < 5; i++) b.on(x, y, 1, () => b.poly(col, [0, -r], [r * 0.36, 0], [-r * 0.36, 0]), { rot: rot + i * 1.2566 });
-                    b.dot(x, y, r * 0.36, shade(col, 0.2)); }; star(X(0.36), Y(0.82), 2.4, HUE.coral[3], 0.3); star(X(-0.36), Y(0.88), 1.5, HUE.orange[3], 0.8);
-                const shell = (x, y, k, col) => { b.P('M0 1Q-3 0 -2.8 -2Q-1.6 -3.6 0 -3.6Q1.6 -3.6 2.8 -2Q3 0 0 1Z', col[0], x, y, k);
-                    for (const q of [-1.5, 0, 1.5]) b.line(x, y + 0.6 * k, x + q * k, y - 2.8 * k, 0.4 * k, col[1]); }; shell(X(0.5), Y(0.76), 0.7, [HUE.scarlet[0], HUE.scarlet[2]]);
-                    shell(X(-0.66), Y(0.64), 0.56, [HUE.orange[0], HUE.orange[2]]); shell(X(0.05), Y(0.93), 0.5, [HUE.grey[0], P[2]]);
-                b.on(X(-0.1), Y(0.72), 0.8, () => { b.rect(-3.6, -2.4, 6, 2.8, veil(HUE.jade[2], 0.85), 1.2); b.rect(2, -1.7, 2.4, 1.4, veil(HUE.jade[2], 0.85), 0.3);
-                    b.rect(4, -1.8, 1.1, 1.6, HUE.orange[5], 0.3); b.rect(-2.6, -1.8, 3.4, 1.5, HUE.orange[0], 0.3); }, { rot: -0.3 });
-                // in the side of the slice: a chest nobody has found yet, a snail turned to stone
-                const [gx, gy0] = b.at(-0.3, Math.sqrt(1 - 0.09)), gy = gy0 + 12; b.dot(gx, gy - 3.2, 8, P[7], 5.2); b.light(gx, gy - 4, 9, HUE.orange[2], 0.4);
-                    b.on(gx, gy, 0.8, () => { b.P('M-5.4 -5.6Q-5.4 -9 -2.8 -9.4L5.4 -7.6L5 -5.2Z', WOOD[1]);
-                    for (const [x, y, r] of [[-3, -5.4, 1.2], [-0.8, -5.9, 1.3], [1.4, -5.6, 1.2], [3.4, -5.2, 1.1]]) b.dot(x, y, r, HUE.orange[2]); b.rect(-5.4, -5, 10.8, 5, WOOD[0], 0.4);
-                    b.rect(2, -5, 3.4, 5, WOOD[1], 0.4); b.rect(-5.4, -5, 10.8, 0.9, HUE.orange[3]); b.rect(-0.9, -4.6, 1.8, 2, HUE.orange[3], 0.4); }, { rot: -0.12 });
-                const [ax, ay0] = b.at(0.42, Math.sqrt(1 - 0.18)), ay = ay0 + 8.4; b.dot(ax, ay, 3.9, P[3]); c.strokeStyle = P[6]; c.lineWidth = 0.8; c.beginPath();
-                    for (let i = 0; i <= 40; i++) { const a = i * 0.4, r = 3.4 * (1 - i / 44); c.lineTo(ax + Math.cos(a) * r, ay + Math.sin(a) * r); } c.stroke();
-                b.marks.crab = [X(0.12), Y(0.8)]; b.marks.free = [[-40 * s, X(0.54) - (roomy ? 7 : -5)], [X(0.54) + (roomy ? 8.6 : 3), fx - 4.4 * s], [fx + 4.6 * s, bx - 5 * s]];
-                    // where no thing stands before the waves
+                        b.rect(x + w * 0.16, -h, w * 0.34, h, S[1]); for (const q of [-0.42, -0.08, 0.26]) b.rect(x + q * w, -h - 1.3, w * 0.2, 1.4, S[q > 0 ? 1 : 0]);
+                        } b.P('M-1.3 0V-3Q-1.3 -4.6 0 -4.6Q1.3 -4.6 1.3 -3V0Z', V[6]); b.rect(-0.3, -9.4, 0.8, 2, V[6], 0.4); b.line(0, -12, 0, -17.6, 0.5, WOOD[1]);
+                        b.poly(HUE.coral[4], [0, -17.6], [4, -16.4], [0, -15.2]); b.dot(-5.4, -4.4, 0.5, V[6], 0.8); b.dot(5.2, -5, 0.5, V[6], 0.8); });
+                }
             },
             live(c, t, q, b, m) {
-                const e = b.marks.shore, k = Math.sin(t * 0.0009); c.save(); c.beginPath(); for (const [x0, x1] of b.marks.free || []) c.rect(x0, 0, x1 - x0, 100); c.clip();
-                    if (e) for (const [dy, w, a] of [[0.6 + k * 1.1, 1, 0.85], [-1.6 + Math.sin(t * 0.0009 - 1.2) * 0.9, 0.6, 0.5], [-3.9 + Math.sin(t * 0.0009 - 2.2) * 0.7, 0.5, 0.3]]) {
+                const e = b.marks.shore, k = Math.sin(t * 0.0009);
+                for (const [dy, w, a] of [[0.6 + k * 1.1, 1, 0.85], [-1.6 + Math.sin(t * 0.0009 - 1.2) * 0.9, 0.6, 0.5], [-3.9 + Math.sin(t * 0.0009 - 2.2) * 0.7, 0.5, 0.3]]) {
                     // the sea comes and goes
                     c.strokeStyle = HUE.grey[0]; c.globalAlpha = a; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(e[2][0] - 8, e[2][1] + dy * 0.6 - 0.6);
-                        for (let i = 3; i < e.length - 2; i++) c.quadraticCurveTo(e[i][0], e[i][1] + dy, (e[i][0] + e[i + 1][0]) / 2, (e[i][1] + e[i + 1][1]) / 2 + dy); c.stroke();
+                    for (let i = 3; i < e.length - 2; i++) c.quadraticCurveTo(e[i][0], e[i][1] + dy, (e[i][0] + e[i + 1][0]) / 2, (e[i][1] + e[i + 1][1]) / 2 + dy); c.stroke();
                 }
-                c.restore();
-                const f = b.marks.fire; if (f) { const s = f[2]; [[0, 1, HUE.coral[4], 0], [-2.4, 0.66, HUE.coral[4], 1.3], [2.6, 0.7, HUE.coral[4], 2.4], [0.2, 0.74, HUE.orange[4], 0.7],
-                    [-1.3, 0.46, HUE.orange[4], 2], [0.3, 0.42, HUE.orange[1], 1.5]].forEach(([x, h, col, p]) => { const g = 1 + 0.13 * Math.sin(t * 0.011 + p * 3) + 0.06 * Math.sin(t * 0.023 + p);
-                    c.globalAlpha = 1; c.save(); c.translate(f[0] + x * s, f[1]); c.transform(h * s, 0, Math.sin(t * 0.006 + p) * 0.12, h * s * g, 0, 0); c.fillStyle = col; c.fill(FLAME); c.restore();
-                    });
-                    for (let i = 0; i < 5; i++) { const g = (t * 0.0004 + i * 0.2) % 1; c.globalAlpha = (1 - g) * 0.9;
-                        m.stamp(c, m.S.ember, f[0] + Math.sin(g * 6 + i * 2) * 3 + g * 2, f[1] - 9 * s - g * 18, 0.55, 0, HUE.orange[2]); } }
-                const r = b.marks.crab; if (r) { const g = (t * 0.00005) % 1, w = g < 0.4 ? g / 0.4 : g < 0.5 ? 1 : g < 0.9 ? 1 - (g - 0.5) / 0.4 : 0, go = (g < 0.4 || (g > 0.5 && g < 0.9)) ? 1 : 0;
-                    c.globalAlpha = 1; c.save(); c.translate(r[0] + w * b.rx * 0.2, r[1] - Math.abs(Math.sin(t * 0.016)) * 0.4 * go); c.scale(0.62, 0.62); c.fillStyle = HUE.coral[4]; c.fill(CLAWS);
-                    c.fillStyle = HUE.coral[3]; c.fill(CRAB); c.fillStyle = HUE.night[8]; c.fillRect(-1.6, -6, 0.8, 1.3); c.fillRect(0.8, -6, 0.8, 1.3); c.restore(); } // the crab goes for a walk
                 m.clear(c);
             }
         });
@@ -11607,39 +10725,35 @@
                 spots: new Path2D('M-3.6 -3.6C-1 -4.4 .4 -3 -.6 -1.6C-1.6 -.4 -3.8 -1.4 -3.6 -3.6ZM1.6 .4C3 -.6 4 .8 3.2 1.9C2.4 2.4 .8 1.6 1.6 .4Z'),
                 nose: new Path2D('M8.4 -3.8C9.4 -3.8 9.9 -3 9.8 -2.2C9.6 -1.2 8.4 -1 7.8 -1.6C7.4 -2.4 7.6 -3.6 8.4 -3.8Z')
         };
-        // and the one of gold on the roof
-        const VANE = new Path2D('M-5 -4.6H2.6L3.4 -6.4L4.4 -5.4H5.4C6.4 -5 6.8 -4 6.6 -3.4H4.4L3.6 -1.6V1H2.4V-.8H-3V1H-4.2V-1.4L-5 -3.4L-6 -.8L-6.6 -1.2Z');
         Slices.add('foraging/silly_cow_valley', {
-            bush: [HUE.burble[6], HUE.burble[5], mix(HUE.burble[4], HUE.burble[3], 0.3), HUE.burble[2]], comets: 11000,
+            bush: [HUE.burble[6], HUE.burble[5], mix(HUE.burble[4], HUE.burble[3], 0.3), HUE.burble[2]], ry: 17,
             sky: {
-                glow: HUE.space[5], haze: [HUE.burble[4], HUE.space[4]], band: HUE.space[2], stars: 80, seed: 17, tilt: 0.12,
-                paint(b) { const x = b.rx * -0.44, y = 14; b.glow(x, y, 26, HUE.orange[2], 0.42); b.P('M2.4 -9.4A9.6 9.6 0 1 1 -8.6 5.2A8.6 8.6 0 0 0 2.4 -9.4Z', HUE.orange[2], x, y, 0.95);
+                glow: HUE.space[5], haze: [HUE.burble[4], HUE.space[4]], band: HUE.space[2], stars: 36, seed: 17, tilt: 0.12,
+                paint(b) { const x = b.rx * -0.5, y = 14; b.glow(x, y, 26, HUE.orange[2], 0.42); b.P('M2.4 -9.4A9.6 9.6 0 1 1 -8.6 5.2A8.6 8.6 0 0 0 2.4 -9.4Z', HUE.orange[2], x, y, 0.95);
                     b.P('M5 -8.2A9.6 9.6 0 0 1 -8.6 5.2A10.4 10.4 0 0 0 5 -8.2Z', HUE.orange[4], x, y, 0.95); }
             },
             paint(b) {
-                const { c, cx, cy, rx, ry } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], roomy = rx > 95, k = roomy ? 1 : 0.8, P = (x, y) => [X(x), y], rim = (x) => cy + Math.sqrt(Math.max(0, 1 - x * x)) * ry;
+                const depth = 13, { c, cx, cy, rx, ry } = b;
+                const X = (x) => x * rx, Y = (z) => b.at(0, z)[1], roomy = rx > 95, k = roomy ? 1 : 0.8, P = (x, y) => [X(x), y], rim = (x) => cy + Math.sqrt(Math.max(0, 1 - x * x)) * ry;
                 const pale = [HUE.space[1], HUE.space[2], HUE.space[3]], water = [HUE.ocean[0], HUE.ocean[1], HUE.ocean[2]];
                 // far hills behind the rim, the tall one as in the game's own picture
                 const far = [mix(HUE.space[5], HUE.space[6], 0.2), mix(HUE.space[5], HUE.space[6], 0.75)];
                 roll(b, far[0], [P(0.0, 55), P(0.2, 45), P(0.36, 27), P(0.48, 13), P(0.58, 7.5), P(0.68, 11), P(0.77, 23), P(0.86, 39), P(0.95, 56)]);
                 roll(b, far[1], [P(0.6, 8), P(0.68, 11), P(0.77, 23), P(0.86, 39), P(0.95, 56)], [P(0.7, 56), P(0.74, 40), P(0.66, 28), P(0.68, 18)]);
-                for (const [x, y, l] of [[0.5, 21, 9], [0.42, 31, 8], [0.56, 34, 11]]) b.curve([P(x, y), [X(x) + 2 * k, y + l * 0.5], [X(x) - 1.4 * k, y + l]], 1.1, veil(HUE.space[4], 0.7));
                 b.isle({
-                    top: [HUE.jade[5], mix(HUE.jade[5], HUE.jade[6], 0.7), HUE.jade[7]], side: [HUE.grey[2], HUE.grey[3], HUE.grey[4], HUE.grey[5]], under: HUE.space[4], seed: 9, spots: [],
+                    top: [HUE.jade[5], mix(HUE.jade[5], HUE.jade[6], 0.7), HUE.jade[7]], side: [HUE.grey[2], HUE.grey[3], HUE.grey[4], HUE.grey[5]], under: HUE.space[4], seed: 9, depth,
                     paint() {
                         roll(b, HUE.space[2], [P(-0.36, cy - ry - 2), P(-0.33, Y(-0.5)), P(-0.46, Y(-0.12)), P(-0.42, Y(0.3)), P(-0.36, Y(0.62)), P(-0.36, cy + ry + 2)], [P(-1.1, cy + ry + 3), P(-1.1, cy - ry)]);
-                        b.dot(X(0.62), Y(0.5), 30 * k, veil(HUE.jade[4], 0.2), 5); b.dot(X(0.2), Y(0.66), 26 * k, veil(HUE.jade[4], 0.14), 3.4); b.dot(X(-0.74), Y(0.42), 24 * k, veil(HUE.space[1], 0.34), 4);
                     }
                 });
                 // the rock below has the coat of a cow
                 const under = () => { c.beginPath(); c.moveTo(cx - rx, cy + 2); for (let i = 0; i <= 40; i++) { const x = i / 20 - 1; c.lineTo(X(x), rim(x) + 1.8); } for (let i = 40; i >= 0; i--) {
-                    const t = i / 40, x = -Math.cos(Math.PI * t), u = t * 2 - 1, l = Math.pow(Math.max(0, 1 - u * u), 0.55); c.lineTo(X(x) * (1 - 0.05 * l), rim(x) + 17 * l); } c.closePath(); };
-                c.save(); under(); c.clip(); for (const [x, y, r, s, q] of [[-0.78, 10, 11, 3, 0], [-0.17, 10, 13, 8, 1], [0.24, 15, 9, 5, 1], [0.6, 7, 12, 11, 2], [0.9, 6, 7, 4, 2], [-0.53, 15, 6, 2, 0]]) {
+                    const t = i / 40, x = -Math.cos(Math.PI * t), u = t * 2 - 1, l = Math.pow(Math.max(0, 1 - u * u), 0.55); c.lineTo(X(x) * (1 - 0.05 * l), rim(x) + depth * l); } c.closePath(); };
+                c.save(); under(); c.clip(); for (const [x, y, r, s, q] of [[-0.78, 10, 11, 3, 0], [-0.17, 10, 13, 8, 1], [0.24, 10, 9, 5, 1], [0.6, 7, 12, 11, 2]]) {
                     const d = b.dice(s), B = []; for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU, q = r * (0.72 + d() * 0.5) * k;
                         B.push([X(x) + Math.cos(a) * q, rim(x) + y + Math.sin(a) * q * 0.55]); } const M = (i) => [(B[i % 7][0] + B[(i + 1) % 7][0]) / 2, (B[i % 7][1] + B[(i + 1) % 7][1]) / 2];
                     c.fillStyle = [mix(HUE.grey[4], HUE.grey[5], 0.6), HUE.grey[5], HUE.grey[6]][q]; c.beginPath(); c.moveTo(...M(6)); for (let i = 0; i < 7; i++) c.quadraticCurveTo(...B[i], ...M(i)); c.fill();
                 } c.restore();
-                b.crumbs(6, [HUE.space[1], HUE.space[2], HUE.space[4], HUE.space[5]], 13);
                 // the middle hill
                 const mid = mix(HUE.space[4], HUE.space[5], 0.35), foot = Y(-0.46); b.shadow(X(0.3), foot, 66 * k, 0.16);
                 roll(b, mid, [P(-0.36, Y(-0.62)), P(-0.26, 43), P(-0.08, 37), P(0.14, 35.5), P(0.34, 33), P(0.52, 32.5), P(0.7, 37), P(0.84, 47), P(0.89, cy - 5.6)],
@@ -11651,12 +10765,9 @@
                     [P(-0.46, Y(-0.12)), P(-0.6, Y(0.1)), P(-0.9, Y(0.2))]);
                 roll(b, pale[2], [P(-0.7, 29.9), P(-0.57, 39), P(-0.46, 47), P(-0.355, Y(-0.55))], [P(-0.35, Y(-0.4)), P(-0.5, 52), P(-0.6, 47), P(-0.66, 38)]);
                 roll(b, pale[0], [[X(-0.99), cy - 2], P(-0.984, 46), P(-0.95, 34.6), P(-0.87, 29.4), P(-0.91, 38), P(-0.955, 48)]);
-                for (const [x, y, w] of [[-0.8, 40, 7], [-0.74, 45, 5], [-0.86, 47, 4]]) b.curve([P(x, y), [X(x) + w * 0.5, y - 1.4], [X(x) + w, y]], 0.9, veil(HUE.space[1], 0.8));
                 // the river comes from between the hills, winds past, and falls over the rim
                 const bank = (d) => [[-0.362, -0.66, 1.2], [-0.33, -0.46, 2.4], [-0.41, -0.2, 3.4], [-0.485, 0.1, 4.4], [-0.45, 0.42, 5.2], [-0.42, 0.7, 5.8],
-                    [-0.415, 0.93, 6.2]].map(([x, z, w]) => [X(x) + d * w * k, Y(z)]), L = bank(-1), R = bank(1);
-                const flow = (col, a, z) => { c.beginPath(); a.forEach((p, i) => (i ? c.quadraticCurveTo(a[i - 1][0], (a[i - 1][1] + p[1]) / 2, ...p) : c.moveTo(...p)));
-                    [...z].reverse().forEach((p) => c.lineTo(...p)); c.closePath(); c.fillStyle = col; c.fill(); };
+                    [-0.415, 0.91, 6.2]].map(([x, z, w]) => [X(x) + d * w * k, Y(z)]), L = bank(-1), R = bank(1);
                 const smooth = (P0) => { const o = []; for (let i = 0; i < P0.length - 1; i++) for (let j = 0; j < 6; j++) { const t = j / 6, a = P0[Math.max(0, i - 1)], q = P0[i], r = P0[i + 1],
                     s = P0[Math.min(P0.length - 1,
                         i + 2)], h = (n) => 0.5 *
@@ -11664,14 +10775,14 @@
                     o.push([h(0), h(1)]); } o.push(P0[P0.length - 1]); return o; };
                 const A = smooth(L), Z = smooth(R), poly = (col, p, q) => b.poly(col, ...p, ...[...q].reverse()), off = (p, d) => p.map(([x, y]) => [x + d, y]);
                 poly(veil(HUE.space[6], 0.35), off(A, -1.2), off(Z, 1.2)); poly(water[1], A, Z); poly(water[0], A.map(([x, y], i) => [lerp(x, Z[i][0], 0.12), y]), A.map(([x, y], i) => [lerp(x, Z[i][0], 0.34), y]));
-                const fx = X(-0.415), fw = 6.2 * k, fy = Y(0.93), low = 94; b.marks.fall = [fx, fy, fw, low]; b.marks.river = A.map((p, i) => [(p[0] + Z[i][0]) / 2, p[1]]);
+                const fx = X(-0.415), fw = 6.2 * k, fy = Y(0.91), low = 88; b.marks.fall = [fx, fy, fw, low];
                 b.glow(fx, low - 7, 22, HUE.ocean[2], 0.4, 11); const g = c.createLinearGradient(0, fy, 0, low); g.addColorStop(0, HUE.ocean[2]); g.addColorStop(0.62, HUE.ocean[2]);
                 g.addColorStop(1, veil(HUE.ocean[2], 0));
                 c.fillStyle = g; c.beginPath(); c.moveTo(fx - fw, fy); c.quadraticCurveTo(fx - fw * 1.02, fy + 8, fx - fw * 0.94, low); c.lineTo(fx + fw * 1.06, low);
                 c.quadraticCurveTo(fx + fw * 1.02, fy + 8, fx + fw, fy); c.closePath(); c.fill();
                 for (const [q, w, a, h] of [[-0.62, 1.5, 0.75, 17], [0.1, 1, 0.55, 14], [0.66, 1.6, 0.35, 19]]) { const s = c.createLinearGradient(0, fy, 0, fy + h);
                     s.addColorStop(0, veil(q > 0.5 ? HUE.ocean[3] : HUE.ocean[0], a)); s.addColorStop(1, veil(HUE.ocean[0], 0)); c.fillStyle = s; c.fillRect(fx + q * fw - w / 2, fy, w, h); }
-                b.dot(fx, fy + 0.3, fw * 0.98, water[0], 1); for (const [x, y, r] of [[-5, -3, 3], [3.4, -4, 2.6], [-0.6, -2, 3], [-9, -1, 1.6]]) b.dot(fx + x * k, low + y - 1.6, r, veil(HUE.ocean[0], 0.22), r * 0.7);
+                b.dot(fx, fy + 0.3, fw * 0.98, water[0], 1);
                 // grass over the edge on the right, soft folds of the pale land on the left
                 const d = b.dice(6); c.fillStyle = mix(HUE.jade[5], HUE.jade[6], 0.7); c.beginPath(); c.moveTo(...P(-0.35, rim(-0.35) - 0.4));
                 for (let i = 0; i <= 54; i++) { const x = lerp(-0.35, 0.995, i / 54), h = (1.4 + d() * 3) * (1.05 - Math.pow(Math.abs(x), 5)), y = rim(x) + 0.8; c.lineTo(X(x) - 1, y);
@@ -11683,7 +10794,7 @@
                     } c.lineTo(X(-0.475), rim(-0.475) - 1); for (let i = 12; i >= 0; i--) { const x = lerp(-0.999, -0.475, i / 12); c.lineTo(X(x), rim(x) - 1.4); } c.fill();
                 c.strokeStyle = veil(HUE.space[0], 0.6); c.lineWidth = 0.8; c.beginPath(); for (let i = 0; i <= 20; i++) { const x = lerp(-0.99, -0.478, i / 20); c.lineTo(X(x), rim(x) - 0.2); } c.stroke();
                 // the great stone cow on the hill, older than anybody can remember
-                b.on(X(-0.8), 29.6, 0.98 * k, () => {
+                b.on(X(-0.78), 30.4, 0.98 * k, () => {
                     // horns
                     const s = [HUE.grey[1], HUE.grey[2], HUE.grey[3], HUE.grey[4], HUE.grey[5]]; b.dot(1, 0.8, 15.5, veil(HUE.space[6], 0.4), 1.5);
                     b.P('M5 -18.4Q3 -23.4 5.8 -25.6Q6 -22 8.6 -19.6Z', HUE.orange[1]); b.P('M14 -18.8Q17.4 -22 16 -25.6Q13 -23 11.6 -20Z', HUE.orange[2]);
@@ -11698,68 +10809,50 @@
                     b.curve([[2.4, -12.4], [1, -10], [1.8, -8]], 0.4, s[4]); b.poly(s[0], [-6.6, -13.6], [-1, -12.8], [-3, -10.4]);
                     for (const [x, w] of [[-15.4, 3.4], [-2.6, 4.6], [2.4, 2.4]]) b.puff(x, 0.6, w * 0.6, HUE.jade[5], Math.round(x + 20), 0.5, 6); b.puff(-4, -13.4, 2.2, HUE.jade[4], 5, 0.4, 6);
                     b.P('M3.6 -17.6Q-1.6 -19.6 -2.6 -16.4Q.4 -13.4 4 -14.8Z', s[2]); b.P('M15.6 -17.8Q19.4 -20 20.6 -17.4Q19.4 -15 16.4 -15.2Z', s[3]); // ears
-                    b.dot(8.2, -14.4, 1.05, HUE.grey[8], 1.4); b.dot(14, -14.4, 1.05, HUE.grey[8], 1.4); b.dot(7.9, -14.9, 0.4, '#ffffff'); b.dot(13.7, -14.9, 0.4, '#ffffff');
+                    b.dot(8.2, -14.4, 1.05, HUE.grey[8], 1.4); b.dot(14, -14.4, 1.05, HUE.grey[8], 1.4); b.dot(7.9, -14.9, 0.4, HUE.grey[0]); b.dot(13.7, -14.9, 0.4, HUE.grey[0]);
                     b.dot(14, -10.4, 0.6, HUE.scarlet[4], 0.8); b.dot(17.8, -10.2, 0.6, HUE.scarlet[4], 0.8); b.curve([[13, -7.6], [15.4, -6.6], [17.6, -7.6]], 0.6, HUE.scarlet[4]);
                     // legs, tail
                     b.P('M-16 1C-16.6 -2 -12 -3 -8.6 -2.4C-6 -2 -6 .4 -6.6 1Z', s[1]); b.P('M4 1C3.4 -1.8 7 -3 10.6 -2.4C14 -2 14.4 0 14 1Z', s[0]); b.rect(12, -1.6, 2.2, 2.6, s[4], 0.8);
                     b.rect(-8.6, -1.6, 2.2, 2.6, s[4], 0.8); b.curve([[-17.4, -7], [-21.4, -5], [-20.4, 0.4]], 1.2, s[2]); b.puff(-20.4, 0.4, 1.7, s[4], 3, 1, 5);
                     b.curve([[2.6, -9.6], [6, -5.8], [10.4, -6.6]], 1.4, HUE.scarlet[4]); b.solid('M-1.8 2Q-1.6 -1.6 0 -1.6Q1.6 -1.6 1.8 2Z', HUE.orange[2], 'M.4 -2H2V2H.6Z', HUE.orange[4], 6.2, -4.6,
-                        1.1); b.dot(6.2, -2.2, 0.7, HUE.orange[6]); for (const [x, y, q] of [[-4, -13.2, 0.9], [-12, -12.6, 0.8], [9.6, -19.4, 0.8]]) b.flower(x, y, q, x > 0 ? HUE.scarlet[1] : HUE.orange[0]);
+                        1.1); b.dot(6.2, -2.2, 0.7, HUE.orange[6]);
                 });
-                // a few firs on the middle hill
-                for (const [x, y, q, s] of [[0.47, 33.4, 0.24, 1], [0.505, 34.4, 0.32, 2], [0.545, 35.4, 0.22, 3], [0.36, 34.6, 0.2, 4], [0.9, 48.4, 0.2, 5]]) b.tree(X(x), y, q * k,
-                    { kind: 'pine', cols: [HUE.space[4], HUE.space[6], HUE.space[7]], wood: [HUE.space[7], HUE.space[8]], seed: s });
-
-                const qx = X(0.46), qy = Y(-0.5); b.shadow(qx, qy, 3); b.rect(qx - 0.6, qy - 19 * k, 1.2, 19 * k, HUE.orange[8]);
-                b.fairy([[X(0.53), 30.4], [qx, qy - 18.6 * k], [X(0.65), Y(-0.3) - 13 * k]], 4 * k, [HUE.orange[2], HUE.orange[1], HUE.scarlet[2]], 5);
                 // the red dairy at the foot of the tall hill, with somebody at home
-                const hx = X(0.74), hy = Y(-0.3); b.shadow(hx + 1, hy + 0.4, 15 * k); b.on(hx, hy, 1.02 * k, () => {
+                const hx = X(0.684), hy = Y(-0.54), size = 1.42 * k;
+                b.inside((q) => q.ellipse(cx, cy, rx, ry, 0, 0, TAU), () => {
+                    b.poly(mix(HUE.orange[6], HUE.jade[7], 0.52), [hx - 4 * size, hy], [hx + 4 * size, hy], P(0.83, Y(0.8)), P(0.57, Y(0.91)));
+                });
+                b.shadow(hx + 1, hy + 0.4, 15 * size);
+                b.on(hx, hy, size, () => {
                     const red = [HUE.scarlet[3], HUE.scarlet[4], HUE.scarlet[5]], trim = HUE.grey[1]; b.rect(9.6, -24, 3, 8, HUE.grey[4]); b.rect(11.2, -24, 1.4, 8, HUE.grey[5]);
                     b.rect(9, -24.8, 4.2, 1.4, HUE.grey[3], 0.4);
                     b.poly(red[1], [-10, 0], [-10, -11], [-6.6, -17], [0, -20.6], [6.6, -17], [10, -11], [10, 0]); b.poly(red[2], [10, 0], [10, -11], [15.4, -13], [15.4, -1.6]);
                     for (const x of [-7.4, -4.8, 4.8, 7.4]) b.line(x, -0.4, x, -11.4, 0.35, veil(red[2], 0.8)); b.poly(HUE.space[6], [-11.8, -10.6], [-7.6, -17.8], [0, -22], [0, -20], [-6.4, -16.4],
                         [-10, -10]); b.poly(HUE.space[7], [0, -22], [5.6, -23.6], [13.4, -19.4], [17.2, -12.6], [11.8, -10.6], [7.6, -17.8]);
                     b.poly(HUE.space[5], [0, -22], [7.6, -17.8], [11.8, -10.6], [10, -10], [6.4, -16.4], [0, -20]);
-                    b.rect(-4, -9, 8, 9, trim, 0.4); b.rect(-3.2, -8.2, 6.4, 8.2, HUE.orange[7]); b.rect(0, -8.2, 3.2, 8.2, HUE.orange[8]); b.line(-3, -8, 3, -0.4, 0.8, trim, 'butt');
-                    b.line(3, -8, -3, -0.4, 0.8, trim, 'butt'); b.dot(0, -14, 3.2, trim); b.dot(0, -14, 2.4, HUE.orange[2]); b.rect(-0.3, -16.4, 0.6, 4.8, trim); b.rect(-2.4, -14.3, 4.8, 0.6, trim);
-                    b.rect(11.4, -9.4, 2.8, 3.6, HUE.orange[2], 0.4); b.line(0, -22, 0, -27, 0.7, HUE.night[1]); b.rect(-2.2, -25, 4.4, 0.5, HUE.night[1]); b.dot(0, -27.4, 0.8, HUE.orange[3]);
-                }); b.light(hx, hy - 14.2 * k, 19 * k, HUE.orange[2], 0.5); b.line(hx, hy - 28 * k, hx, hy - 31.6 * k, 0.6, HUE.orange[4]); b.marks.vane = [hx, hy - 30 * k, k];
-                b.marks.smoke = [hx + 11.2 * k, hy - 26 * k];
-                // what grows here
-                const plum = [HUE.burble[3], HUE.burble[5], HUE.burble[6]]; b.laden(X(0.56), Y(0.06), 0.86 * k, [HUE.jade[4], HUE.jade[5], HUE.jade[7]], ['peach'], 6);
-                b.laden(X(0.89), Y(0.02), 0.74 * k, plum, ['mooberry'], 3); b.laden(X(-0.6), Y(-0.02), 0.72 * k, plum, ['excelsa_coffee_bean'], 9);
-                // little lamps from the stone cow to nowhere much, a mailbox with spots, bottles for the milkman, a sign
-                const px = X(-0.9), py = Y(0.3); b.shadow(px, py, 4); b.rect(px - 0.7, py - 7, 1.4, 7, HUE.orange[8]); b.P('M-4 0V-3Q-4 -5.4 -1.6 -5.4H2Q4.4 -5.4 4.4 -3V0Z', HUE.grey[0], px, py - 6.4,
-                    k); b.P('M1.6 0V-3Q1.6 -5.4 3 -5.2Q4.4 -5 4.4 -3V0Z', HUE.grey[3], px, py - 6.4, k); b.dot(px - 1.4 * k, py - 8.4, 1.4 * k, HUE.grey[7], 1);
-                b.dot(px + 0.6 * k, py - 11, 1 * k, HUE.grey[7], 0.6); b.rect(px + 4 * k, py - 12.4, 0.7, 4, HUE.scarlet[4]); b.rect(px + 4 * k, py - 12.4, 2.4, 1.6, HUE.scarlet[3]);
-                const sx = X(0.6), sy = Y(0.74); b.shadow(sx, sy, 5); b.rect(sx - 0.9, sy - 10 * k, 1.8, 10 * k, HUE.orange[7]); b.rect(sx + 0.2, sy - 10 * k, 0.7, 10 * k, HUE.orange[8]);
-                b.on(sx, sy - 6.4 * k, k * 0.86, () => { b.poly(HUE.orange[7], [-8, -4.6], [7, -4.6], [10.6, -0.6], [7, 3.8], [-8, 3.8]);
-                    b.poly(HUE.orange[5], [-8, -5], [7, -5], [10.6, -1], [7, 3], [-8, 3]); b.poly(HUE.orange[4], [-8, -5], [7, -5], [7.6, -4.2], [-8, -4.2]);
-                    b.line(-7, 0.9, 2, 0.9, 0.3, HUE.orange[6]); }, { rot: -0.05 }); b.icon('misc', 'purple_cow_hello', sx - 1.4 * k, sy - 7.3 * k, 6.7 * k);
-                const mx = X(0.82), my = Y(0.44); b.crate(mx, my, 0.62 * k); for (const x of [-3, 0, 3]) { const u = mx + x * 0.8 * k, v = my - 5.4 * k;
-                    b.rect(u - 1.1 * k, v - 4.4 * k, 2.2 * k, 4.6 * k, HUE.grey[0], 0.7); b.rect(u + 0.3 * k, v - 4.4 * k, 0.8 * k, 4.6 * k, HUE.space[1], 0.4);
-                    b.rect(u - 0.6 * k, v - 5.8 * k, 1.2 * k, 1.8 * k, HUE.grey[0]); b.rect(u - 0.8 * k, v - 6.4 * k, 1.6 * k, 0.9 * k, x ? HUE.ocean[3] : HUE.scarlet[3], 0.3); }
-                // a plank over the water
-                b.rect(X(-0.482) - 6.4 * k, Y(0.16) - 1.2, 13.4 * k, 2.6, HUE.orange[7], 0.5); b.rect(X(-0.482) - 6.4 * k, Y(0.16) - 1.2, 13.4 * k, 1.5, HUE.orange[5], 0.5);
-                for (let i = 1; i < 6; i++) b.rect(X(-0.482) - 6.4 * k + i * 2.3 * k, Y(0.16) - 1.2, 0.4, 1.5, HUE.orange[7]);
-                b.lantern(X(-0.68), Y(0.5), 0.68 * k); for (const [x, z, q] of [[0.94, 0.1, 0.9], [0.47, 0.6, 0.7], [0.72, 0.62, 0.6], [-0.34, -0.3, 0.7], [0.1, 0.84, 0.6]]) b.tuft(X(x), Y(z), q,
-                    [HUE.jade[4], HUE.jade[5]]); for (const [x, z, q, col] of [[0.71, 0.6, 0.9, HUE.scarlet[1]], [0.46, 0.72, 0.7, HUE.orange[1]], [-0.78, 0.56, 0.8, HUE.scarlet[1]],
-                    [-0.82, 0.48, 0.65, HUE.grey[0]], [0.9, 0.3, 0.7, HUE.burble[1]], [-0.35, 0.8, 0.7, HUE.orange[1]]]) b.flower(X(x), Y(z), q, col);
+                    b.rect(-4, -10.8, 8, 10.8, trim, 0.4); b.rect(-3.2, -10, 6.4, 10, HUE.orange[7]); b.rect(0, -10, 3.2, 10, HUE.orange[8]); b.line(-3, -10, 3, -0.4, 0.8, trim, 'butt');
+                    b.line(3, -10, -3, -0.4, 0.8, trim, 'butt'); b.dot(0, -14.6, 3.2, trim); b.dot(0, -14.6, 2.4, HUE.orange[2]); b.rect(-0.3, -17, 0.6, 4.8, trim); b.rect(-2.4, -14.9, 4.8, 0.6, trim);
+                });
+                b.light(hx, hy - 14.6 * size, 19 * size, HUE.orange[2], 0.5);
+                if (b.full) {
+                    b.laden(...b.at(-0.785, 0.24), k, [HUE.burble[3], HUE.burble[5], HUE.burble[6]], ['mooberry'], 3);
+                }
             },
             live(c, t, q, b, m) {
-                const { fall, river, vane, smoke } = b.marks; if (!fall) return; const [fx, fy, fw, low] = fall;
+                const [fx, fy, fw, low] = b.marks.fall;
                 // water falls
-                for (let i = 0; i < 8; i++) { const f = (t * 0.00055 + m.spread(i, 0, 1)) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.7;
-                    m.stamp(c, m.S.dot, fx + m.spread(i * 3, -0.8, 0.8) * fw, lerp(fy + 2, low - 3, f * f * 0.6 + f * 0.4), 1.9, Math.PI / 2, '#ffffff', 0.17); }
-                for (let i = 0; i < 5; i++) { const f = (t * 0.00009 + i / 5) % 1, p = river[Math.floor(f * (river.length - 1))]; c.globalAlpha = Math.sin(f * Math.PI) * 0.6;
-                    m.stamp(c, m.S.dot, p[0] + Math.sin(i * 5) * 1.6, p[1], 0.8 + f * 1.4, 0, '#ffffff', 0.22); }
-                for (let i = 0; i < 3; i++) { const f = (t * 0.00012 + i / 3) % 1; c.globalAlpha = 0.24 * (1 - f); m.stamp(c, m.S.dot, smoke[0] + Math.sin(f * 4 + i) * 1.6, smoke[1] - f * 13,
-                    1 + f * 2, 0, HUE.space[1]); }
-                c.globalAlpha = 1; c.save(); c.translate(vane[0], vane[1]); c.scale(vane[2] * 1.2 * Math.cos(Math.sin(t * 0.00035) * 3 + Math.sin(t * 0.0013) * 0.3), vane[2] * 1.2);
-                c.fillStyle = HUE.orange[2]; c.fill(VANE); c.restore();
-                const f = (t % 16000) / 3400; if (f < 1) { // and every now and then a cow jumps over the moon
-                    const s = Math.sin(f * Math.PI), x = b.rx * -0.44 + (f - 0.5) * 34 - 2; c.globalAlpha = Math.min(1, s * 3); c.save(); c.translate(x, 30 - s * 27 + 5); c.rotate((f - 0.5) * 1.1); c.scale(0.66, 0.66);
-                    for (const [p, col] of [['far', HUE.grey[3]], ['body', HUE.grey[0]], ['near', HUE.grey[1]], ['spots', HUE.burble[4]], ['nose', HUE.scarlet[1]]]) { c.fillStyle = col; c.fill(LEAP[p]); } c.restore();
+                for (let i = 0; i < 5; i++) { const f = (t * 0.00055 + m.spread(i, 0, 1)) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.7;
+                    m.stamp(c, m.S.dot, fx + m.spread(i * 3, -0.8, 0.8) * fw, lerp(fy + 2, low - 3, f * f * 0.6 + f * 0.4), 1.9, Math.PI / 2, HUE.grey[0], 0.17); }
+                if (b.full) {
+                    const f = (t % 16000) / 3400; if (f < 1) { // and every now and then a cow jumps over the moon
+                        const s = Math.sin(f * Math.PI), x = b.rx * -0.5 + (f - 0.5) * 27 - 2;
+                        c.globalAlpha = Math.min(1, s * 3); c.save(); c.translate(x, 30 - s * 27 + 5); c.rotate((f - 0.5) * 1.1); c.scale(0.66, 0.66);
+                        for (const [p, col] of [['far', HUE.grey[3]], ['body', HUE.grey[0]], ['near', HUE.grey[1]], ['spots', HUE.burble[4]], ['nose', HUE.scarlet[1]]]) {
+                            c.fillStyle = col;
+                            c.fill(LEAP[p]);
+                        }
+                        c.restore();
+                    }
                 }
                 m.clear(c);
             }
@@ -11768,10 +10861,7 @@
 
     // ───────────────────────── foraging: Farmland, the first world anybody sees ─────────────────────────
     {
-        const SAIL = new Path2D('M-.09 -.2L-.24 -1L.2 -1L.1 -.2Z'),
-            HEN = new Path2D('M-3.6 -4.6Q-4.6 -6.6 -4.4 -7.6Q-2.4 -7 -1.2 -5.6Q.4 -5.2 1.2 -6.6Q1.4 -9 3 -9Q4.6 -9 4.6 -7.4Q4.8 -4.6 3.4 -2.8Q2 -1.2 0 -1.2Q-3 -1.2 -3.6 -4.6Z'),
-            WING = new Path2D('M-2.4 -4.4Q0 -5.4 1.6 -4.2Q.6 -2.2 -1 -2.4Q-2.2 -2.8 -2.4 -4.4Z'), COMB = new Path2D('M1.8 -8.6Q1.6 -10.2 2.6 -9.6Q3 -10.8 3.6 -9.7Q4.6 -10 4.2 -8.6Z'),
-                BEAK = new Path2D('M4.4 -7.8L6 -7L4.4 -6.5Z'), LEGS = new Path2D('M-.7 -1.6H-.1V.4H-.7ZM.9 -1.6H1.5V.4H.9Z');
+        const SAIL = new Path2D('M-.09 -.2L-.24 -1L.2 -1L.1 -.2Z');
 
         /** The red barn: its gable to the left in the light, its long side with the white door to the right. k 1: about 46 wide, 34 high */
         function barn(b, x, y, k) {
@@ -11779,53 +10869,35 @@
             b.shadow(x + 1 * k, y + 0.6, 27 * k, 0.32);
             b.on(x, y, k, () => {
                 // the long side, its boards, the door that stands ajar
-                b.rect(-5, -17, 27, 17, red[2]); for (let i = 0; i < 9; i++) b.rect(-3.4 + i * 3, -17, 0.45, 17, red[3]); b.rect(-5, -17, 27, 2.6, veil('#0b0d20', 0.26));
+                b.rect(-5, -17, 27, 17, red[2]); for (let i = 0; i < 9; i++) b.rect(-3.4 + i * 3, -17, 0.45, 17, red[3]); b.rect(-5, -17, 27, 2.6, veil(HUE.night[8], 0.26));
                 b.rect(1.4, -13.2, 13.2, 13.2, white, 0.4); b.rect(2.5, -12.1, 5, 11, red[1]); b.rect(8.5, -12.1, 5, 11, red[1]);
                 for (const X of [2.5, 8.5]) { b.line(X + 0.3, -11.6, X + 4.7, -6.9, 0.95, white, 'butt'); b.line(X + 4.7, -11.6, X + 0.3, -6.9, 0.95, white, 'butt');
                     b.line(X + 0.3, -6.1, X + 4.7, -1.5, 0.95, white, 'butt'); b.line(X + 4.7, -6.1, X + 0.3, -1.5, 0.95, white, 'butt'); b.rect(X, -7, 5, 0.95, white); }
                 b.rect(7.4, -12.1, 1.2, 12.1, HUE.orange[2]); b.rect(1.4, 0, 13.2, 0.5, red[3]);
-                b.rect(16.4, -12.2, 4.4, 5.4, white, 0.3); b.rect(17.1, -11.5, 3, 4, lit); b.rect(18.4, -11.5, 0.45, 4, white); b.rect(17.1, -9.8, 3, 0.45, white);
-                    b.rect(16, -7, 5.2, 1.7, HUE.orange[7], 0.3); for (const [X, col] of [[16.9, HUE.scarlet[1]], [18.5, HUE.orange[1]], [20.2, HUE.scarlet[1]]]) b.dot(X, -7.6, 0.85, col);
                 // the gable with the round light of the loft and a small door
                 b.poly(red[0], [-22, 0], [-22, -17], [-13.5, -30], [-5, -17], [-5, 0]);
                     b.inside((q) => { q.moveTo(-22, 0); q.lineTo(-22, -17); q.lineTo(-13.5, -30); q.lineTo(-5, -17); q.lineTo(-5, 0); },
                     () => { for (let i = 0; i < 6; i++) b.rect(-19.6 + i * 2.9, -31, 0.45, 31, red[1]);
                     b.poly(veil(red[2], 0.5), [-13.5, -31], [-4, -17], [-4, -12.4], [-13.5, -26], [-23, -12.4], [-23, -17]); });
                 b.dot(-13.5, -20, 3.5, white); b.dot(-13.5, -20, 2.7, lit); b.dot(-14.2, -20.8, 1.2, HUE.orange[0]); b.rect(-13.75, -22.8, 0.5, 5.6, white); b.rect(-16.3, -20.25, 5.6, 0.5, white);
-                b.rect(-17.6, -11.6, 8.2, 11.6, white, 0.5); b.rect(-16.6, -10.6, 6.2, 10.6, HUE.orange[7]); b.rect(-16.6, -10.6, 6.2, 5, lit); b.rect(-13.75, -10.6, 0.5, 5, HUE.orange[7]);
-                    b.rect(-16.6, -5.6, 6.2, 0.8, HUE.orange[6]); b.dot(-11.6, -4, 0.5, HUE.orange[1]);
-                // the roof: tiles, a white edge, some moss, a weathercock
+                b.rect(-17.6, -14.6, 8.2, 14.6, white, 0.5); b.rect(-16.6, -13.6, 6.2, 13.6, HUE.orange[7]); b.rect(-16.6, -13.6, 6.2, 8, lit); b.rect(-13.75, -13.6, 0.5, 8, HUE.orange[7]);
+                    b.rect(-16.6, -5.6, 6.2, 0.8, HUE.orange[6]); b.dot(-14.6, -4, 0.5, HUE.orange[1]);
+                // the roof: tiles, a white edge, a weathercock
                 b.poly(HUE.grey[2], [-13.5, -31.4], [15.5, -31.4], [25, -16], [-4, -16]); b.poly(HUE.grey[3], [-9.2, -24.2], [19.9, -24.2], [25, -16], [-4, -16]);
                     for (const [X, Y] of [[-6, -28], [1, -28], [8, -28], [-1.6, -22], [5, -22], [12, -22], [2, -18.6], [9, -18.6], [16.4, -18.6]]) b.rect(X, Y, 4, 0.7,
                     mix(HUE.grey[3], HUE.grey[4], 0.6), 0.3);
                 b.poly(HUE.grey[4], [-4, -16], [25, -16], [25.6, -14.9], [-3.4, -14.9]); b.poly(white, [-25, -15.4], [-13.5, -33.2], [-2, -15.4], [-4.4, -14.4], [-13.5, -28.8], [-22.6, -14.4]);
                     b.poly(HUE.grey[2], [-13.5, -33.2], [-2, -15.4], [-4.4, -14.4], [-13.5, -28.8]); b.poly(HUE.grey[1], [-13.5, -33.2], [15.3, -33.2], [16.4, -31], [-13.5, -31]);
-                b.dot(13.4, -28.4, 2.2, HUE.jade[5], 0.9); b.dot(15, -27.6, 1.6, HUE.jade[6], 0.7);
                 b.rect(6.6, -39.6, 0.7, 7, HUE.night[1]); b.line(3.6, -36.4, 10.2, -36.4, 0.6, HUE.night[1]); b.poly(HUE.night[1], [10, -37.4], [12, -36.4], [10, -35.4]);
                     b.P('M-1.6 -.8Q-4.4 -1.4 -4.6 -4.4Q-3.6 -5.8 -2.4 -5Q-2.6 -3.2 -1 -3Q.4 -3 1 -4.6Q1.2 -6.2 2.4 -6.2Q3.6 -6.2 3.6 -5L4.8 -4.4L3.5 -4Q3.4 -1 .6 -.6V0H-.6V-.6Z', HUE.orange[3], 7,
                     -39, 1); b.P('M1.4 -5.8Q1 -7.4 2 -7Q2.4 -8 3 -7Q3.8 -7.2 3.4 -5.9Z', HUE.scarlet[3], 7, -39, 1);
             });
-            b.light(x - 13.5 * k, y - 20 * k, 13 * k, lit, 0.4); b.light(x + 18.6 * k, y - 9.6 * k, 10 * k, lit, 0.42); b.light(x - 13.5 * k, y - 3 * k, 17 * k, lit, 0.34);
+                b.light(x - 13.5 * k, y - 14 * k, 22 * k, lit, 0.46);
                 b.glow(x + 8 * k, y + 1, 10 * k, lit, 0.4, 4 * k);
-        }
-        /** The house of the hens, on legs, with a ladder */
-        function henhouse(b, x, y, k) {
-            const w = [HUE.orange[5], HUE.orange[6], HUE.orange[7], HUE.orange[8]]; b.shadow(x, y + 0.4, 13 * k);
-            b.on(x, y, k, () => {
-                for (const X of [-8, 7]) { b.rect(X, -7, 1.6, 7, w[2]); b.rect(X + 0.9, -7, 0.7, 7, w[3]); }
-                b.poly(w[0], [-9.4, -6], [-9.4, -16], [0, -23], [9.4, -16], [9.4, -6]); b.poly(w[1], [3, -6], [3, -20.8], [9.4, -16], [9.4, -6]);
-                    for (const Y of [-9, -12, -15]) b.rect(-9.4, Y, 18.8, 0.45, w[2]);
-                b.rect(-10, -6.6, 20, 1.4, w[2], 0.3); b.dot(-3, -10.4, 3.6, w[2], 4.2); b.dot(-3, -10.2, 2.8, HUE.orange[2], 3.5); b.dot(-3, -9, 2.8, HUE.orange[1], 2.2);
-                b.rect(3.4, -13.4, 4.4, 4.2, HUE.grey[0], 0.3); b.rect(4, -12.8, 3.2, 3, HUE.orange[2]); b.rect(5.4, -12.8, 0.4, 3, HUE.grey[0]);
-                b.poly(HUE.scarlet[3], [-12.6, -14.4], [0, -25.6], [1.4, -22.6], [-10.8, -12.6]); b.poly(HUE.scarlet[5], [12.6, -14.4], [0, -25.6], [-1.4, -22.6], [10.8, -12.6]);
-                    b.poly(HUE.scarlet[4], [0, -25.6], [1.4, -22.6], [0, -21.4], [-1.4, -22.6]); b.dot(0, -17.6, 1.1, w[3]);
-                b.poly(w[1], [-4.6, -6], [-1.6, -6], [-7, 1.4], [-10.4, 1.4]); for (let i = 0; i < 4; i++) b.rect(-5.4 - i * 1.4, -4.8 + i * 1.6, 3.6, 0.6, w[3]);
-            });
-            b.light(x - 3 * k, y - 10 * k, 12 * k, HUE.orange[2], 0.42);
         }
         /** Golden ears in rows, the light ones in front */
         function wheat(b, x0, x1, z, n, seed) {
-            const d = b.dice(seed); for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) {
+            const d = b.dice(seed); for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) {
                 const [x, y] = b.at(lerp(x0, x1, (i + (r % 2) * 0.5 + d() * 0.4) / n), z + r * 0.09), h = 9 + d() * 3, lean = (d() - 0.4) * 2.4, col = [HUE.orange[5], HUE.orange[4], HUE.orange[3]][r];
                     b.curve([[x, y], [x, y - h * 0.6], [x + lean, y - h]], 0.55, HUE.orange[6]);
                 b.dot(x + lean * 1.1, y - h - 1.6, 1.05, col, 2.4, lean * 0.12); b.dot(x + lean * 1.1 - 0.3, y - h - 2.1, 0.4, HUE.orange[1], 1.2, lean * 0.12);
@@ -11840,90 +10912,46 @@
                 b.dot(4.6, -3.4, 3.5, F[1], 3); b.dot(4.7, -2.2, 2, HUE.grey[0], 1.3); b.dot(4.7, -2.8, 0.42, HUE.scarlet[2], 0.32);
             b.curve([[2.2, -3.7], [2.9, -3.2], [3.6, -3.7]], 0.4, line); b.curve([[5.7, -3.7], [6.4, -3.2], [7.1, -3.7]], 0.4, line); b.dot(2, -0.5, 1.4, HUE.grey[0], 0.7);
         });
-        const pumpkin = (b, x, y, k) => { b.shadow(x, y, 5 * k); for (const [X, r, col] of [[-2.6, 2.4, HUE.orange[4]], [2.8, 2.3, HUE.coral[3]], [0, 2.9, HUE.orange[5]]]) b.dot(x + X * k,
-            y - 2.6 * k, r * k, col, 2.9 * k); b.dot(x - 0.9 * k, y - 3.6 * k, 0.8 * k, HUE.orange[2], 1.3 * k); b.rect(x - 0.4 * k, y - 6.8 * k, 1 * k, 1.8 * k, HUE.jade[6], 0.3 * k); };
 
         Slices.add('foraging/farmland', {
-            bush: [HUE.jade[8], HUE.jade[7], HUE.jade[6], HUE.jade[5]],
+            ry: 18, bush: [HUE.jade[8], HUE.jade[7], HUE.jade[6], HUE.jade[5]],
             sky: {
-                glow: mix(HUE.space[5], HUE.ocean[5], 0.4), haze: [HUE.burble[4], HUE.orange[7]], band: HUE.space[2], tilt: -0.16, stars: 84, seed: 3,
-                paint(b) { const W = Math.min(b.half * 0.98, b.rx * 1.16); b.world(W * 0.9, 17, 6.6, [HUE.orange[0], HUE.orange[1], HUE.orange[2]],
+                glow: mix(HUE.space[5], HUE.ocean[5], 0.4), haze: [HUE.burble[4], HUE.orange[7]], band: HUE.space[2], tilt: -0.16, stars: 39, seed: 3,
+                paint(b) { const W = Math.min(b.half * 0.98, b.rx * 1.16); b.world(W * 0.35, 14, 6.6, [HUE.orange[0], HUE.orange[1], HUE.orange[2]],
                     { spots: [[-0.3, 0.1, 0.24], [0.24, -0.34, 0.16], [0.2, 0.42, 0.2]], halo: HUE.orange[2] });
-                    b.world(-W * 0.98, 24, 3.2, [HUE.burble[1], HUE.burble[2], HUE.burble[4]], { ring: HUE.scarlet[1], halo: HUE.burble[3] }); }
+                }
             },
             paint(b) {
-                const { rx } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], s = Math.min(1, rx / 100), G = [HUE.jade[4], HUE.jade[5], HUE.jade[6], HUE.jade[7]],
-                    dark = [HUE.jade[6], HUE.jade[7], HUE.jade[8]], earth = mix(mix(HUE.orange[2], HUE.orange[6], 0.6), HUE.jade[6], 0.2);
+                const { rx } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], s = Math.min(1, rx / 96), G = [HUE.jade[4], HUE.jade[5], HUE.jade[6], HUE.jade[7]],
+                    earth = mix(mix(HUE.orange[2], HUE.orange[6], 0.6), HUE.jade[6], 0.2);
                 b.isle({
-                    top: [G[0], mix(G[1], G[2], 0.35), G[2]], side: [HUE.jade[6], HUE.jade[7], mix(HUE.jade[7], HUE.jade[8], 0.7), HUE.jade[8]], under: HUE.jade[4], seed: 14, rim: 'grass',
-                        rimCol: mix(G[1], G[2], 0.3),
-                    spots: [[0.12, 0.62, 5], [-0.22, 0.78, 4], [0.9, 0.2, 4]],
-                    paint() { // the path from the barn to the rim, and the tilled strip of the wheat
-                        const bx = X(-0.56) - 1 * s;
-                            b.P(`M${bx + 5 * s} ${Y(-0.78)}H${bx + 10 * s}Q${bx + 10 * s} ${Y(-0.44)} ${bx + 24 * s} ${Y(-0.1)}T${bx + 44 * s} ${Y(1.1)}H${bx + 16 * s}`
-                                + `Q${bx + 22 * s} ${Y(0.36)} ${bx + 12 * s} ${Y(-0.06)}T${bx + 5 * s} ${Y(-0.78)}Z`, earth);
-                            for (const [x, z, r] of [[-0.5, -0.24, 2], [-0.475, 0.0, 2.3], [-0.4, 0.2, 2.6], [-0.33, 0.44, 2.8], [-0.29, 0.7, 3.1]]) {
-                                b.dot(X(x) + 0.3, Y(z) + 0.4, r * s, shade(earth, -0.3), r * 0.36); b.dot(X(x), Y(z), r * s, mix(HUE.orange[1], earth, 0.4), r * 0.34); }
-                        b.dot(X(0.3), Y(-0.5), X(0.32), veil(HUE.orange[7], 0.55), 3.4);
+                    top: [G[0], mix(G[1], G[2], 0.35), G[2]], side: [HUE.jade[6], HUE.jade[7], mix(HUE.jade[7], HUE.jade[8], 0.7), HUE.jade[8]], under: HUE.jade[4], depth: 12, seed: 14, rim: 'grass',
+                    rimCol: mix(G[1], G[2], 0.3),
+                    paint() {
+                        const [x, y] = b.at(-0.604, -0.54);
+                        b.poly(earth, [x + 1.4 * s, y], [x + 14.6 * s, y], b.at(-0.31, 1), b.at(-0.56, 1));
+                        b.dot(X(0.74), Y(0.08), X(0.17), veil(HUE.orange[7], 0.58), 3);
                     }
                 });
-                b.crumbs(6, [G[2], HUE.jade[7], HUE.jade[7], HUE.jade[8]], 39);
-                // the far row: big round trees, the pump that turns in the wind, the wheat
-                b.tree(X(-0.82), Y(-0.52), 1 * s, { kind: 'twin', cols: [HUE.jade[5], HUE.jade[6], HUE.jade[7]], seed: 4 });
-                b.fence(0.36, -0.86, 0.95, -0.24, { k: 0.86 });
-                const px = X(0.47), py = Y(-0.66), ph = 40; b.shadow(px, py, 5); b.poly(HUE.grey[2], [px - 4.4, py], [px - 0.9, py - ph], [px + 0.9, py - ph], [px + 4.4, py], [px + 3.2, py],
+                // Wind pump beyond a strip of wheat
+                const px = X(0.68), py = Y(-0.55), ph = 36; b.shadow(px, py, 5); b.poly(HUE.grey[2], [px - 4.4, py], [px - 0.9, py - ph], [px + 0.9, py - ph], [px + 4.4, py], [px + 3.2, py],
                     [px, py - ph + 5], [px - 3.2, py]); for (const [h, w] of [[7, 3.4], [15, 2.7], [23, 2], [31, 1.3]]) b.rect(px - w, py - h, w * 2, 0.9, HUE.grey[3]);
-                    b.marks.pump = [px, py - ph - 1];
+                b.marks.pump = [px, py - ph - 1];
                 b.poly(HUE.scarlet[4], [px + 2, py - ph - 1.6], [px + 11, py - ph - 4.6], [px + 11, py - ph + 2.6], [px + 2, py - ph - 0.4]);
-                wheat(b, 0.02, 0.58, -0.62, 24, 6);
-                b.tree(X(0.74), Y(-0.6), 0.98 * s, { cols: [HUE.jade[4], HUE.jade[5], HUE.jade[6]], seed: 9 });
-                barn(b, X(-0.56), Y(-0.78), 0.92 * s); // so far off that its door is right for people as large as we are here in front
-                // a tyre hangs from the tree
-                const tx = X(0.74) - 13 * s, ty = Y(-0.6) - 6.4; b.line(tx, ty - 17 * s, tx, ty - 2, 0.6, HUE.orange[7]); b.c.strokeStyle = HUE.night[2]; b.c.lineWidth = 1.9; b.c.beginPath();
-                    b.c.ellipse(tx, ty + 1, 2.7, 3.2, 0, 0, TAU); b.c.stroke(); b.shadow(tx, Y(-0.54), 4);
-                b.fairy([[X(-0.56) + 21 * s, Y(-0.78) - 15 * s], [px, py - 29], [X(0.74) - 12 * s, Y(-0.6) - 24 * s]], 5);
-                henhouse(b, X(0.88), Y(0.02), 0.9 * s);
-                // at the sides: hay with the cat on it, sacks, pumpkins
-                const hx = X(-0.87), hy = Y(0.1); b.shadow(hx, hy, 9 * s); b.rect(hx - 8 * s, hy - 7.4 * s, 16 * s, 7.4 * s, HUE.orange[1], 0.9);
+                barn(b, X(-0.604), Y(-0.54), s);
+                wheat(b, 0.64, 0.88, 0.04, 10, 6);
+                if (b.full) {
+                    // A sleeping cat on a bound bale
+                    const hx = X(-0.835), hy = Y(0.37); b.shadow(hx, hy, 9 * s); b.rect(hx - 8 * s, hy - 7.4 * s, 16 * s, 7.4 * s, HUE.orange[1], 0.9);
                     b.rect(hx + 3 * s, hy - 7.4 * s, 5 * s, 7.4 * s, HUE.orange[2], 0.9); for (const q of [-4.4, 1.2]) b.rect(hx + q * s, hy - 7.4 * s, 0.9, 7.4 * s, HUE.scarlet[4]);
                     for (const [a, h] of [[-6, 2], [-2, 4.6], [3.6, 3], [6, 5]]) b.rect(hx + a * s, hy - h * s, 2.6, 0.5, HUE.orange[3], 0.2);
-                cat(b, hx + 0.4, hy - 7.2 * s, 0.96 * s);
-                b.fence(-0.985, 0.16, -0.83, 0.55, { k: 0.8 });
-                b.laden(X(-0.75), Y(0.3), 0.6, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], ['cotton'], 3); b.laden(X(0.69), Y(0.2), 0.64, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], ['cotton'], 8);
-                pumpkin(b, X(-0.34), Y(-0.7), 0.62 * s); pumpkin(b, X(-0.34) + 4.6 * s, Y(-0.62), 0.5 * s); pumpkin(b, X(0.63), Y(0.6), 0.62);
-                // small things near the rim: the post box, a basket of eggs, a lantern, flowers
-                const mx = X(-0.62), my = Y(0.6); b.shadow(mx, my, 3.4); b.rect(mx - 0.7, my - 8, 1.4, 8, HUE.orange[7]);
-                    b.P('M-3.6 0V-3Q-3.6 -5.4 -1.4 -5.4H2.6Q4.6 -5.4 4.6 -3V0Z', HUE.ocean[3], mx, my - 7.4, 0.95);
-                    b.P('M-3.6 0V-3Q-3.6 -5.4 -1.5 -5.4Q.6 -5.4 .6 -3V0Z', HUE.ocean[5], mx, my - 7.4, 0.95); b.rect(mx + 2, my - 14.4, 0.6, 4.4, HUE.scarlet[4]);
-                    b.rect(mx + 2, my - 14.4, 2.4, 1.7, HUE.scarlet[4], 0.2); b.poly(HUE.grey[0], [mx - 2.6, my - 9.4], [mx - 0.4, my - 9.4], [mx - 0.4, my - 11], [mx - 2.6, my - 11]);
-                const ex = X(0.73), ey = Y(0.56); b.shadow(ex, ey, 4.6); for (const [a, r] of [[-1.8, -0.2], [0.2, 0.1], [2, 0.3]]) b.icon('items', 'egg', ex + a, ey - 4.2, 3.8, { rot: r });
-                    b.solid('M-4.4 -3.6H4.4L3.4 0H-3.4Z', HUE.orange[5], 'M1 -4H5V1H.8Z', HUE.orange[6], ex, ey, 1); b.rect(ex - 4.8, ey - 4, 9.6, 1.1, HUE.orange[4], 0.5);
-                b.lantern(X(-0.52), Y(0.74), 0.62); b.lantern(X(0.53), Y(0.16), 0.66, { post: 11 });
-                for (const [x, z, k] of [[-0.8, 0.44, 0.8], [0.52, 0.72, 0.7], [0.93, 0.26, 0.8], [-0.4, 0.88, 0.6], [0.3, 0.9, 0.6], [-0.93, 0.28, 0.8]]) b.tuft(...b.at(x, z), k,
-                    [HUE.jade[3], HUE.jade[5]]);
-                for (const [x, z, k, col] of [[-0.72, 0.56, 0.8, HUE.scarlet[1]], [-0.46, 0.84, 0.7, HUE.grey[0]], [0.54, 0.8, 0.8, HUE.scarlet[1]], [0.79, 0.58, 0.66, HUE.grey[0]],
-                    [0.4, 0.86, 0.66, HUE.burble[1]], [0.95, 0.12, 0.7, HUE.grey[0]], [-0.95, -0.1, 0.7, HUE.scarlet[1]]]) b.flower(...b.at(x, z), k, col);
-                // in the side of the bowl: a mouse lives behind a round door, and carrots grow downwards
-                const qx = X(-0.4), qy = Y(1) + 6.6; b.dot(qx, qy, 4.3, HUE.orange[8]); b.dot(qx, qy, 3.4, HUE.orange[6]); b.dot(qx, qy - 0.7, 1.3, HUE.orange[1]);
-                    b.rect(qx - 0.2, qy - 2, 0.4, 2.6, HUE.orange[8]); b.dot(qx + 2, qy + 0.8, 0.4, HUE.orange[1]); b.rect(qx - 4.4, qy + 3, 8.8, 1.2, HUE.grey[3], 0.5);
-                    b.light(qx, qy, 10, HUE.orange[2], 0.36); b.shroom(qx + 6.6, qy + 4, 0.36, [HUE.scarlet[3], HUE.scarlet[5]]);
-                for (const [i, x] of [0.3, 0.36, 0.43].entries()) { const [cx, cy] = b.at(x, Math.sqrt(1 - x * x));
-                    b.poly(HUE.orange[4], [cx - 1.3, cy + 3.6], [cx + 1.3, cy + 3.6], [cx + 0.2, cy + 10 - (i % 2) * 2]);
-                    b.poly(HUE.coral[3], [cx + 0.3, cy + 3.6], [cx + 1.3, cy + 3.6], [cx + 0.2, cy + 10 - (i % 2) * 2]); b.tuft(cx, cy + 0.6, 0.7, [HUE.jade[2], HUE.jade[4]], 3); }
-                b.marks.hens = [[X(0.81), Y(0.42), 0.66 * s, 1], [X(0.92), Y(0.28), 0.54 * s, -1], [X(-0.5), Y(0.12), 0.62 * s, 1]];
+                    cat(b, hx + 0.4, hy - 7.2 * s, 0.96 * s);
+                    b.fence(0.62, 0.52, 0.83, 0.4, { k: 0.9, n: 4 });
+                }
             },
             live(c, t, q, b, m) {
                 const p = b.marks.pump; if (p) { for (let i = 0; i < 8; i++) m.stamp(c, SAIL, p[0], p[1], 7.4, t * 0.0007 + i * TAU / 8, i % 2 ? HUE.grey[1] : HUE.scarlet[2]);
                     m.stamp(c, m.S.dot, p[0], p[1], 1.4, 0, HUE.grey[4]); }
-                (b.marks.hens || []).forEach(([x, y, k, way], i) => { // hens: they look about, peck, and walk on a little
-                    const f = (t * 0.00012 + i * 0.37) % 1, peck = Math.max(0, Math.sin(f * TAU * 2)) * Math.max(0, Math.sin(t * 0.011 + i)), X = x + Math.sin(f * TAU) * 2.4,
-                        a = [HUE.grey[0], HUE.orange[4], HUE.grey[0]][i], e = [HUE.grey[2], HUE.orange[5], HUE.grey[2]][i];
-                    c.save(); c.translate(X, y); c.scale(k * way, k); c.fillStyle = HUE.orange[4]; c.fill(LEGS); c.translate(0, -1.4); c.rotate(peck * 0.6); c.translate(0, 1.4);
-                        c.fillStyle = HUE.scarlet[3]; c.fill(COMB); c.fillStyle = HUE.orange[3]; c.fill(BEAK); c.fillStyle = a; c.fill(HEN); c.fillStyle = e; c.fill(WING); c.fillStyle = HUE.night[8];
-                        c.fillRect(3, -7.9, 0.7, 0.9); c.restore();
-                });
-                for (let i = 0; i < 8; i++) { c.globalAlpha = Math.pow(Math.max(0, Math.sin(t * 0.0011 + i * 1.7)), 2) * 0.8;
-                    m.stamp(c, m.S.dot, m.spread(i, -0.95, 0.95) * b.rx + Math.sin(t * 0.0004 + i) * 5, 44 + m.spread(i * 3, -12, 14) + Math.sin(t * 0.0006 + i * 2) * 3, 0.5, 0, HUE.orange[1]); }
                 m.clear(c);
             }
         });
@@ -11931,8 +10959,8 @@
 
     // ───────────────────────── foraging: Misty Forest ─────────────────────────
     {
-        const BARK = [mix(HUE.orange[7], HUE.night[2], 0.18), mix(HUE.orange[8], HUE.night[4], 0.16), '#3b2608'], MOSS = [HUE.jade[4], HUE.jade[5], HUE.jade[6]],
-            DEEP = [HUE.jade[5], HUE.jade[6], HUE.jade[7]], air = '#1b3b48';
+        const BARK = [mix(HUE.orange[7], HUE.night[2], 0.18), mix(HUE.orange[8], HUE.night[4], 0.16), shade(HUE.orange[8], -0.48)], MOSS = [HUE.jade[4], HUE.jade[5], HUE.jade[6]],
+            DEEP = [HUE.jade[5], HUE.jade[6], HUE.jade[7]], air = mix(HUE.jade[7], HUE.space[7], 0.45);
 
         /** A cabin of logs under a roof full of moss. k 1: about 34 wide, 30 high */
         function cabin(b, x, y, k) {
@@ -11947,18 +10975,19 @@
                     b.dot(-13, -12.6 + i * 2.8, 1.45, w[2]); b.dot(-13, -12.6 + i * 2.8, 0.8, HUE.orange[3]); } b.rect(5, -14, 6, 14, veil(w[3], 0.45));
                 b.poly(w[1], [-13, -14], [-1, -25], [11, -14]); for (const [a, h] of [[10.4, 15.6], [7.6, 18.2], [4.8, 20.8]]) b.rect(-1 - a, -h, a * 2, 0.6, w[3]); b.dot(-1, -18, 2.1, w[3]);
                     b.dot(-1, -18, 1.5, lit); b.rect(-1.2, -19.4, 0.4, 2.8, w[3]);
-                // the door, a window with a candle, a box for letters
-                b.P('M-3.4 0V-8.4Q-3.4 -11.6 0 -11.6Q3.4 -11.6 3.4 -8.4V0Z', w[3], -1, 0); b.P('M-2.6 0V-8.2Q-2.6 -10.7 0 -10.7Q2.6 -10.7 2.6 -8.2V0Z', HUE.scarlet[5], -1, 0);
-                    b.P('M.4 0V-10.7Q2.6 -10.7 2.6 -8.2V0Z', HUE.scarlet[6], -1, 0); b.dot(-1, -7.8, 1.1, lit); b.dot(0.7, -4.4, 0.45, HUE.orange[3]);
+                // arched door and paired windows
+                b.P('M-3.4 0V-8.4Q-3.4 -14 0 -14Q3.4 -14 3.4 -8.4V0Z', w[3], -1, 0); b.P('M-2.6 0V-8.2Q-2.6 -13 0 -13Q2.6 -13 2.6 -8.2V0Z', HUE.scarlet[5], -1, 0);
+                    b.P('M.4 0V-13Q2.6 -13 2.6 -8.2V0Z', HUE.scarlet[6], -1, 0); b.dot(-1, -7.8, 1.1, lit); b.dot(0.7, -4.4, 0.45, HUE.orange[3]);
                 for (const X of [-11, 4.2]) { b.rect(X, -10.6, 5, 5.4, w[3], 0.4); b.rect(X + 0.6, -10, 3.8, 4.2, lit, 0.2); b.rect(X + 0.6, -7.4, 3.8, 1.6, HUE.orange[1], 0.2);
                     b.rect(X + 2.3, -10, 0.45, 4.2, w[3]); b.rect(X + 0.6, -8.1, 3.8, 0.4, w[3]); }
                 // the roof
                 b.poly(DEEP[1], [-17, -11.6], [-1, -28.4], [1, -26.4], [-14.6, -9.8]); b.poly(DEEP[2], [15, -11.6], [-1, -28.4], [-3, -26.4], [12.6, -9.8]);
                     b.poly(MOSS[1], [-17, -11.6], [-1, -28.4], [-0.2, -27.4], [-16, -10.8]);
                     for (const [X, Y, r, q] of [[-13.4, -14.4, 1.7, 0], [-10.6, -17.4, 1.3, 1], [-5, -23.6, 1.5, 0], [4, -22.6, 1.6, 2], [9, -17, 1.3, 2]]) b.dot(X, Y, r, MOSS[q], r * 0.8);
-                b.shroom(-8.2, -19.4, 0.3, [HUE.scarlet[3], HUE.scarlet[5]]); b.rect(-5.4, -0.6, 8.8, 1.3, HUE.grey[4], 0.5);
+                b.rect(-5.4, -0.6, 8.8, 1.3, HUE.grey[4], 0.5);
             });
-            b.light(x - 8.4 * k, y - 8 * k, 13 * k, lit, 0.46); b.light(x + 6.8 * k, y - 8 * k, 13 * k, lit, 0.46); b.glow(x - 1 * k, y + 1.6, 16 * k, lit, 0.4, 5 * k);
+            b.light(x, y - 8 * k, 24 * k, lit, 0.48);
+            b.glow(x - k, y + 1, 15 * k, lit, 0.36, 4 * k);
                 b.marks.smoke = [x + 13.2 * k, y - 31 * k, k];
         }
         /** The oldest tree of the wood: thick, hollow, an owl looks out of it. k 1: about 56 high */
@@ -11969,90 +10998,63 @@
                     for (const p of [[[-3.4, -2], [-3, -7], [-4, -10]], [[1.2, -1], [1.6, -6], [0.6, -8]], [[-4.4, -21], [-5, -24], [-7.6, -28]]]) b.curve(p, 0.6, BARK[1]);
                 b.dot(-0.2, -15, 4, BARK[2], 4.8); b.dot(0.2, -14.7, 3.2, HUE.night[7], 4);
                 b.leafy(13, -33, 13, [DEEP[1], DEEP[2], HUE.jade[8]], 9); b.leafy(-13, -36, 13, [DEEP[1], DEEP[2], HUE.jade[8]], 5); b.leafy(0, -45, 18, DEEP, 14);
-                b.solid('M-2.7 -10.8V-15.4Q-2.7 -18 0 -18Q2.9 -18 2.9 -15.4V-10.8Z', HUE.orange[7], 'M1 -19H4V-10H1Z', HUE.orange[8]); b.poly(HUE.orange[7], [-2.7, -16], [-2.5, -19], [-0.6, -17.6]);
-                    b.poly(HUE.orange[8], [2.9, -16], [2.7, -19], [0.8, -17.6]); for (const X of [-1.2, 1.4]) { b.dot(X, -15.4, 1.3, HUE.orange[1]); b.dot(X, -15.4, 0.7, HUE.night[8]);
-                    } b.poly(HUE.orange[3], [-0.4, -14.6], [0.6, -14.6], [0.1, -13.6]); for (const X of [-1, 0.2, 1.3]) b.dot(X, -12.2, 0.4, HUE.orange[2], 0.3);
-                b.rect(-3.4, -11.2, 7, 1.2, BARK[0], 0.6);
+                if (b.full) {
+                    b.solid('M-2.7 -10.8V-15.4Q-2.7 -18 0 -18Q2.9 -18 2.9 -15.4V-10.8Z', HUE.orange[7], 'M1 -19H4V-10H1Z', HUE.orange[8]); b.poly(HUE.orange[7], [-2.7, -16], [-2.5, -19], [-0.6, -17.6]);
+                        b.poly(HUE.orange[8], [2.9, -16], [2.7, -19], [0.8, -17.6]); for (const X of [-1.2, 1.4]) { b.dot(X, -15.4, 1.3, HUE.orange[1]); b.dot(X, -15.4, 0.7, HUE.night[8]);
+                        } b.poly(HUE.orange[3], [-0.4, -14.6], [0.6, -14.6], [0.1, -13.6]); for (const X of [-1, 0.2, 1.3]) b.dot(X, -12.2, 0.4, HUE.orange[2], 0.3);
+                    b.rect(-3.4, -11.2, 7, 1.2, BARK[0], 0.6);
+                b.marks.owl = [[x - 1.2 * k, y - 15.4 * k], [x + 1.4 * k, y - 15.4 * k], k];
+                }
             });
-            b.marks.owl = [[x - 1.2 * k, y - 15.4 * k], [x + 1.4 * k, y - 15.4 * k], k];
         }
 
         Slices.add('foraging/misty_forest', {
-            bush: [HUE.jade[8], HUE.jade[7], HUE.jade[6], HUE.jade[4]],
+            ry: 17, bush: [HUE.jade[8], HUE.jade[7], HUE.jade[6], HUE.jade[4]],
             sky: {
-                glow: mix(HUE.jade[7], HUE.space[6], 0.3), haze: [HUE.jade[6], HUE.ocean[6]], band: HUE.jade[2], tilt: -0.08, stars: 80, seed: 19,
-                paint(b) { const x = -Math.max(46, b.rx * 0.5), W = Math.min(b.half * 0.98, b.rx * 1.16); b.glow(x, 15, 34, HUE.jade[2], 0.4);
-                    b.world(x, 15, 9, [HUE.jade[0], HUE.jade[0], HUE.jade[1]], { spots: [[-0.3, -0.2, 0.2], [0.26, 0.1, 0.26], [-0.1, 0.5, 0.16]], halo: HUE.jade[1] });
-                    b.world(W * 0.99, 20, 3, [HUE.burble[1], HUE.burble[2], HUE.burble[4]], { halo: HUE.burble[3] }); }
+                glow: mix(HUE.jade[7], HUE.space[6], 0.3), haze: [HUE.jade[6], HUE.ocean[6]], band: HUE.jade[2], tilt: -0.08, stars: 32, seed: 19,
+                paint(b) { const x = -b.rx * 0.604; b.glow(x, 12, 34, HUE.jade[2], 0.4);
+                    b.world(x, 12, 7, [HUE.jade[0], HUE.jade[0], HUE.jade[1]], { spots: [[-0.3, -0.2, 0.2], [0.26, 0.1, 0.26], [-0.1, 0.5, 0.16]], halo: HUE.jade[1] });
+                }
             },
             paint(b) {
-                const { cx, cy, rx } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], s = Math.min(1, rx / 100), roomy = rx > 100, earth = [HUE.orange[7], mix(HUE.orange[7], HUE.orange[8], 0.6),
-                    HUE.orange[8], '#3b2608'], ground = [HUE.jade[5], mix(HUE.jade[5], HUE.jade[6], 0.7), HUE.jade[7]];
+                const { rx } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], s = Math.min(1.19, rx / 82), earth = [HUE.orange[7], mix(HUE.orange[7], HUE.orange[8], 0.6),
+                    HUE.orange[8], BARK[2]], ground = [HUE.jade[5], mix(HUE.jade[5], HUE.jade[6], 0.7), HUE.jade[7]];
                 const mist = (x, y, w, h, a = 0.2, col = HUE.jade[0]) => b.glow(x, y, w, col, a, h), far = (cols, t) => cols.map((v) => mix(v, air, t));
                 b.isle({
-                    top: ground, side: earth, under: HUE.jade[4], seed: 31, depth: 18, rim: 'snow', rimCol: ground[1], spots: [[-0.12, 0.7, 6], [0.3, -0.3, 6], [0.56, 0.6, 5], [-0.44, 0.5, 4]],
-                    paint() { const x = X(-0.57) - 1 * s;
-                        b.P(`M${x - 2.4 * s} ${Y(-0.76)}H${x + 2.4 * s}Q${x + 4 * s} ${Y(-0.3)} ${x + 20 * s} ${Y(0.1)}T${x + 34 * s} ${Y(1.1)}H${x + 10 * s}`
-                            + `Q${x + 14 * s} ${Y(0.5)} ${x + 6 * s} ${Y(0.12)}T${x - 2.4 * s} ${Y(-0.76)}Z`, veil(mix(HUE.orange[7], HUE.jade[7], 0.24), 0.8)); }
+                    top: ground, side: earth, under: HUE.jade[4], seed: 31, depth: 13, rim: 'snow', rimCol: ground[1],
+                    paint() { const x = X(-0.625) - 1 * s;
+                        b.P(`M${x - 2.4 * s} ${Y(-0.54)}H${x + 2.4 * s}Q${x + 4 * s} ${Y(-0.3)} ${x + 20 * s} ${Y(0.1)}T${x + 34 * s} ${Y(1.1)}H${x + 10 * s}`
+                            + `Q${x + 14 * s} ${Y(0.5)} ${x + 6 * s} ${Y(0.12)}T${x - 2.4 * s} ${Y(-0.54)}Z`, veil(mix(HUE.orange[7], HUE.jade[7], 0.24), 0.8)); }
                 });
-                b.crumbs(6, [HUE.orange[6], HUE.orange[7], HUE.orange[8], '#3b2608'], 185);
-                // the wood goes on behind: first a row that is almost air, then a darker one, with mist between them
-                for (const [x, z, k, kind, seed] of [[-0.5, -0.8, 0.62, 'pine'], [-0.3, -0.9, 0.76, 'pine'], [-0.14, -0.94, 0.6, 'oak', 3], [0.06, -0.96, 0.8, 'pine'], [0.2, -0.95, 0.62, 'pine'],
-                    [0.36, -0.9, 0.74, 'oak', 8], [0.54, -0.8, 0.7, 'pine']]) b.tree(X(x), Y(z), k * (0.4 + 0.6 * s), { kind, seed, cols: far(MOSS, 0.6), wood: far(BARK, 0.6) });
+                // Deep woods softened by the low mist
+                for (const [x, z] of [[-0.33, -0.88], [-0.14, -0.95], [0.12, -0.94], [0.29, -0.9], [0.44, -0.81], [0.58, -0.74]]) {
+                    const [px, py, k] = b.spot(x, z);
+                    b.tree(px, py, k * 2, { kind: 'pine', cols: far(MOSS, 0.61), wood: far(BARK, 0.6) });
+                }
                 mist(X(-0.16), Y(-0.9) - 4, X(0.5), 9, 0.34); mist(X(0.36), Y(-0.9) - 6, X(0.4), 8, 0.3);
-                for (const [x, z, k, kind, seed] of [[-0.96, -0.26, 0.6, 'pine'], [-0.42, -0.72, 0.84, 'pine'], [0.14, -0.84, 0.52, 'pine'], [0.44, -0.72, 0.9, 'pine'],
-                    [0.96, -0.2, 0.62, 'pine']]) b.tree(X(x), Y(z), k * s, { kind, seed, cols: far(MOSS, 0.26), wood: far(BARK, 0.3) });
-                const wisp = (x, y, w, a = 0.16) => { for (const [q, h, l] of [[0, 0, 1], [0.16, -1.9, 0.62], [-0.2, 1.8, 0.7]]) b.rect(X(x) + q * w - (w * l) / 2, y + h, w * l, 1.9,
-                    veil(HUE.jade[0], a), 0.95); };
-                wisp(-0.72, 33, 26); wisp(-0.3, 40, 40, 0.13); wisp(0.12, 37, 34, 0.13); wisp(0.47, 30, 30); wisp(0.9, 42, 24, 0.13);
                 mist(X(-0.3), Y(-0.56), X(0.42), 5, 0.26); mist(X(0.34), Y(-0.5), X(0.4), 5, 0.24);
-                // the pine at the left, the cabin below it, the old tree at the right with a birch beside it
-                b.tree(X(-0.83), Y(-0.5), 1.03 * s, { kind: 'pine', cols: MOSS, wood: BARK }); cabin(b, X(-0.56), Y(-0.76), 0.84 * s); elder(b, X(0.69), Y(-0.5), 0.87 * s);
-                mist(X(0.86), Y(-0.3), X(0.26), 4, 0.24); b.tree(X(0.91), Y(0.06), 0.8 * s, { kind: 'birch', cols: [HUE.jade[3], HUE.jade[4], HUE.jade[5]], wood: [HUE.orange[7], HUE.orange[8]] });
-                b.fairy([[X(-0.56) - 12 * s, Y(-0.76) - 10 * s], [X(-0.83) + 1, Y(-0.5) - 24 * s]], 3); b.fairy([[X(0.69) + 6 * s, Y(-0.5) - 24 * s], [X(0.91), Y(0.06) - 22 * s]], 3);
-                // round the cabin: split wood, the block with the axe, a kettle
-                const wx = X(-0.56) + 21 * s, wy = Y(-0.56); b.shadow(wx + 1, wy, 7 * s); for (const [i, [a, h]] of [[-3.6, 1.6], [0, 1.6], [3.6, 1.6], [-1.8, 4.5], [1.8, 4.5], [0, 7.4]].entries()) {
-                    b.dot(wx + a * s, wy - h * s, 1.9 * s, HUE.orange[7]); b.dot(wx + a * s, wy - h * s, 1.4 * s, i % 2 ? HUE.orange[3] : HUE.orange[2]);
-                    b.dot(wx + a * s, wy - h * s, 0.6 * s, HUE.orange[5]); }
-                const bx = X(-0.785), by = Y(0.22); b.shadow(bx, by, 5.4 * s);
-                    b.on(bx, by, s, () => { b.P('M-4.6 0Q-3.6 -2 -3.8 -5.4H3.8Q3.6 -2 4.8 0Q2 1.2 0 .8Q-3 1.2 -4.6 0Z', BARK[0]); b.P('M1 1Q1.4 -3 1 -5.4H3.8Q3.6 -2 4.8 0Q3 1 1 1Z', BARK[1]);
-                    b.dot(0, -5.4, 3.9, HUE.orange[2], 1.3); b.dot(0, -5.4, 2.4, HUE.orange[4], 0.8); b.line(0.4, -6, 5.4, -13.4, 1, HUE.orange[6]);
-                    b.P('M-2.2 -5.2L-1.4 -8.6Q1 -9.4 2.4 -7L1.4 -5.6Q-.6 -6.4 -2.2 -5.2Z', HUE.grey[2]); });
-                // what grows here
-                b.laden(X(-0.67), Y(0.46), 0.58, [HUE.jade[5], HUE.jade[6], HUE.jade[7]], ['blackberry'], 4); b.laden(X(0.6), Y(0.42), 0.66, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], ['orange'], 7);
-                    if (roomy) b.laden(X(0.8), Y(0.3), 0.5, [HUE.jade[5], HUE.jade[6], HUE.jade[7]], ['robusta_coffee_bean'], 2);
-                const fern = (x, z, k, q) => { const [px, py] = b.at(x, z); b.shadow(px, py, 4 * k);
-                    for (let i = 0; i < 7; i++) { const a = -Math.PI * (0.1 + (i / 6) * 0.8), l = (7 + (i % 3) * 1.6) * k;
-                    b.curve([[px, py], [px + Math.cos(a) * l * 0.6, py + Math.sin(a) * l], [px + Math.cos(a) * l * 1.1, py + Math.sin(a) * l * 0.62]], 1.3 * k, MOSS[(i + q) % 3]); } };
-                for (const [x, z, k, q] of [[-0.93, 0.16, 0.9, 0], [0.97, 0.1, 0.7, 1], [0.48, 0.02, 0.7, 2], [-0.16, 0.93, 0.5, 1], [0.38, 0.88, 0.55, 0]]) fern(x, z, k, q);
-                // mushrooms that glow, a ring of small ones, some in the side of the slice
-                const plum = [HUE.burble[2], HUE.burble[4]], sea = [HUE.ocean[2], HUE.ocean[4]], rose = [HUE.scarlet[2], HUE.scarlet[4]];
-                for (const [x, z, k, cap] of [[-0.88, 0.32, 1.2, plum], [-0.925, 0.28, 0.72, sea], [-0.845, 0.44, 0.6, plum], [0.885, 0.36, 1.3, sea], [0.835, 0.46, 0.74, plum],
-                    [0.93, 0.3, 0.66, sea], [0.5, 0.72, 0.5, plum], [0.545, 0.76, 0.36, sea], [-0.34, 0.86, 0.42, sea], [-0.305, 0.9, 0.32, plum], [0.7, 0.58, 0.4, rose]]) {
-                    const [px, py] = b.at(x, z); b.shadow(px, py, 3.4 * k * s); b.shroom(px, py, k * (0.35 + 0.65 * s), cap, true); }
-                for (const [x, l, bend] of [[-0.66, 9, 3], [-0.24, 7, -3], [0.2, 9, 3], [0.74, 8, -4]]) { const [px, py] = b.at(x, Math.sqrt(1 - x * x));
-                    b.curve([[px, py + 3], [px + bend * 0.2, py + l * 0.5], [px + bend, py + l * 0.8], [px + bend * 0.7, py + l + 3]], 1.3, mix(HUE.orange[6], HUE.orange[7], 0.5));
-                    b.curve([[px + bend * 0.4, py + l * 0.6], [px - bend * 0.5, py + l * 0.8], [px - bend * 0.6, py + l + 1]], 0.8, mix(HUE.orange[6], HUE.orange[7], 0.5)); }
-                for (const [x, h, k, cap] of [[-0.5, 9, 0.5, sea], [-0.45, 10.4, 0.36, plum], [0.46, 10, 0.5, plum], [0.51, 9, 0.34, sea], [0.02, 12, 0.36, sea]]) {
-                    const [px, py] = b.at(x, Math.sqrt(1 - x * x)); b.shroom(px, py + h, k, cap, true); }
-                // a hedgehog on its way home, a lantern on a post beside the path
-                const hx = X(-0.55), hy = Y(0.7); b.shadow(hx, hy, 3); b.P('M-3.4 0Q-4 -4 0 -4.4Q2.6 -4.2 3 -1.6L4.6 -.6L3.4 0Z', HUE.orange[2], hx, hy, 0.9);
-                    b.poly(HUE.orange[7], ...[[-3.2, 0], [-4.4, -1.4], [-3.4, -1.8], [-4, -3.4], [-2.6, -3.4], [-2.4, -5], [-1, -4.4], [0, -5.6], [0.9, -4.4], [2.2, -4.6], [1.6, -3], [1.4, -1.6],
-                    [0.4, 0]].map(([a, h]) => [hx + a * 0.9, hy + h * 0.9])); b.dot(hx + 2.1, hy - 1.7, 0.32, HUE.night[8]); b.dot(hx + 4, hy - 0.6, 0.4, HUE.night[8]);
-                b.lantern(Math.min(X(-0.375), -41), Y(0.5), 0.62, { post: 10 }); b.lantern(X(0.55), Y(-0.1), 0.62, { post: 10 });
-                mist(X(-0.86), Y(0.3), X(0.2), 4, 0.16); mist(X(0.1), Y(0.96), X(0.6), 3.6, 0.2); mist(cx, cy + 27, X(0.7), 7, 0.14);
+                b.tree(X(-0.825), Y(-0.47), 0.97, { kind: 'pine', cols: DEEP, wood: BARK });
+                cabin(b, X(-0.625), Y(-0.54), s);
+                elder(b, X(0.74), Y(-0.37), Math.min(0.855, rx / 98));
+                if (b.full) {
+                    // A single clump in the shade of the hollow oak
+                    const [x, y] = b.at(0.78, 0.37);
+                    b.shadow(x, y, 10);
+                    b.shroom(x, y, 1.47, [HUE.burble[2], HUE.burble[4]], true);
+                    b.shroom(x - 6, y + 0.5, 0.84, [HUE.ocean[2], HUE.ocean[4]]);
+                }
             },
             live(c, t, q, b, m) {
-                for (let i = 0; i < 6; i++) { const w = b.rx * (0.2 + (i % 3) * 0.07), span = b.rx * 1.7, x = ((t * 0.0016 * (1 + (i % 2) * 0.6) + m.spread(i, 0, 1) * span) % span) - span / 2,
-                    y = [50, 45, 66, 40, 53, 70][i] + Math.sin(t * 0.0004 + i) * 1.2, a = Math.cos((x / span) * Math.PI); c.globalAlpha = 0.1 * a; m.stamp(c, m.S.dot, x, y, w, 0, HUE.jade[0], 0.11);
+                for (let i = 0; i < 3; i++) { const w = b.rx * (0.2 + (i % 3) * 0.07), span = b.rx * 1.7, x = ((t * 0.0016 * (1 + (i % 2) * 0.6) + m.spread(i, 0, 1) * span) % span) - span / 2,
+                    y = [47, 41, 53][i] + Math.sin(t * 0.0004 + i) * 1.2, a = Math.cos((x / span) * Math.PI); c.globalAlpha = 0.1 * a; m.stamp(c, m.S.dot, x, y, w, 0, HUE.jade[0], 0.11);
                     c.globalAlpha = 0.11 * a; m.stamp(c, m.S.dot, x + w * 0.2, y - 0.5, w * 0.62, 0, HUE.jade[0], 0.11); } // wisps
-                const h = b.marks.smoke; if (h) for (let i = 0; i < 4; i++) { const g = (t * 0.0001 + i / 4) % 1; c.globalAlpha = (1 - g) * 0.36;
-                    m.stamp(c, m.S.dot, h[0] + Math.sin(g * 5 + i) * 1.8 + g * 4, h[1] - g * 17, (1.1 + g * 2.8) * h[2], 0, HUE.jade[0]); }
-                const o = b.marks.owl, wink = t % 5200; if (o && wink < 220) { c.globalAlpha = 1; for (const p of [o[0], o[1]]) m.stamp(c, m.S.dot, p[0], p[1], 1.36 * o[2], 0, HUE.orange[7]);
-                    } // the owl blinks
-                for (let i = 0; i < 7; i++) { c.globalAlpha = Math.pow(Math.max(0, Math.sin(t * 0.0012 + i * 1.9)), 2) * 0.85;
-                    m.stamp(c, m.S.dot, m.spread(i * 3 + 1, -0.94, 0.94) * b.rx + Math.sin(t * 0.0005 + i) * 6, 46 + m.spread(i, -14, 16) + Math.sin(t * 0.0007 + i * 2) * 3, 0.5, 0,
-                    i % 3 ? HUE.jade[1] : HUE.orange[1]); } m.clear(c); // glow-worms
+                if (b.full) {
+                    const h = b.marks.smoke; if (h) for (let i = 0; i < 4; i++) { const g = (t * 0.0001 + i / 4) % 1; c.globalAlpha = (1 - g) * 0.36;
+                        m.stamp(c, m.S.dot, h[0] + Math.sin(g * 5 + i) * 1.8 + g * 4, h[1] - g * 17, (1.1 + g * 2.8) * h[2], 0, HUE.jade[0]); }
+                    const o = b.marks.owl, wink = t % 5200; if (o && wink < 220) { c.globalAlpha = 1; for (const p of [o[0], o[1]]) m.stamp(c, m.S.dot, p[0], p[1], 1.36 * o[2], 0, HUE.orange[7]);
+                        } // the owl blinks
+                }
+                m.clear(c);
             }
         });
     }
@@ -12060,9 +11062,8 @@
     // ───────────────────────── foraging: Shimmering Lake, whose water runs over the rim into space ─────────────────────────
     {
         const DUCK = new Path2D('M-4.4 -2.6Q-5.6 -3.6 -5.2 -4.4Q-3 -3.4 -.6 -3.6Q1.2 -3.8 1.4 -5.4Q1.4 -7.8 3.2 -7.8Q5 -7.8 5 -6Q5 -4.6 4.2 -3.6Q4.4 -.2 0 0Q-3.4 0 -4.4 -2.6Z'),
-            DWING = new Path2D('M-3 -2.6Q-.6 -3.6 1.6 -2.6Q.4 -.8 -1.2 -1Q-2.6 -1.2 -3 -2.6Z'), DBEAK = new Path2D('M4.8 -6.6L6.8 -5.7L4.8 -5.2Z'),
-            FISH = new Path2D('M-3 0Q0 -2.4 3 0Q0 2.2 -3 0L-5 -1.8V1.8Z');
-        const stones = [HUE.grey[1], HUE.grey[2], HUE.grey[3], HUE.grey[4]].map((v) => mix(v, HUE.space[3], 0.12)), slate = [mix(HUE.grey[2], HUE.space[5], 0.36), mix(HUE.grey[3], HUE.space[6], 0.42),
+            DWING = new Path2D('M-3 -2.6Q-.6 -3.6 1.6 -2.6Q.4 -.8 -1.2 -1Q-2.6 -1.2 -3 -2.6Z'), DBEAK = new Path2D('M4.8 -6.6L6.8 -5.7L4.8 -5.2Z');
+        const slate = [mix(HUE.grey[2], HUE.space[5], 0.36), mix(HUE.grey[3], HUE.space[6], 0.42),
             mix(HUE.grey[4], HUE.space[6], 0.5), mix(HUE.grey[4], HUE.space[7], 0.62)];
 
         /** Cattails as in the game's own picture: long bent stalks with golden heads, narrow leaves between them. rows: [x, height, lean, head] */
@@ -12083,40 +11084,26 @@
                 b.P('M-14 -7Q0 -3.4 14 -7.6L13 -6Q0 -2.4 -13 -5.6Z', HUE.orange[8]); b.dot(0, -5.4, 11.6, HUE.orange[8], 1.7); b.rect(-4.6, -6.6, 4, 1.6, HUE.orange[5], 0.3);
                     b.rect(4, -6.8, 3.6, 1.6, HUE.orange[5], 0.3);
                 b.P('M-11 -5.4L-10.4 -7.6Q-6 -9.4 -3 -7.4L-2 -4.4Z', HUE.scarlet[2]); b.P('M-8.4 -8.3L-6.4 -8.6L-5.4 -4.4H-7.6ZM-4.4 -8.2L-3 -7.4L-2 -4.4H-3.4Z', HUE.grey[0]);
-                b.line(-1, -5, 9.6, -13.6, 0.9, HUE.orange[6]); b.dot(10.2, -14.2, 1.2, HUE.orange[4], 2.6, 0.9);
+                b.line(-7, -5, 10, -6.6, 0.9, HUE.orange[6]); b.dot(10, -6.6, 3, HUE.orange[4], 1.1, -0.1);
                 b.solid('M-14 -7.2Q0 -2.6 14 -7.8Q12.6 0 6.4 .9H-7Q-12.4 0 -14 -7.2Z', HUE.orange[4], 'M3 -8H16V3H-1Q3.6 -1 3 -8Z', HUE.orange[6]);
                     b.curve([[-13.6, -5.6], [0, -1], [13.6, -6.2]], 1, HUE.grey[0]); b.curve([[-14, -7.2], [0, -2.6], [14, -7.8]], 0.9, HUE.orange[2]);
                 b.line(-12.6, -6, -14, -15, 0.8, HUE.orange[8]); b.line(-14, -15, -16.6, -15.4, 0.7, HUE.orange[8]);
             });
             b.lantern(x - 16.4 * k, y - 15.4 * k, 0.6 * k, { hang: 0.6, r: 30 });
         }
-        /** The fisher's hut that stands in the water on legs */
-        function hut(b, x, y, k) {
-            const w = [HUE.orange[6], HUE.orange[7], HUE.orange[8], '#3b2608']; b.dot(x, y + 0.6, 13 * k, veil(HUE.ocean[6], 0.55), 2.2 * k);
-            b.on(x, y, k, () => {
-                for (const X of [-9, -2.4, 4, 9]) b.rect(X - 0.7, -6, 1.5, 6.6, w[3]); b.rect(-13, -7, 26, 1.8, w[0], 0.4); b.rect(-13, -5.4, 26, 0.7, w[2]);
-                b.rect(-9, -19, 18, 12, w[0]); for (let i = 0; i < 4; i++) b.rect(-9, -16.4 + i * 2.8, 18, 0.45, w[1]); b.rect(3, -19, 6, 12, veil(w[2], 0.6));
-                b.rect(-6.6, -15.4, 5.6, 5, HUE.grey[0], 0.4); b.rect(-5.9, -14.7, 4.2, 3.6, HUE.orange[2]); b.rect(-4, -14.7, 0.45, 3.6, HUE.grey[0]); b.rect(-5.9, -13, 4.2, 0.4, HUE.grey[0]);
-                b.rect(1, -15, 4.8, 8, HUE.ocean[5], 0.5); b.rect(3.4, -15, 2.4, 8, HUE.ocean[6], 0.5); b.dot(1.9, -11, 0.4, HUE.orange[2]);
-                b.rect(4.6, -29, 2.6, 6, HUE.grey[4]); b.rect(4.2, -29.6, 3.4, 1.2, HUE.grey[5], 0.3); b.poly(HUE.ocean[4], [-12, -18], [-6.6, -26.4], [7, -26.4], [12, -18]);
-                    b.poly(HUE.ocean[5], [-10, -21.2], [10, -21.2], [12, -18], [-12, -18]); b.poly(HUE.ocean[3], [-6.6, -26.4], [7, -26.4], [7.6, -25.4], [-7.2, -25.4]);
-                b.rect(-12, -11.4, 0.7, 4.6, w[2]); b.rect(-13, -11.6, 4.4, 0.7, w[2]);
-            });
-            b.light(x - 3.6 * k, y - 13 * k, 14 * k, HUE.orange[2], 0.46); b.glow(x - 3.4 * k, y + 2.4, 5 * k, HUE.orange[2], 0.55, 5); b.marks.smoke = [x + 5.9 * k, y - 30 * k, k];
-        }
 
         Slices.add('foraging/shimmering_lake', {
-            bush: [HUE.jade[7], HUE.jade[6], HUE.jade[5], HUE.jade[3]],
+            ry: 15.6, bush: [HUE.jade[7], HUE.jade[6], HUE.jade[5], HUE.jade[3]],
             sky: {
-                glow: HUE.ocean[5], haze: [HUE.space[4], HUE.jade[5]], band: HUE.ocean[2], tilt: 0.14, stars: 96, seed: 8,
-                paint(b) { const W = Math.min(b.half * 0.98, b.rx * 1.16); b.world(b.rx * 0.46, 15, 7.6, [HUE.ocean[0], HUE.ocean[0], HUE.ocean[1]],
+                glow: HUE.ocean[5], haze: [HUE.space[4], HUE.jade[5]], band: HUE.ocean[2], tilt: 0.14, stars: 37, seed: 8,
+                paint(b) { b.world(b.rx * 0.6, 13, 7.6, [HUE.ocean[0], HUE.ocean[0], HUE.ocean[1]],
                     { spots: [[-0.36, 0.06, 0.22], [0.2, -0.3, 0.17], [0.12, 0.42, 0.24]], halo: HUE.ocean[2] });
-                    b.world(-W * 0.93, 15, 4.4, [HUE.orange[1], HUE.orange[2], HUE.orange[4]], { bands: [[-0.24, 0.12], [0.3, 0.16]], halo: HUE.orange[3] }); }
+                }
             },
             paint(b) {
-                const { c, cx, cy, rx, ry } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], s = Math.min(1, rx / 100), O = HUE.ocean, water = mix(O[2], O[3], 0.7),
+                const { c, cy, rx, ry } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], s = Math.min(1, rx / 100), O = HUE.ocean, water = mix(O[2], O[3], 0.7),
                     land = [HUE.jade[4], HUE.jade[5], HUE.jade[6], HUE.jade[7]];
-                const inner = Math.max(rx * 0.5, 47), shore = (x) => cy - ry * 0.93 * Math.sqrt(Math.max(0, 1 - Math.pow(x / (rx * 0.97), 2)));
+                const inner = Math.max(rx * 0.48, 43), shore = (x) => cy - ry * 0.93 * Math.sqrt(Math.max(0, 1 - Math.pow(x / (rx * 0.97), 2)));
                 /** A hill at the far shore through its tops; its foot follows the rim */
                 const hill = (pts, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(pts[0][0], shore(pts[0][0]));
                     for (let i = 1; i < pts.length - 1; i++) { const [px, h] = pts[i], [nx, nh] = pts[i + 1], last = i === pts.length - 2;
@@ -12126,17 +11113,14 @@
                 const bank = (x, y, w, h) => { b.dot(x, y + 1.9, w + 2.6, veil(O[0], 0.42), h + 1.3); b.dot(x, y + 1.7, w + 0.9, land[3], h + 0.4);
                     b.dot(x, y + 0.9, w + 0.5, mix(HUE.orange[2], HUE.orange[6], 0.4), h + 0.3); b.dot(x, y, w, land[1], h);
                     b.dot(x - w * 0.1, y - h * 0.16, w * 0.84, mix(land[0], land[1], 0.5), h * 0.74); };
-                const wave = (x, y, w, a = 0.7) => { const p = [[x, y]]; for (let i = 1; i <= 6; i++) p.push([x + (i * w) / 6, y + (i % 2 ? -0.9 : 0.5)]); b.curve(p, 0.6, veil(O[0], a)); };
                 b.isle({
-                    top: [O[1], water, O[4]], side: [mix(O[4], O[5], 0.4), O[5], O[6], O[7]], under: O[3], seed: 23, depth: 17, rim: 'melt', rimCol: mix(O[2], O[3], 0.3),
+                    top: [O[1], water, O[4]], side: [mix(O[4], O[5], 0.4), O[5], O[6], O[7]], under: O[3], seed: 23, depth: 14, rim: 'none',
                     paint() { // deep water, the hills upside down in it, the way of the moon
                         b.dot(X(-0.52), Y(0.5), X(0.3), veil(O[4], 0.5), 4); b.dot(X(0.6), Y(-0.1), X(0.3), veil(O[4], 0.4), 5); b.dot(X(-0.3), shore(X(-0.3)) + 3, X(0.44), veil(O[5], 0.34), 5);
                             b.dot(X(0.34), shore(X(0.34)) + 2.6, X(0.3), veil(O[5], 0.26), 4);
-                        for (let i = 0; i < 9; i++) b.dot(X(0.46) + Math.sin(i * 2.3) * 3, Y(-0.6) + i * 2.35, 3 + (i % 3) * 2.2, veil('#ffffff', 0.34 - i * 0.012), 0.5);
+                        for (let i = 0; i < 6; i++) b.dot(X(0.6) + Math.sin(i * 2.3) * 3, Y(-0.6) + i * 2.35, 3 + (i % 3) * 2.2, veil(HUE.grey[0], 0.34 - i * 0.012), 0.5);
                     }
                 });
-                b.crumbs(4, [O[1], O[2], O[3], O[4]], 12);
-                // grey hills beyond the water, with firs and a cottage where somebody is still up
                 /** The same with light on its left flank, a shaded right one and snow above. top: x of its peak */
                 const mount = (pts, top, snow) => {
                     hill(pts, slate[1]); c.save(); c.clip(); const px = X(top), py = shore(X(top));
@@ -12151,243 +11135,154 @@
                 hill([[X(0.12), 0], [X(0.34), 14], [X(0.5), 17], [X(0.62), 6], [X(0.74), 0]], slate[2]);
                     hill([[X(-0.86), 0], [X(-0.7), 9], [X(-0.52), 21], [X(-0.3), 17], [X(-0.06), 19], [X(0.2), 6], [X(0.42), 0]], slate[2]);
                     hill([[X(-0.84), 0], [X(-0.72), 5], [X(-0.6), 7], [X(-0.4), 9], [X(-0.2), 5], [X(0), 0]], slate[3]); b.dusk(X(-0.2), shore(0) + 1, X(0.6), 0.2, 6, O[6]);
-                for (const [x, h, k] of [[-0.7, 4, 0.2], [-0.665, 6, 0.26], [-0.47, 12, 0.2], [-0.44, 13, 0.26], [0.46, 8, 0.2], [0.49, 8, 0.25]]) b.tree(X(x), shore(X(x)) - h, k,
-                    { kind: 'pine', cols: [HUE.jade[5], HUE.jade[6], HUE.jade[7]] });
-                const qx = X(-0.56), qy = shore(qx) - 12.4; b.rect(qx - 2.6, qy - 3, 5.2, 3.6, HUE.grey[0]); b.poly(HUE.scarlet[4], [qx - 3.5, qy - 2.8], [qx, qy - 6], [qx + 3.5, qy - 2.8]);
-                    b.rect(qx + 0.9, qy - 3, 1.7, 3.6, HUE.grey[2]); b.rect(qx - 1.5, qy - 2, 1.6, 1.6, HUE.orange[3]); b.dot(qx - 3, qy + 0.4, 1.4, HUE.jade[6], 1);
-                    b.dot(qx + 3, qy + 0.5, 1.7, HUE.jade[6], 1.2); b.light(qx, qy - 1.2, 7, HUE.orange[2], 0.5);
-                for (const [x, z, w] of [[-0.66, -0.36, 9], [-0.4, -0.62, 8], [0.5, -0.5, 7], [-0.32, 0.86, 9], [0.1, 0.9, 10], [0.62, 0.62, 8], [-0.9, 0.02, 7], [0.38, 0.78, 7],
-                    [-0.56, 0.7, 8]]) wave(X(x), Y(z), w * (0.6 + 0.4 * s));
-                // the shores left and right, the green island in the middle
-                bank(X(-0.83), Y(-0.24), 15 * s, 2.8); hut(b, X(0.64), Y(-0.66), 0.84 * s); bank(2, 60.2, inner, 5.9);
-                    for (const [x, y, w] of [[-inner * 0.62, 57.4, 8], [inner * 0.7, 62.4, 7], [-6, 64.2, 8]]) b.dot(x, y, w, veil(land[2], 0.5), 1.2);
-                // the apple tree leans over the water, blueberries below it
-                b.tree(X(-0.86), Y(-0.34), 1.06 * s, { seed: 12, cols: [HUE.jade[4], HUE.jade[5], HUE.jade[6]] });
-                    for (const [x, h] of [[-11, 36], [-4, 42], [-7, 28], [3, 32], [9, 26], [5, 40], [14, 32]]) b.icon('items', 'apple', X(-0.86) + x * 1.06 * s, Y(-0.34) - h * 1.06 * s, 5 * s,
-                    { rot: x * 0.03 }); b.laden(X(-0.72), Y(-0.16), 0.52, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], ['blueberry'], 5);
-                // the jetty, a rod that somebody left there, the boat
-                const jx = 2 - inner + 5, jy = 60.6, jl = Math.max(13, rx * 0.2); for (const q of [0.96, 0.5]) { b.rect(jx - jl * q - 0.7, jy - 1, 1.6, 6.4, '#3b2608', 0.4);
-                    b.dot(jx - jl * q, jy + 5.2, 2.2, veil(O[0], 0.5), 0.6); } b.poly(HUE.orange[7], [jx - jl - 1, jy + 1.6], [jx + 1, jy + 1.6], [jx + 1, jy + 2.8], [jx - jl - 1, jy + 2.8]);
-                    b.poly(HUE.orange[5], [jx - jl, jy - 2.6], [jx + 2, jy - 2.6], [jx + 1, jy + 1.7], [jx - jl - 1, jy + 1.7]);
-                    for (let i = 1; i < jl / 2.6; i++) b.line(jx - jl + i * 2.6, jy - 2.6, jx - jl - 0.9 + i * 2.6, jy + 1.6, 0.4, HUE.orange[7]);
-                b.rect(jx - jl + 0.4, jy - 6.4, 1.6, 5, HUE.orange[7], 0.4); b.lantern(jx - jl + 1.2, jy - 6, 0.62); const rx0 = jx - 4; b.line(rx0, jy - 1, rx0 - 7, jy - 15, 0.6, HUE.orange[8]);
-                    b.line(rx0 - 7, jy - 15, rx0 - 7.6, jy + 5.4, 0.22, veil('#ffffff', 0.7)); b.solid('M-2 0V-3.6H2V0Z', HUE.grey[1], 'M.6 -4H3V1H.6Z', HUE.grey[3], jx - 1.4, jy + 0.2, 0.8);
-                boat(b, X(-0.74), Y(0.6), 0.86 * s);
-                b.rock(X(-0.975), Y(0.06), 0.44 * s, stones, 11); b.rock(X(-0.93), Y(0.2), 0.26 * s, stones, 5); b.rock(X(0.985), Y(0.06), 0.34 * s, stones, 8);
-                // cattails and stones at the right, a few more at the left rim
-                bank(X(0.86), Y(0.16), 11 * s, 2.2); cattails(b, X(rx < 100 ? 0.81 : 0.86), Y(0.16), 0.94 * s, [[-6, 24, -3], [6, 30, 9], [2, 44, 4], [-3, 40, -6, 1], [1, 46, -1, 1], [4, 32, 6, 1],
-                    [-5, 17, -5], [8, 22, 13, 1], [-1, 26, -2], [9, 18, 11], [5, 16, 4]]);
-                b.rock(X(0.79), Y(0.3), 0.52 * s, stones, 6); b.rock(X(0.94), Y(0.22), 0.36 * s, stones, 4);
-                    b.laden(X(0.69), Y(0.42), 0.5, [HUE.jade[4], HUE.jade[5], HUE.jade[6]], ['arabica_coffee_bean'], 9); b.icon('items', 'flax', inner - 3, 60, 9 * s);
-                    cattails(b, X(-0.93), Y(0.2), 0.42 * s, [[-3, 24, -5], [0, 36, -2, 1], [4, 28, 4, 1], [2, 22, 5], [-1, 16, -5]]);
-                // water lilies, one with a frog on it
-                for (const [x, z, r, bloom] of [[0.5, 0.7, 3.4, 1], [0.57, 0.62, 2.4], [0.44, 0.8, 2.2], [-0.42, 0.78, 2.6, 1], [-0.36, 0.84, 1.8]]) { const [px, py] = b.at(x, z);
-                    b.dot(px, py + 0.4, r, veil(O[6], 0.5), r * 0.34); b.dot(px, py, r, HUE.jade[4], r * 0.32); b.poly(water, [px, py], [px + r, py - r * 0.24], [px + r, py + r * 0.12]);
-                    if (bloom) { for (const [a, l] of [[-2.6, 1], [-0.5, 1], [-2.1, 1.2], [-1, 1.2], [-1.57, 1.3]]) b.on(px - 0.4, py - 0.2, 1,
-                    () => b.dot(l * 1.1, 0, l * 1.1, a < -1.5 ? HUE.scarlet[0] : HUE.scarlet[1], 0.6), { rot: a }); b.dot(px - 0.4, py - 0.8, 0.6, HUE.orange[2]); } }
-                const fx = b.at(0.57, 0.62)[0], fy = Y(0.62); b.dot(fx - 0.2, fy - 1.2, 1.7, HUE.jade[2], 1.3); b.dot(fx - 1, fy - 2.4, 0.7, HUE.jade[2]); b.dot(fx + 0.7, fy - 2.4, 0.7, HUE.jade[2]);
-                    b.dot(fx - 1, fy - 2.5, 0.3, HUE.night[8]); b.dot(fx + 0.7, fy - 2.5, 0.3, HUE.night[8]);
-                    b.curve([[fx - 1, fy - 1.3], [fx - 0.15, fy - 0.7], [fx + 0.7, fy - 1.3]], 0.25, HUE.jade[6]);
-                for (const [x, y, k] of [[-inner * 0.86, 61.4, 0.7], [inner * 0.86, 62.2, 0.7], [-inner * 0.4, 66, 0.6], [inner * 0.42, 65.8, 0.6]]) b.tuft(x, y, k, [HUE.jade[3], HUE.jade[6]]);
-                    for (const [x, y, col] of [[-inner * 0.72, 63.8, HUE.scarlet[1]], [-inner * 0.66, 64.6, HUE.grey[0]], [inner * 0.76, 63.8, HUE.ocean[1]]]) b.flower(x, y, 0.66, col);
+                // The gatherer's island, a reed bed and a boat with a lamp on its bow
+                bank(1, 60.2, inner, 5.9);
+                bank(X(0.79), Y(0.11), 11 * s, 2.2);
+                b.shadow(X(0.79), Y(0.11), 8 * s);
+                cattails(b, X(0.79), Y(0.11), s, [
+                    [-6, 21, -3], [6, 28, 8], [2, 34, 4], [-3, 34, -6, 1], [1, 42, -1, 1], [4, 28, 6, 1], [-1, 24, -2], [5, 16, 4]
+                ]);
+                boat(b, X(-0.744), Y(0.21), 1.18 * s);
                 // it runs over: broad falls that end in space
-                b.marks.falls = []; for (const [x, w, l] of [[-0.45, 6, 21], [0.56, 9.4, 27], [0.72, 4, 17], [-0.86, 5, 22]]) {
+                {
+                    const x = 0.56, w = 10, l = 19;
                     const [px, py] = b.at(x, Math.sqrt(1 - x * x)), W = w * (0.5 + 0.5 * s), g = c.createLinearGradient(0, py, 0, py + l); g.addColorStop(0, O[2]);
                         g.addColorStop(0.45, mix(O[1], O[2], 0.4)); g.addColorStop(1, veil(O[1], 0)); const lean = x * 1.5;
                     c.fillStyle = g; c.beginPath(); c.moveTo(px - W * 0.8, py - 1.6); c.quadraticCurveTo(px - W * 0.5, py + 1, px - W * 0.5 + lean, py + l); c.lineTo(px + W * 0.5 + lean, py + l);
                         c.quadraticCurveTo(px + W * 0.5, py + 1, px + W * 0.8, py - 1.6); c.fill(); for (const q of [-0.28, 0.06, 0.3]) { const g2 = c.createLinearGradient(0, py, 0, py + l);
-                        g2.addColorStop(0, veil('#ffffff', 0.7)); g2.addColorStop(1, veil('#ffffff', 0)); c.strokeStyle = g2; c.lineWidth = 0.7; c.beginPath(); c.moveTo(px + q * W, py - 0.6);
+                        g2.addColorStop(0, veil(HUE.grey[0], 0.7)); g2.addColorStop(1, veil(HUE.grey[0], 0)); c.strokeStyle = g2; c.lineWidth = 0.7; c.beginPath(); c.moveTo(px + q * W, py - 0.6);
                         c.quadraticCurveTo(px + q * W, py + 3, px + q * W + lean, py + l * (0.9 - Math.abs(q))); c.stroke(); }
-                    for (const [q, r] of [[-0.7, 0.9], [-0.3, 1.2], [0.15, 1], [0.5, 1.25], [0.8, 0.8]]) b.dot(px + q * W * 0.9, py - 0.8, r * (0.6 + W * 0.05), veil('#ffffff', 0.85), r * 0.55);
-                    b.glow(px + lean, py + l * 0.8, W * 1.8, O[1], 0.36); b.marks.falls.push([px, py, W, l, lean]);
+                    for (const [q, r] of [[-0.7, 0.9], [-0.3, 1.2], [0.15, 1], [0.5, 1.25], [0.8, 0.8]]) b.dot(px + q * W * 0.9, py - 0.8, r * (0.6 + W * 0.05), veil(HUE.grey[0], 0.85), r * 0.55);
+                    b.glow(px + lean, py + l * 0.8, W * 1.8, O[1], 0.36); b.marks.fall = [px, py, W, l, lean];
                 }
             },
             live(c, t, q, b, m) {
-                for (let i = 0; i < 9; i++) { const k = Math.pow(Math.max(0, Math.sin(t * 0.0013 * (1 + (i % 3) * 0.24) + i * 2.4)), 4); if (k < 0.05) continue;
-                    const x = m.spread(i * 7 + 2, -0.94, 0.94), z = (i % 3 === 0 ? -1 : 1) * m.spread(i * 5, 0.55, 0.8) * Math.sqrt(1 - x * x); c.globalAlpha = k;
-                    m.stamp(c, m.S.star, x * b.rx, b.cy + z * b.ry, 1.5, 0, '#ffffff', 0.7); } // the glitter
-                (b.marks.falls || []).forEach(([x, y, w, l, lean], j) => { for (let i = 0; i < 2; i++) { const f = (t * 0.0006 + i * 0.5 + j * 0.23) % 1; c.globalAlpha = (1 - f) * 0.75;
-                    c.fillStyle = '#ffffff'; c.fillRect(x + m.spread(i * 3 + j, -0.4, 0.3) * w + lean * f, y + f * f * l, 0.6, 2.6 + f * 2); } }); // water falls
-                for (let i = 0; i < 3; i++) { // a duck and her young ones cross the bay and turn round
-                    const f = ((t * 0.000022 + 0.62 - i * 0.017) % 1 + 1) % 1, way = f < 0.5 ? 1 : -1, g = f < 0.5 ? f * 2 : 2 - f * 2, x = lerp(-0.4, 0.34, g) * b.rx,
-                        y = b.cy + b.ry * 0.86 + Math.sin(t * 0.0022 + i) * 0.3, k = i ? 0.42 : 0.74;
-                    c.globalAlpha = 0.5; m.stamp(c, m.S.dot, x, y, 5 * k, 0, HUE.ocean[0], 0.2); c.globalAlpha = 1; c.save(); c.translate(x, y); c.scale(k * way, k); c.fillStyle = HUE.orange[4];
-                        c.fill(DBEAK); c.fillStyle = i ? HUE.orange[2] : HUE.grey[0]; c.fill(DUCK); c.fillStyle = i ? HUE.orange[3] : HUE.grey[2]; c.fill(DWING); c.fillStyle = HUE.night[8];
-                        c.fillRect(3.2, -6.8, 0.8, 0.9); c.restore();
+                const [fx, fy, width, length, lean] = b.marks.fall;
+                for (let i = 0; i < 2; i++) {
+                    const f = (t * 0.0006 + i * 0.5) % 1;
+                    c.globalAlpha = (1 - f) * 0.75;
+                    c.fillStyle = HUE.grey[0];
+                    c.fillRect(fx + m.spread(i * 3, -0.4, 0.3) * width + lean * f, fy + f * f * length, 0.6, 2.6 + f * 2);
                 }
-                const f = (t % 12000) / 1100; if (f < 1) { const x = b.rx * 0.6 + f * 10, y = b.cy + b.ry * 0.6 - Math.sin(f * Math.PI) * 13; c.save(); c.translate(x, y); c.rotate(-1.1 + f * 2.2);
-                    c.fillStyle = HUE.orange[3]; c.fill(FISH); c.restore(); } // now and then a fish leaps
-                const h = b.marks.smoke; if (h) for (let i = 0; i < 3; i++) { const g = (t * 0.00012 + i / 3) % 1; c.globalAlpha = (1 - g) * 0.34;
-                    m.stamp(c, m.S.dot, h[0] + Math.sin(g * 5 + i) * 1.6 + g * 3, h[1] - g * 13, (1 + g * 2.2) * h[2], 0, HUE.ocean[0]); }
+                if (b.full) {
+                    for (let i = 0; i < 3; i++) { // a duck and her young ones cross the bay and turn round
+                        const f = ((t * 0.000022 + 0.62 - i * 0.046) % 1 + 1) % 1, way = f < 0.5 ? 1 : -1, g = f < 0.5 ? f * 2 : 2 - f * 2, x = lerp(-0.34, 0.34, g) * b.rx,
+                            y = b.cy + b.ry * 0.85 + Math.sin(t * 0.0022 + i) * 0.3, k = i ? 0.44 : 0.7;
+                        c.globalAlpha = 0.5; m.stamp(c, m.S.dot, x, y, 5 * k, 0, HUE.ocean[0], 0.2); c.globalAlpha = 1; c.save(); c.translate(x, y); c.scale(k * way, k); c.fillStyle = HUE.orange[4];
+                            c.fill(DBEAK); c.fillStyle = i ? HUE.orange[2] : HUE.grey[0]; c.fill(DUCK); c.fillStyle = i ? HUE.orange[3] : HUE.grey[2]; c.fill(DWING); c.fillStyle = HUE.night[8];
+                            c.fillRect(3.2, -6.8, 0.8, 0.9); c.restore();
+                    }
+                }
                 m.clear(c);
             }
         });
     }
     // ───────────────────────── foraging: Mirage Nebula ─────────────────────────
     {
-        const FISH = { body: new Path2D('M-4 0C-2 -2.6 2 -2.8 5 0C2 2.4 -2 2.2 -4 0Z'), tail: new Path2D('M-3.4 0L-7.4 -2.6Q-6 0 -7.4 2.6Z'), fin: new Path2D('M-.6 -1.8Q-2.6 -4.6 -4 -4Q-2.6 -2.4 -2 -1.4Z') };
         Slices.add('foraging/mirage_nebula', {
             bush: [mix(HUE.burble[5], HUE.scarlet[5], 0.35), mix(HUE.burble[4], HUE.scarlet[4], 0.35), mix(HUE.burble[3], HUE.scarlet[2], 0.55), HUE.scarlet[1]], comets: 6000,
             sky: {
-                glow: HUE.burble[4], haze: [mix(HUE.scarlet[3], HUE.burble[3], 0.4), HUE.ocean[4]], band: HUE.burble[2], stars: 120, seed: 31, tilt: 0.16,
+                glow: HUE.burble[4], haze: [mix(HUE.scarlet[3], HUE.burble[3], 0.4), HUE.ocean[4]], band: HUE.burble[2], stars: 42, seed: 31, tilt: 0.16,
                 paint(b) { // the nebula: veils of it, one behind the other
                     const W = b.rx, d = b.dice(5), pink = mix(HUE.scarlet[3], HUE.burble[3], 0.35), cloud = (x, y, r, col, a, n) => { for (let i = 0; i < n; i++) { const q = r * (0.4 + d() * 0.5);
                         b.glow(x + (d() - 0.5) * r * 2.2, y + (d() - 0.5) * r * 0.9, q, col, a, q * (0.5 + d() * 0.3)); } };
-                    cloud(-W * 0.86, 24, 22, pink, 0.34, 9); cloud(-W * 0.62, 12, 18, HUE.burble[3], 0.3, 7); cloud(W * 0.7, 20, 24, HUE.ocean[4], 0.34, 9);
-                    cloud(W * 0.95, 30, 18, HUE.jade[4], 0.3, 7); cloud(W * 0.8, 74, 18, HUE.burble[4], 0.3, 5); cloud(-W * 0.8, 76, 18, pink, 0.2, 5);
-                    for (let i = 0; i < 60; i++) { const s = i % 2 ? 1 : -1, x = s * W * (0.55 + d() * 0.6), y = 5 + d() * 38;
-                        b.dot(x, y, 0.14 + d() * 0.3, veil(s > 0 ? HUE.jade[0] : HUE.scarlet[0], 0.3 + d() * 0.6)); }
+                    cloud(-W * 0.86, 24, 22, pink, 0.34, 4); cloud(-W * 0.62, 12, 18, HUE.burble[3], 0.3, 3); cloud(W * 0.7, 20, 24, HUE.ocean[4], 0.34, 4);
                 }
             },
             paint(b) {
-                const { c, cx, cy, rx, ry } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], roomy = rx > 95, k = roomy ? 1 : 0.8, P = (x, y) => [X(x), y];
-                const pink = [HUE.scarlet[0], HUE.scarlet[1], mix(HUE.scarlet[2], HUE.burble[2], 0.35), mix(HUE.scarlet[3], HUE.burble[4], 0.5)], teal = [HUE.jade[0], HUE.jade[1], HUE.jade[2],
-                    HUE.jade[3], HUE.ocean[4]], plum = [HUE.burble[0], HUE.burble[1], HUE.burble[2], HUE.burble[3], HUE.burble[4]];
+                const { c, rx } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], roomy = rx > 95, k = roomy ? 1.08 : 0.87;
+                const duneTint = mix(HUE.scarlet[3], HUE.burble[4], 0.5);
                 /** A dune of coloured glass: one can see a little of what is behind it, and light runs along its crest */
                 const dune = (pts, light, dark, foot, a = 0.94) => {
                     const trace = () => { c.beginPath(); c.moveTo(...pts[0]); for (let i = 1; i < pts.length - 1; i++) c.quadraticCurveTo(...pts[i], (pts[i][0] + pts[i + 1][0]) / 2,
                         (pts[i][1] + pts[i + 1][1]) / 2); c.lineTo(...pts[pts.length - 1]); }, y0 = Math.min(...pts.map((p) => p[1])), g = c.createLinearGradient(0, y0, 0, foot);
                     g.addColorStop(0, veil(light, a)); g.addColorStop(1, veil(dark, a)); trace(); c.lineTo(pts[pts.length - 1][0], foot); c.lineTo(pts[0][0], foot); c.closePath(); c.fillStyle = g; c.fill();
-                    trace(); c.lineCap = 'round'; c.strokeStyle = veil('#ffffff', 0.6); c.lineWidth = 0.7; c.stroke();
+                    trace(); c.lineCap = 'round'; c.strokeStyle = veil(HUE.grey[0], 0.6); c.lineWidth = 0.7; c.stroke();
                 };
                 // the great arch stands in the back, from one side of the clearing to the other; behind it lies another sky
-                const ax = (b.me + b.it) / 2 + 1, base = Y(-0.6), Rx = roomy ? 59 : 53, Ry = base - 7, on = (a, r, q = 0) => [ax + Math.cos(a) * (Rx + r), base - Math.sin(a) * (Ry + r) + q];
+                const ax = b.cx, base = Y(-0.6), Rx = rx * 0.7, Ry = base - 8, on = (a, r) => [ax + Math.cos(a) * (Rx + r), base - Math.sin(a) * (Ry + r)];
                 c.save(); c.beginPath(); c.ellipse(ax, base, Rx - 3, Ry - 3, 0, Math.PI, 0); c.closePath(); c.clip();
                 const g = c.createLinearGradient(0, base - Ry, 0, base); [[0, HUE.space[7]], [0.36, HUE.burble[6]], [0.68, mix(HUE.burble[4], HUE.scarlet[5], 0.45)],
                     [1, mix(HUE.scarlet[3], HUE.burble[4], 0.35)]].forEach(([t, col]) => g.addColorStop(t, col)); c.fillStyle = g; c.fillRect(ax - Rx, 0, Rx * 2, 60);
                 b.dot(ax + 1, base - 5, 21, veil(HUE.scarlet[1], 0.2)); b.dot(ax + 1, base - 5, 15.6, veil(HUE.orange[1], 0.28)); const d = b.dice(3);
-                for (let i = 0; i < 46; i++) b.dot(ax + (d() * 2 - 1) * Rx, 6 + d() * 30, 0.16 + d() * 0.34, veil('#ffffff', 0.4 + d() * 0.5));
+                for (let i = 0; i < 16; i++) b.dot(ax + (d() * 2 - 1) * Rx, 6 + d() * 30, 0.16 + d() * 0.34, veil(HUE.grey[0], 0.4 + d() * 0.5));
                 for (const [x, y, s] of [[-4, 14, 1.8], [6, 21, 1.2], [-40, 30, 1.4], [44, 24, 1.6]]) b.spark(ax + x * k, y, s, HUE.jade[0], 0.8);
-                dune([[ax - 62, 45], [ax - 34, 38], [ax - 8, 42], [ax + 18, 36.6], [ax + 40, 41], [ax + 62, 44]], mix(plum[4], pink[3], 0.4), mix(plum[4], pink[3], 0.7), 56, 0.9); c.restore();
+                dune([[ax - Rx, 45], [ax - 34, 38], [ax - 8, 42], [ax + 18, 36.6], [ax + 40, 41], [ax + Rx, 44]], mix(HUE.burble[4], duneTint, 0.4), mix(HUE.burble[4], duneTint, 0.7), 56, 0.9); c.restore();
                 b.isle({
-                    top: [pink[0], mix(HUE.scarlet[1], HUE.burble[1], 0.45), mix(HUE.burble[2], HUE.scarlet[2], 0.3)], side: [HUE.burble[2], HUE.burble[3], HUE.burble[4], HUE.burble[5]],
+                    top: b.evening([HUE.scarlet[0], mix(HUE.scarlet[1], HUE.burble[1], 0.45), mix(HUE.burble[2], HUE.scarlet[2], 0.3)], HUE.burble[7], 0.32),
+                    side: [HUE.burble[2], HUE.burble[3], HUE.burble[4], HUE.burble[5]],
                         under: HUE.jade[3], seed: 14, depth: 18, lip: 1.5,
-                    paint() { // ripples of the wind, in all the colours of glass
-                        for (let i = 0; i < 9; i++) { const y = Y(-0.86 + i * 0.22), p = []; for (let j = 0; j <= 12; j++) p.push([X(j / 6 - 1), y + Math.sin(j * 1.1 + i * 2.1) * (0.7 + i * 0.1)]);
-                            b.curve(p, 0.6 + i * 0.12, veil([HUE.burble[2], '#ffffff', HUE.jade[2]][i % 3], 0.34)); }
-                        b.dot(X(-0.72), Y(0.3), 34 * k, veil(HUE.jade[2], 0.4), 6); b.dot(X(0.1), Y(0.76), 40 * k, veil(HUE.scarlet[1], 0.4), 3.6);
+                    paint() {
                         // the arch in the polished ground
                         for (const s of [-1, 1]) { const x = ax + s * Rx, m = c.createLinearGradient(0, base, 0, base + 11); m.addColorStop(0, veil(HUE.jade[1], 0.75));
                             m.addColorStop(1, veil(HUE.jade[1], 0)); c.fillStyle = m; c.fillRect(x - 3.4 * k, base, 6.8 * k, 11); }
                     }
                 });
-                // below the edge it is clear glass, with stars that were caught in it
-                const rim = (x) => cy + Math.sqrt(Math.max(0, 1 - x * x)) * ry, low = (x) => Math.pow(Math.max(0, 1 - Math.pow(1 - 2 * Math.acos(-x) / Math.PI, 2)), 0.55) * 18; c.save();
-                c.beginPath(); for (let i = 0; i <= 50; i++) { const x = -Math.cos((i / 50) * Math.PI); c.lineTo(X(x), rim(x) + 1.5); } for (let i = 50; i >= 0; i--) {
-                    const x = -Math.cos((i / 50) * Math.PI), l = low(x) / 18; c.lineTo(X(x) * (1 - 0.05 * l), rim(x) + low(x)); } c.closePath(); c.clip();
-                const h = c.createLinearGradient(-rx, 60, rx, 88); [[0, HUE.scarlet[1]], [0.3, HUE.burble[2]], [0.55, HUE.burble[3]], [0.8, HUE.ocean[3]],
-                    [1, HUE.jade[3]]].forEach(([t, col]) => h.addColorStop(t, col)); c.fillStyle = h; c.globalAlpha = 0.92; c.fillRect(-rx, 50, rx * 2, 50); c.globalAlpha = 1;
-                b.dusk(X(0.2), 96, rx * 0.95, 0.75, 24, HUE.burble[7]);
-                for (const [x, w, a] of [[-0.78, 9, 0.3], [-0.6, 4, 0.22], [-0.1, 13, 0.14], [0.1, 3, 0.18], [0.52, 8, 0.16], [0.78, 4, 0.2]]) b.poly(veil('#ffffff', a), P(x, 56), [X(x) + w * k, 56],
-                    [X(x) + (w - 13) * k, 96], [X(x) - 13 * k, 96]);
-                for (let i = 0; i < 44; i++) b.dot(X(d() * 1.8 - 0.9), 68 + d() * 20, 0.2 + d() * 0.36, veil('#ffffff', 0.35 + d() * 0.6));
-                for (const [x, y, s] of [[-0.42, 77, 2.2], [0.16, 80, 1.7], [0.62, 75, 2.4], [-0.72, 71, 1.4]]) { b.glow(X(x), y, 6, HUE.jade[1], 0.5); b.spark(X(x), y, s, HUE.jade[0]); } c.restore();
-                // it melts over the edge like honey
-                c.fillStyle = mix(HUE.scarlet[1], HUE.burble[1], 0.4); c.beginPath(); c.moveTo(cx - rx, cy); const n = 26;
-                for (let i = 0; i <= n; i++) { const x = -Math.cos((i / n) * Math.PI) * 0.995, y = rim(x) + 0.5, l = (1.4 + d() * d() * 9) * Math.pow(Math.sin((i / n) * Math.PI), 0.7),
-                    w = (rx * Math.PI * Math.max(0.12, Math.sin((i / n) * Math.PI))) / n / 2; c.lineTo(X(x) - w, y); c.bezierCurveTo(X(x) - w * 0.7, y + l * 1.5, X(x) + w * 0.7, y + l * 1.5, X(x) + w,
-                    y); } for (let i = 40; i >= 0; i--) { const x = -Math.cos((i / 40) * Math.PI); c.lineTo(X(x), rim(x) - 0.8); } c.fill();
-                c.strokeStyle = veil('#ffffff', 0.7); c.lineWidth = 0.7; c.beginPath(); c.ellipse(cx, cy - 0.2, rx - 0.6, ry - 0.3, 0, 0.1, Math.PI - 0.1); c.stroke();
-                { const D = b.dice(8); for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1, x = X(s * (0.72 + D() * 0.36)), y = 76 + D() * 15;
-                    b.crystal(x, y, 0.16 + D() * 0.2, i % 3 ? [HUE.scarlet[0], HUE.scarlet[1], HUE.burble[3]] : [HUE.jade[0], HUE.jade[2], HUE.ocean[3]], { one: true, glow: 0.35 }); } }
-                // far dunes at both sides, then the arch itself: mirrors that hang in the air and do not quite touch
-                dune([P(-0.97, cy - 3), P(-0.86, 41), P(-0.74, 33), P(-0.62, 41), P(-0.5, 46), P(-0.34, Y(-0.42))], teal[2], HUE.burble[2], Y(-0.42));
-                dune([P(0.4, Y(-0.42)), P(0.58, 44), P(0.72, 39), P(0.84, 33), P(0.92, 44), P(0.965, cy - 3)], HUE.burble[2], pink[1], Y(-0.42));
-                const seg = (a0, a1, out, turn = 0) => {
-                    const N = 7, o = [], i = [], e = [], am = (a0 + a1) / 2, dx = Math.cos(am) * out, dy = -Math.sin(am) * out, at = (a, r) => { const [x, y] = on(a + turn * (a - am), r);
-                        return [x + dx, y + dy]; }; for (let j = 0; j <= N; j++) { const a = lerp(a0, a1, j / N); o.push(at(a, 3.6)); i.push(at(a, -3)); e.push(at(a, -5)); }
-                    const m = c.createLinearGradient(o[0][0], o[0][1], i[N][0], i[N][1]); [[0, HUE.jade[0]], [0.24, HUE.jade[2]], [0.5, HUE.ocean[1]], [0.52, '#ffffff'], [0.62, HUE.burble[1]],
+                // A solid inner arch carries the nine mirrored panels.
+                const outer = [], inner = [];
+                for (let i = 0; i <= 72; i++) {
+                    outer.push(on(i * Math.PI / 72, 3.6));
+                    inner.unshift(on(i * Math.PI / 72, -5));
+                }
+                b.poly(HUE.burble[5], ...outer, ...inner);
+                const seg = (a0, a1) => {
+                    const N = 7, o = [], i = [], e = [];
+                    for (let j = 0; j <= N; j++) {
+                        const a = lerp(a0, a1, j / N);
+                        o.push(on(a, 3.6));
+                        i.push(on(a, -3));
+                        e.push(on(a, -5));
+                    }
+                    const m = c.createLinearGradient(o[0][0], o[0][1], i[N][0], i[N][1]); [[0, HUE.jade[0]], [0.24, HUE.jade[2]], [0.5, HUE.ocean[1]], [0.52, HUE.grey[0]], [0.62, HUE.burble[1]],
                         [1, HUE.scarlet[1]]].forEach(([t, col]) => m.addColorStop(t, col));
                     c.fillStyle = HUE.burble[4]; c.beginPath(); for (const p of i) c.lineTo(...p); for (const p of [...e].reverse()) c.lineTo(...p); c.closePath(); c.fill(); c.fillStyle = m;
-                    c.beginPath(); for (const p of o) c.lineTo(...p); for (const p of [...i].reverse()) c.lineTo(...p); c.closePath(); c.fill(); b.curve(o, 0.7, veil('#ffffff', 0.9));
+                    c.beginPath(); for (const p of o) c.lineTo(...p); for (const p of [...i].reverse()) c.lineTo(...p); c.closePath(); c.fill(); b.curve(o, 0.7, veil(HUE.grey[0], 0.9));
                 };
                 b.glow(ax, base - Ry * 0.4, Rx * 1.35, HUE.scarlet[2], 0.16, Ry * 1.1); for (const s of [-1, 1]) b.shadow(ax + s * Rx, base + 0.6, 7 * k, 0.24);
-                for (const [a, z, out, turn] of [[180, 151, 0, 0], [148.4, 128, 0.8, 0], [125, 111, 2.4, 0.05], [107.6, 97, 0.8, 0], [93, 72, 0, 0], [69, 58, 2.6, -0.06], [54.6, 33, 0.6, 0],
-                    [30, 0, 0, 0]]) seg(a * RAD, z * RAD, out, turn);
-                for (const [a, r, s] of [[126.5, 8.4, 0.9], [109.4, 8, 0.7], [70.6, 8.6, 0.8], [56.4, 9, 1.1], [31.4, 8.4, 0.7], [150, 8.4, 0.8]]) { const [x, y] = on(a * RAD, r);
-                    b.poly(HUE.jade[1], [x, y - 1.8 * s], [x + 1.2 * s, y], [x, y + 1.8 * s], [x - 1.2 * s, y]); b.poly('#ffffff', [x, y - 1.8 * s], [x, y + 1.8 * s], [x - 1.2 * s, y]); }
-                // near dunes hide its feet
-                dune([P(-0.995, cy + 1), P(-0.95, 51), P(-0.86, 44), P(-0.75, 48), P(-0.6, 52.4), P(-0.4, Y(-0.12))], pink[1], mix(HUE.scarlet[1], HUE.burble[1], 0.45), Y(-0.12));
-                dune([P(0.4, Y(-0.14)), P(0.54, 52), P(0.68, 49), P(0.8, 46), P(0.94, 51), P(0.995, cy)], teal[1], mix(HUE.jade[2], HUE.burble[1], 0.6), Y(-0.14));
-                // palms of light, and over them the same palms once more, upside down in the air: the mirage
-                const grove = () => { const wood = [HUE.scarlet[0], HUE.burble[2]]; b.glow(1, -24, 26, HUE.jade[2], 0.42);
-                    b.tree(-7, 0, 0.48, { kind: 'palm', cols: [HUE.jade[0], HUE.jade[2], HUE.jade[3]], wood, flip: true });
-                    b.tree(5, 1.6, 0.57, { kind: 'palm', cols: [HUE.scarlet[0], HUE.scarlet[1], HUE.burble[2]], wood }); };
-                const ox = X(0.76), oy = Y(-0.16); b.on(ox, oy, k, grove);
-                const haze = document.createElement('canvas'), z = 6; haze.width = 90 * z; haze.height = 60 * z; { const q = brushFor(haze.getContext('2d'), b);
-                    q.c.setTransform(z, 0, 0, z, 45 * z, 4 * z); q.c.scale(1, -1); q.shadow = () => {}; const wood = [HUE.scarlet[0], HUE.burble[2]];
-                    q.tree(-7, -1, 0.4, { kind: 'palm', cols: [HUE.jade[0], HUE.jade[2], HUE.jade[3]], wood, flip: true });
-                    q.tree(5, 0, 0.5, { kind: 'palm', cols: [HUE.scarlet[0], HUE.scarlet[1], HUE.burble[2]], wood }); q.dot(0, 0, 15, HUE.jade[1], 1.6);
-                    const f = q.c.createLinearGradient(0, 2, 0, -30); f.addColorStop(0, 'rgba(0,0,0,.2)'); f.addColorStop(0.4, 'rgba(0,0,0,.6)'); f.addColorStop(1, 'rgba(0,0,0,.45)');
-                    q.c.globalCompositeOperation = 'destination-in'; q.c.fillStyle = f; q.c.fillRect(-45, -60, 90, 70); }
-                // it trembles in the heat
-                for (let i = 0; i < 90; i++) { const y = i * 0.5; c.drawImage(haze, 0, y * z, 90 * z, 0.5 * z, ox + (-45 + Math.sin(i * 0.34) * 0.5) * k, 1.2 + y * k * 0.92, 90 * k, 0.53 * k * 0.92); }
+                for (let i = 0; i < 9; i++) seg((i * 20 + 0.4) * RAD, (i * 20 + 19.6) * RAD);
                 // the pool: a piece of night in the ground, with other stars than those above
-                const px = X(0.73), py = Y(0.36), pw = 21 * k; b.glow(px, py, pw * 1.4, HUE.jade[2], 0.4, 9); b.dot(px, py + 0.8, pw + 2, veil(HUE.burble[4], 0.5), 5.6);
+                const px = X(0.772), py = Y(0.185), pw = 15 * k; b.glow(px, py, pw * 1.4, HUE.jade[2], 0.4, 9); b.dot(px, py + 0.8, pw + 2, veil(HUE.burble[4], 0.5), 5.6);
                 b.dot(px, py, pw + 1.6, HUE.jade[0], 5.2); b.dot(px, py + 0.4, pw + 0.4, HUE.jade[3], 4.6);
                 b.inside((q) => q.ellipse(px, py + 0.5, pw, 4.4, 0, 0, TAU), () => { const w = c.createLinearGradient(0, py - 4, 0, py + 5); w.addColorStop(0, HUE.space[5]);
                     w.addColorStop(0.5, HUE.space[7]); w.addColorStop(1, HUE.burble[6]); c.fillStyle = w; c.fillRect(px - pw, py - 6, pw * 2, 12); b.glow(px - 7, py + 1, 11, HUE.scarlet[2], 0.6, 3);
-                    b.glow(px + 9, py, 9, HUE.jade[2], 0.55, 2.6); for (let i = 0; i < 20; i++) b.dot(px + (d() * 2 - 1) * pw, py + (d() * 2 - 1) * 4, 0.22 + d() * 0.3, '#ffffff', 0.18);
+                    b.glow(px + 9, py, 9, HUE.jade[2], 0.55, 2.6); for (let i = 0; i < 7; i++) b.dot(px + (d() * 2 - 1) * pw, py + (d() * 2 - 1) * 4, 0.22 + d() * 0.3, HUE.grey[0], 0.18);
                     for (const [x, y, s] of [[-12, 0.6, 1.7], [3, 1.8, 2.1], [12, -0.6, 1.4], [-3, -1.6, 1.1]]) b.on(px + x * k, py + y, 1, () => { c.scale(1, 0.62); b.spark(0, 0, s, HUE.jade[0]); }); });
                 b.marks.pool = [px, py, pw];
-                // a moon that swims in it like a boat, a lotus with a light in it
-                b.on(px + 9 * k, py + 1.4, 0.92 * k, () => { b.dot(0, 0.5, 5, veil('#ffffff', 0.3), 0.8); b.glow(0, -2, 10, HUE.orange[2], 0.5);
-                    b.P('M-5.4 -3.4Q-4 .8 0 .8Q4 .8 5.4 -3.4Q2.6 -1 0 -1Q-2.6 -1 -5.4 -3.4Z', HUE.orange[2]); b.P('M0 -1Q2.6 -1 5.4 -3.4Q4 .8 0 .8Z', HUE.orange[4]); });
-                b.on(px - 11 * k, py + 2, 0.86 * k, () => { b.glow(0, -2.6, 9, HUE.orange[2], 0.6);
-                    for (const [r, l, col] of [[-2.9, 4.6, HUE.scarlet[2]], [-0.24, 4.6, HUE.scarlet[2]], [-2.4, 4.8, HUE.scarlet[1]], [-0.74, 4.8, HUE.scarlet[1]],
-                    [-1.57, 5, HUE.scarlet[0]]]) b.on(0, 0, 1, () => b.P(`M0 0Q${l * 0.5} -2.2 ${l} 0Q${l * 0.5} 2.2 0 0Z`, col), { rot: r }); b.dot(0, -1, 1.2, HUE.orange[1], 0.9); });
-                // grasses of light and what grows here
-                const reed = (x, zz, s, cols, seed) => { const [gx, gy] = b.at(x, zz), D = b.dice(seed); b.glow(gx, gy - 6 * s, 11 * s, cols[1], 0.4);
-                    for (let i = 0; i < 5; i++) { const u = (i - 2) * 1.8 * s, H = (8 + D() * 7) * s, v = (i - 2) * 1.5 * s;
-                    b.curve([[gx + u * 0.4, gy], [gx + u * 0.5, gy - H * 0.6], [gx + u + v, gy - H]], 0.8 * s, cols[2]); b.dot(gx + u + v, gy - H, 1.25 * s, cols[0]);
-                    b.dot(gx + u + v - 0.3 * s, gy - H - 0.4 * s, 0.5 * s, '#ffffff'); } };
-                const violet = [HUE.burble[2], HUE.burble[3], HUE.burble[4]]; b.laden(X(-0.9), Y(0.02), 0.72 * k, violet, ['spaceberry'], 3);
-                b.laden(X(-0.52), Y(-0.34), 0.62 * k, [HUE.scarlet[1], mix(HUE.scarlet[2], HUE.burble[2], 0.4), mix(HUE.scarlet[3], HUE.burble[4], 0.6)], ['star_fruit'], 6);
-                b.icon('items', 'radiant_fiber', X(0.94), Y(0.08) - 5 * k, 12 * k); b.icon('items', 'ethereal_radiant_fiber', X(roomy ? -0.42 : -0.86), Y(roomy ? 0.62 : 0.3) - 4.6 * k, 11 * k);
-                if (roomy) reed(0.55, -0.02, 0.8 * k, [HUE.jade[0], HUE.jade[2], HUE.jade[4]], 4); reed(0.92, 0.42, 0.62 * k, [HUE.scarlet[0], HUE.scarlet[2], HUE.burble[4]], 7);
-                reed(-0.96, 0.18, 0.6 * k, [HUE.jade[0], HUE.jade[2], HUE.jade[4]], 9);
-                // an hourglass in which the sand runs up
-                const hx = X(roomy ? 0.46 : -0.52), hy = Y(roomy ? 0.78 : 0.74); b.shadow(hx, hy + 0.2, 5 * k);
-                b.on(hx, hy, 0.95 * k, () => { b.glow(0, -6, 12, HUE.orange[2], 0.4);
-                    b.P('M-3 -1.4C-3 -4.4 -.5 -5.4 -.5 -6.4C-.5 -7.4 -3 -8.4 -3 -11.4H3C3 -8.4 .5 -7.4 .5 -6.4C.5 -5.4 3 -4.4 3 -1.4Z', veil(HUE.jade[0], 0.75));
-                    b.P('M-2.7 -11.2H2.7C2.7 -9.6 1.9 -8.7 1.2 -8H-1.2C-1.9 -8.7 -2.7 -9.6 -2.7 -11.2Z', HUE.orange[3]); b.P('M-2.6 -1.5Q0 -3 2.6 -1.5Z', HUE.orange[3]);
-                    for (const y of [-13, -1.4]) { b.rect(-4, y, 8, 1.6, HUE.orange[6], 0.5); b.rect(0.6, y, 3.4, 1.6, HUE.orange[7], 0.5); } b.rect(-3.8, -11.6, 0.7, 10.4, HUE.orange[6]);
-                    b.rect(3.1, -11.6, 0.7, 10.4, HUE.orange[7]); }); b.marks.sand = [hx, hy, k];
-                const fx = X(-0.71), fy = Y(0.4); b.shadow(fx, fy + 1, 16 * k, 0.24); b.glow(fx, fy - 7, 26 * k, HUE.orange[2], 0.36, 14); b.marks.rug = [fx, fy - 5.4 * k, k];
-                // what lies on the carpet is drawn once and then carried along: a cushion, a tray with a pot of tea, a lamp
-                const tea = document.createElement('canvas'), Z = 12; tea.width = 30 * Z; tea.height = 14 * Z;
-                { const q = brushFor(tea.getContext('2d'), b), R = (col, x, y, w, h, r) => q.rect(x, y, w, h, col, r); q.c.setTransform(Z, 0, 0, Z, 13 * Z, 10 * Z);
-                    R(HUE.jade[5], -11.4, -3.6, 8.4, 3.8, 1.9); R(HUE.jade[3], -11.2, -3.8, 7.6, 2.8, 1.3); R(HUE.jade[2], -10.6, -3.6, 4.6, 1, 0.5); R(HUE.orange[5], -2, -0.6, 11.4, 1.3, 0.6);
+                // A woven mat spread on the glass. Pot and cup sit on a low tray.
+                const fx = X(-0.75), fy = Y(0.27);
+                b.shadow(fx, fy, 18 * k);
+                b.on(fx, fy, k, () => {
+                    b.rug(0, 0, 18, [HUE.scarlet[4], HUE.orange[2], HUE.burble[5]], 0.24);
+                    const R = (col, x, y, w, h, r) => b.rect(x, y, w, h, col, r);
+                    R(HUE.orange[5], -2, -0.6, 11.4, 1.3, 0.6);
                     R(HUE.orange[3], -2, -0.6, 11.4, 0.5, 0.3);
-                    q.dot(2, -2.3, 2.5, HUE.ocean[3], 2.1); q.inside((u) => u.ellipse(2, -2.3, 2.5, 2.1, 0, 0, TAU), () => q.rect(2.8, -5, 3, 6, HUE.ocean[4])); q.dot(1, -3.1, 0.7, HUE.ocean[1], 0.5);
-                    R(HUE.ocean[4], 0.8, -4.6, 2.4, 0.7, 0.3); q.dot(2, -4.9, 0.55, HUE.orange[2]); q.P('M4 -1.8Q5.4 -2 5.6 -4L6.6 -3.9Q6.4 -1 4 -.8Z', HUE.ocean[4]); q.c.strokeStyle = HUE.ocean[4];
-                    q.c.lineWidth = 0.6; q.c.beginPath(); q.c.arc(-0.4, -2.4, 1.2, 1.2, 5); q.c.stroke();
-                    R(HUE.grey[0], 7, -2.4, 2, 1.9, 0.6); R(HUE.grey[2], 8.2, -2.4, 0.8, 1.9, 0.4); R(HUE.orange[2], 11, -7.4, 3.4, 5.6, 0.8); R(HUE.orange[0], 11.9, -6.6, 1.5, 4, 0.6);
-                    R(HUE.night[2], 10.6, -2.2, 4.2, 1, 0.3); q.poly(HUE.night[1], [10.4, -7.2], [11.6, -8.8], [13.8, -8.8], [15, -7.2]); R(HUE.night[2], 12.4, -7.2, 0.5, 5, 0); } b.marks.tea = tea;
+                    b.dot(2, -2.3, 2.5, HUE.ocean[3], 2.1); b.inside((u) => u.ellipse(2, -2.3, 2.5, 2.1, 0, 0, TAU), () => b.rect(2.8, -5, 3, 6, HUE.ocean[4])); b.dot(1, -3.1, 0.7, HUE.ocean[1], 0.5);
+                    R(HUE.ocean[4], 0.8, -4.6, 2.4, 0.7, 0.3); b.dot(2, -4.9, 0.55, HUE.orange[2]); b.P('M4 -1.8Q5.4 -2 5.6 -4L6.6 -3.9Q6.4 -1 4 -.8Z', HUE.ocean[4]); c.strokeStyle = HUE.ocean[4];
+                    c.lineWidth = 0.6; c.beginPath(); c.arc(-0.4, -2.4, 1.2, 1.2, 5); c.stroke();
+                    R(HUE.grey[0], 7, -2.4, 2, 1.9, 0.6); R(HUE.grey[2], 8.2, -2.4, 0.8, 1.9, 0.4);
+                });
+                b.lantern(fx - 8 * k, fy, k, { r: 20 });
+                if (b.full) {
+                    // A lotus in the pool
+                    b.on(px + 3 * k, py + 2, 1.36 * k, () => { b.glow(0, -2.6, 9, HUE.orange[2], 0.6);
+                        for (const [r, l, col] of [[-2.9, 4.6, HUE.scarlet[2]], [-0.24, 4.6, HUE.scarlet[2]], [-2.4, 4.8, HUE.scarlet[1]], [-0.74, 4.8, HUE.scarlet[1]],
+                        [-1.57, 5, HUE.scarlet[0]]]) b.on(0, 0, 1, () => b.P(`M0 0Q${l * 0.5} -2.2 ${l} 0Q${l * 0.5} 2.2 0 0Z`, col), { rot: r }); b.dot(0, -1, 1.2, HUE.orange[1], 0.9); });
+                    // an hourglass in which the sand runs up
+                    const hx = X(-0.5), hy = Y(0.685); b.shadow(hx, hy + 0.2, 5 * k);
+                    b.on(hx, hy, k, () => { b.glow(0, -6, 12, HUE.orange[2], 0.4);
+                        b.P('M-3 -1.4C-3 -4.4 -.5 -5.4 -.5 -6.4C-.5 -7.4 -3 -8.4 -3 -11.4H3C3 -8.4 .5 -7.4 .5 -6.4C.5 -5.4 3 -4.4 3 -1.4Z', veil(HUE.jade[0], 0.75));
+                        b.P('M-2.7 -11.2H2.7C2.7 -9.6 1.9 -8.7 1.2 -8H-1.2C-1.9 -8.7 -2.7 -9.6 -2.7 -11.2Z', HUE.orange[3]); b.P('M-2.6 -1.5Q0 -3 2.6 -1.5Z', HUE.orange[3]);
+                        for (const y of [-13, -1.4]) { b.rect(-4, y, 8, 1.6, HUE.orange[6], 0.5); b.rect(0.6, y, 3.4, 1.6, HUE.orange[7], 0.5); } b.rect(-3.8, -11.6, 0.7, 10.4, HUE.orange[6]);
+                        b.rect(3.1, -11.6, 0.7, 10.4, HUE.orange[7]); }); b.marks.sand = [hx, hy, k];
+                }
             },
             live(c, t, q, b, m) {
-                const { rug, pool, sand } = b.marks; if (!rug) return;
-                // the carpet that floats, laid for tea
-                const [x, y, k] = rug, s = Math.sin(t * 0.0011), w = Math.sin(t * 0.0017 + 1), P = (col, ...p) => { c.fillStyle = col; c.beginPath(); c.moveTo(p[0], p[1]);
-                    for (let i = 2; i < p.length; i += 6) c.bezierCurveTo(...p.slice(i, i + 6)); c.closePath(); c.fill(); }, tea = b.marks.tea;
-                c.save(); c.translate(x, y + s * 1.1); c.scale(k, k); c.rotate(s * 0.02);
-                P(HUE.scarlet[5], -19, 2.6 + w, -10, -0.4 - w, 4, 5.6 + w, 17.6, 2.4 - w, 17.6, 2.4 - w, 17.6, 4 - w, 17.6, 4 - w, 4, 7.2 + w, -10, 1.4 - w, -19, 4.4 + w);
-                P(HUE.scarlet[3], -14.6, -2.4 + w, -7, -4.6 - w, 7, 0.4 + w, 21, -2.4 - w, 21, -2.4 - w, 17.6, 2.6 - w, 17.6, 2.6 - w, 4, 5.8 + w, -10, -0.2 - w, -19, 2.8 + w);
-                P(HUE.orange[2], -12.6, -1.4 + w, -6, -3.4 - w, 7, 1 + w, 18.2, -1.2 - w, 18.2, -1.2 - w, 16, 1.8 - w, 16, 1.8 - w, 4, 4.4 + w, -9, -0.6 - w, -15.6, 1.8 + w);
-                P(HUE.burble[4], -11, -0.8 + w, -5, -2.6 - w, 7, 1.4 + w, 16.4, -0.4 - w, 16.4, -0.4 - w, 15, 1.3 - w, 15, 1.3 - w, 4, 3.6 + w, -8, -0.4 - w, -13, 1.2 + w);
-
-                c.globalAlpha = 0.6; m.halo(c, 12.6, -4.6, 8 + s * 0.3, HUE.orange[2]); c.globalAlpha = 1;
-                c.drawImage(tea, -13, -10 + w * 0.4, 30, 14); c.restore();
-                // fish of glass that take the air for water
-                for (let i = 0; i < 3; i++) { const f = ((t * 0.000022 + i * 0.045) % 1) * 2 - 1, X = f * b.half * 0.9, Y = 17 + i * 4.4 + Math.sin(t * 0.0007 + i * 1.7) * 3, z = 0.72 - i * 0.12;
-                    c.save(); c.globalAlpha = 0.85 * Math.min(1, (1 - Math.abs(f)) * 5); c.translate(X, Y); c.scale(z, z); c.fillStyle = [HUE.jade[1], HUE.scarlet[1], HUE.ocean[1]][i];
-                    c.fill(FISH.body); c.fill(FISH.fin); c.scale(0.8 + 0.2 * Math.sin(t * 0.008 + i), 1); c.fillStyle = [HUE.jade[3], HUE.scarlet[2], HUE.ocean[2]][i]; c.fill(FISH.tail); c.restore();
-                    m.stamp(c, m.S.dot, X + 2.6 * z, Y - 0.5 * z, 0.45 * z, 0, HUE.space[7]); }
-                for (let i = 0; i < 4; i++) { const f = (t * 0.00032 + i * 0.25) % 1; c.globalAlpha = Math.sin(f * Math.PI);
-                    m.stamp(c, m.S.star, pool[0] + m.spread(i * 3 + Math.floor(t * 0.00032 + i * 0.25) * 5, -0.8, 0.8) * pool[2], pool[1] + m.spread(i * 7, -2, 3), 1.6, 0, '#ffffff', 0.6); }
-                for (let i = 0; i < 2; i++) { const f = (t * 0.0006 + i / 2) % 1; c.globalAlpha = 0.9; m.stamp(c, m.S.dot, sand[0], sand[1] - (2.6 + f * 5.4) * sand[2], 0.34, 0, HUE.orange[4]); }
-                for (let i = 0; i < 4; i++) { const f = (t * 0.00007 * (1 + (i % 3) * 0.3) + m.spread(i, 0, 1)) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.8;
-                    m.stamp(c, m.S.dot, b.cx + (i % 2 ? 1 : -1) * b.rx * m.spread(i * 3, 0.45, 0.96), b.cy - f * 26, 0.45, 0, i % 3 ? HUE.jade[0] : HUE.scarlet[0]); }
+                const { pool, sand } = b.marks;
+                for (let i = 0; i < 2; i++) { const f = (t * 0.00032 + i * 0.5) % 1; c.globalAlpha = Math.sin(f * Math.PI);
+                    m.stamp(c, m.S.star, pool[0] + m.spread(i * 3 + Math.floor(t * 0.00032 + i * 0.5) * 5, -0.8, 0.8) * pool[2], pool[1] + m.spread(i * 7, -2, 3), 1.6, 0, HUE.grey[0], 0.6); }
+                if (b.full) {
+                    for (let i = 0; i < 2; i++) { const f = (t * 0.0006 + i / 2) % 1; c.globalAlpha = 0.9; m.stamp(c, m.S.dot, sand[0], sand[1] - (2.6 + f * 5.4) * sand[2], 0.34, 0, HUE.orange[4]); }
+                }
                 m.clear(c);
             }
         });
@@ -12410,36 +11305,29 @@
         Slices.add('foraging/olympus_mons', {
             bush: [HUE.jade[8], HUE.jade[7], HUE.jade[6], HUE.jade[4]], comets: 13000,
             sky: {
-                glow: mix(HUE.scarlet[6], HUE.burble[6], 0.35), haze: [HUE.coral[5], HUE.burble[5]], band: HUE.scarlet[2], stars: 80, seed: 23, tilt: -0.28,
-                paint(b) { // the two small moons of the red planet
-                    const x = b.rx * 0.52, warm = [HUE.orange[0], HUE.coral[0], HUE.coral[1], HUE.coral[2]].map((v) => mix(v, HUE.scarlet[6], 0.3)); b.glow(x, 17, 20, HUE.coral[3], 0.4);
+                glow: mix(HUE.scarlet[6], HUE.burble[6], 0.35), haze: [HUE.coral[5], HUE.burble[5]], band: HUE.scarlet[2], stars: 38, seed: 23, tilt: -0.28,
+                paint(b) { // the inner moon of the red planet
+                    const x = b.rx * 0.45, warm = [HUE.orange[0], HUE.coral[0], HUE.coral[1], HUE.coral[2]].map((v) => mix(v, HUE.scarlet[6], 0.3)); b.glow(x, 17, 20, HUE.coral[3], 0.4);
                     b.dot(x + 1.6, 18.2, 7.2, warm[2], 6, 0.5); b.dot(x - 1, 16.6, 6.8, warm[2], 6, 0.2); b.dot(x - 1.4, 16, 5.8, warm[1], 4.9, 0.3);
                     for (const [u, v, r] of [[2, -1.6, 1.9], [-2.6, 1.6, 1.3], [1.4, 3, 1], [-2.8, -2.4, 0.8]]) { b.dot(x + u, 17 + v, r, warm[3], r * 0.8);
                         b.dot(x + u + r * 0.14, 17 + v + r * 0.16, r * 0.72, shade(warm[3], -0.24), r * 0.54); }
-                    const y = b.rx * 0.82; b.glow(y, 11, 9, HUE.coral[3], 0.35); b.dot(y, 11, 3.4, warm[2], 2.6, -0.4); b.dot(y - 0.5, 10.6, 2.5, warm[1], 1.8, -0.4); b.dot(y + 0.9, 11.6, 0.7, warm[3], 0.5);
                 }
             },
             paint(b) {
-                const { c, cx, cy, rx } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], k = rx > 95 ? 1 : 0.8, P = (x, y) => [X(x), y], ash = [mix(HUE.grey[4], HUE.grey[3], 0.35), HUE.grey[4],
+                const { cy, rx } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], k = rx > 95 ? 1 : 0.8, P = (x, y) => [X(x), y], ash = [mix(HUE.grey[4], HUE.grey[3], 0.35), HUE.grey[4],
                     mix(HUE.grey[4], HUE.grey[5], 0.6), HUE.grey[5], HUE.grey[6], HUE.grey[7]], red = [HUE.coral[5], HUE.coral[6], HUE.coral[7], HUE.coral[8]];
                 // smoke over the crater, painted first because it is far away
                 const vx = X(-0.6), top = 27; b.glow(vx, top - 4, 34, HUE.coral[4], 0.6, 24);
-                for (const [x, y, r, s] of [[-7, 10.6, 7.4, 1], [6, 12.4, 6.4, 2], [13.6, 9, 4.6, 3], [-1, 18, 5, 4], [-15, 12.6, 4.2, 5], [2, 7.4, 5, 6]]) {
+                for (const [x, y, r, s] of [[-7, 10.6, 7.4, 1], [6, 12.4, 6.4, 2], [13.6, 9, 4.6, 3], [-1, 18, 5, 4]]) {
                     b.puff(vx + x * k, y, r * k, veil(HUE.grey[5], 0.62), s, 0.8); b.puff(vx + (x - 1.4) * k, y - 1.2, r * 0.72 * k, veil(HUE.grey[4], 0.5), s + 3, 0.8); }
                 b.isle({
                     top: [mix(HUE.grey[4], HUE.grey[3], 0.2), mix(HUE.grey[5], HUE.grey[4], 0.35), HUE.grey[6]], side: red, look: 'rock', depth: 18, cuts: 13, seed: 31, under: HUE.coral[4], lip: 2,
-                    spots: [[-0.02, 0.74, 7, 1], [0.44, 0.76, 5, 1], [-0.95, 0.06, 3.4, 1]],
-                    paint() { // ashes in folds, and fine cracks with fire below them
+                paint() {
                         b.dot(X(-0.7), Y(0.4), 32 * k, veil(HUE.coral[5], 0.3), 7); b.dot(X(0.72), Y(0.3), 34 * k, veil(HUE.orange[7], 0.2), 7);
-                        const cleft = (x, z, long, s) => { for (const [col, w] of [[HUE.coral[7], 1.5], [HUE.coral[4], 0.9], [HUE.orange[3], 0.4]]) { const up = [], low = [];
-                            for (let i = 0; i <= 8; i++) { const t = i / 8, px = X(x) + (t - 0.5) * long, py = Y(z) + ((i * 5) % 3 - 1) * s + (t - 0.5) * 1.6, h = Math.sin(t * Math.PI) * w;
-                            up.push([px, py - h * 0.7]); low.unshift([px, py + h * 0.7]); } b.poly(col, ...up, ...low); } };
-                        cleft(-0.22, 0.76, 34 * k, 0.9); cleft(0.2, 0.92, 24 * k, 0.6);
                     }
                 });
-                b.crumbs(8, [HUE.coral[4], HUE.coral[5], HUE.coral[6], HUE.coral[7]], 21);
                 // the mountain
-                const R = [P(-0.52, top), P(-0.47, 31.6), P(-0.37, 37.6), P(-0.2, 43), P(0.06, 47.6), P(0.42, Y(-0.52))], L = [P(-0.995, cy), P(-0.95, 49), P(-0.84, 42), P(-0.745, 34), P(-0.68, top)],
+                const R = [P(-0.52, top), P(-0.47, 31.6), P(-0.37, 37.6), P(-0.2, 43), P(0.06, 47.6), P(0.32, Y(-0.52))], L = [P(-0.995, cy), P(-0.95, 49), P(-0.84, 42), P(-0.745, 34), P(-0.68, top)],
                     foot = [P(0.1, Y(-0.36)), P(-0.3, Y(-0.22)), P(-0.7, Y(-0.02)), P(-0.94, Y(0.14))]; b.shadow(X(-0.2), Y(-0.4), 62 * k, 0.2);
                 smooth(b, ash[3], [...L, P(-0.64, top + 1.6), P(-0.6, top - 0.6), P(-0.56, top + 1.4), ...R], foot);
                 smooth(b, ash[1], [...L, P(-0.62, top + 1)], [P(-0.63, 32), P(-0.7, 40), P(-0.76, 47), P(-0.82, 53), P(-0.9, Y(0.1))]); smooth(b, ash[0], L, [P(-0.7, 32), P(-0.79, 40.6), P(-0.88, 48), P(-0.93, cy)]);
@@ -12452,104 +11340,52 @@
                 b.poly(HUE.coral[4], P(-0.67, top), P(-0.645, top + 0.4), P(-0.62, top - 0.8), P(-0.59, top + 0.4), P(-0.56, top - 0.6), P(-0.526, top + 0.2), P(-0.56, top + 1.6), P(-0.6, top + 1),
                     P(-0.645, top + 1.7)); b.dot(vx, top + 0.6, 5.2 * k, HUE.orange[3], 0.7);
                 // it runs down, thin as a thread, into a pool by the camp
-                const lx = X(-0.72), lz = Y(0.3); b.glow(X(-0.68), 38, 14 * k, HUE.coral[4], 0.45, 18);
-                lava(b, [P(-0.645, top + 1), P(-0.66, 32.6), P(-0.7, 37), P(-0.69, 42), P(-0.745, 47), P(-0.73, 52), P(-0.72, lz - 2)].map(([x, y], i) => [x, y, (0.7 + i * 0.16) * k]));
+                const lx = X(-0.686), lz = Y(0.19); b.glow(X(-0.68), 38, 14 * k, HUE.coral[4], 0.45, 18);
+                lava(b, [P(-0.645, top + 1), P(-0.66, 32.6), P(-0.7, 37), P(-0.69, 42), P(-0.745, 47), P(-0.73, 52), P(-0.686, lz - 2)].map(([x, y], i) => [x, y, (0.7 + i * 0.16) * k]));
                 lava(b, [P(-0.545, top + 1), P(-0.525, 31.4), P(-0.49, 34.6), P(-0.485, 38.6)].map(([x, y], i) => [x, y, (0.8 - i * 0.2) * k]), 0);
-                lava(b, [P(-0.7, 41), P(-0.66, 45), P(-0.655, 49)].map(([x, y], i) => [x, y, (0.6 - i * 0.2) * k]), 0);
                 b.glow(lx, lz, 30 * k, HUE.orange[3], 0.5, 13); b.dot(lx, lz + 0.6, 17 * k, HUE.coral[7], 4.4); b.dot(lx, lz, 15.4 * k, HUE.coral[4], 3.5);
                 b.dot(lx - 0.6, lz - 0.1, 12.6 * k, HUE.orange[4], 2.6); b.dot(lx - 2, lz - 0.4, 8 * k, HUE.orange[2], 1.4);
-                for (const [x, y, w] of [[-9.4, -0.8, 2.2], [7.6, 1, 2.6], [10.4, -0.8, 1.5], [-6, 1.7, 1.8]]) b.dot(lx + x * k, lz + y, w * k, HUE.coral[7], w * 0.34);
-                for (const [x, z, s, q] of [[-0.885, 0.26, 0.5, 4], [-0.845, 0.46, 0.38, 6], [-0.56, 0.4, 0.42, 7], [-0.585, 0.22, 0.34, 8]]) b.rock(X(x), Y(z), s * k, [ash[1], ash[3], ash[4], ash[5]], q);
                 // over the rim it drips
                 const dx = X(-0.67), dy = cy + Math.sqrt(1 - 0.67 * 0.67) * b.ry;
                 lava(b, [[lx + 3 * k, lz + 3, 1.5], [lx + 4 * k, lz + 5, 1.3], [dx, dy, 1.6], [dx + 0.6, dy + 5, 1.2], [dx + 0.2, dy + 10, 0.8], [dx + 0.5, dy + 13, 0.3]].map(([x, y, w]) => [x, y,
-                    w * k])); b.glow(dx, dy + 6, 12, HUE.orange[3], 0.4); b.marks.drip = [dx + 0.4, dy + 13];
-                // the kettle: three poles over the pool, a mug beside it, a log to sit on
-                const kx = lx - 1 * k, ky = lz + 1.8; b.on(kx, ky, k, () => {
-                    b.line(-9, 1, 0.4, -19, 1.1, HUE.orange[8]); b.line(9.4, 1.4, -0.4, -19, 1.1, HUE.orange[8]); b.line(2, -3, 0, -19.6, 0.9, '#3b2608');
-                    b.rect(-1.3, -18.4, 2.6, 1.5, HUE.orange[5], 0.5); b.line(0, -17, 0, -12, 0.4, HUE.night[1]);
-                    b.curve([[-3.4, -9], [-3, -12.8], [0, -13.2], [3, -12.8], [3.4, -9]], 0.8, HUE.night[2]); b.solid('M-5 -3.6Q-5.6 -9.6 -2.4 -10H2.4Q5.6 -9.6 5 -3.6Q0 -2.2 -5 -3.6Z', HUE.ocean[3],
-                        'M1.4 -11Q3.4 -6 1.4 -2H7V-11Z', HUE.ocean[5]); b.P('M4 -5.4Q7 -6 7.6 -9.4L9 -9Q8.6 -4.4 4.4 -3.8Z', HUE.ocean[5]); b.dot(0, -10.2, 2.6, HUE.ocean[2], 0.8);
-                    b.dot(0, -11.2, 0.8, HUE.orange[2]); b.rect(-3.6, -8.4, 1.1, 3.2, 'rgba(255,255,255,.5)', 0.5); b.glow(0, -3, 6, HUE.orange[3], 0.7, 3);
-                }); b.marks.spout = [kx + 8.4 * k, ky - 10 * k];
-                const gx = X(-0.47), gy = Y(0.56); b.shadow(gx, gy + 0.4, 8 * k); b.on(gx, gy, k, () => { b.rect(-7, -4.6, 14, 4.8, HUE.orange[7], 2.4); b.rect(-7, -1.8, 14, 2, HUE.orange[8], 1);
-                    b.dot(6.4, -2.2, 1.7, HUE.orange[4], 2.3); b.dot(6.4, -2.2, 0.9, HUE.orange[6], 1.3);
-                    b.solid('M-5 -5.2H1.4L2 -.6Q-1 .6 -5.6 -.6Z', HUE.scarlet[3], 'M-3.6 -6H-2.4V1H-3.6ZM-.6 -6H.6V1H-.6Z', HUE.orange[1]); b.rect(3, -7.4, 2.4, 2.8, HUE.grey[0], 0.5);
-                    b.rect(4.4, -7.4, 1, 2.8, HUE.grey[2], 0.4); b.dot(4.2, -7.3, 1.1, HUE.orange[7], 0.35); });
+                    w * k])); b.glow(dx, dy + 6, 12, HUE.orange[3], 0.4);
                 // the tent
-                const tx = X(0.62), ty = Y(-0.32); b.shadow(tx + 1, ty + 0.4, 18 * k); b.on(tx, ty, k * 1.1, () => {
+                const tx = X(0.702), ty = Y(-0.345); b.shadow(tx + 1, ty + 0.4, 18 * k); b.on(tx, ty, k * 1.1, () => {
                     const t = [HUE.orange[1], HUE.orange[2], HUE.orange[4], HUE.orange[5]]; b.line(0, -20, 0, -25, 0.7, HUE.orange[8]); b.P('M0 -25L6 -23.4L0 -21.4Z', HUE.scarlet[3]);
                     b.poly(t[3], [0, -20.6], [13, -16.6], [20, -0.6], [12, 0.6]); b.poly(t[2], [0, -20.6], [12, 0.6], [-12.6, 0.6]); b.poly(t[1], [0, -20.6], [-12.6, 0.6], [-6, 0.6]);
-                    b.poly(HUE.coral[7], [0, -15.6], [6.4, 0.6], [-6.4, 0.6]); b.poly(HUE.coral[5], [0, -11], [5.4, 0.6], [-5.4, 0.6]); b.glow(0, -3, 11, HUE.orange[2], 0.95, 10);
+                    b.poly(HUE.coral[7], [0, -15.6], [6.4, 0.6], [-6.4, 0.6]); b.poly(HUE.coral[5], [0, -11], [5.4, 0.6], [-5.4, 0.6]); b.glow(0, -3, 11, HUE.orange[2], 0.68, 10);
                     b.poly(t[0], [0, -15.8], [-6.6, 0.6], [-9.6, 0.6], [-3.4, -8]); b.poly(t[1], [0, -15.8], [6.6, 0.6], [9.6, 0.6], [3.6, -8]);
                     for (const s of [-1, 1]) b.line(s * 4.6, -4.6, s * 7.4, -4.8, 0.7, HUE.scarlet[3]);
-                    b.rect(-4.6, -1.6, 9, 1.8, HUE.burble[3], 0.8); b.rect(-4.2, -2.8, 3.4, 1.6, HUE.grey[1], 0.7); b.line(-12.4, 0.4, -16, 2, 0.4, HUE.grey[1]);
-                    b.line(19.8, -0.6, 22.6, 0.6, 0.4, HUE.grey[1]); b.poly(HUE.scarlet[3], [6, -12.2], [8, -12.8], [8.4, -10.2], [6.6, -9.6]);
-                }); b.light(tx, ty - 5 * k, 24 * k, HUE.orange[2], 0.42);
-                // washing on a line: it dries fast up here
-                const wx = X(0.93), wy = Y(-0.22); b.shadow(wx, wy, 3); b.rect(wx - 0.7, wy - 21 * k, 1.4, 21 * k, HUE.orange[8]); const line = [[tx + 5 * k, ty - 22 * k], [wx, wy - 20 * k]]; b.marks.socks = [];
-                b.curve([line[0], [(line[0][0] + line[1][0]) / 2, line[0][1] + 6 * k], line[1]], 0.45, HUE.grey[1]);
-                [[0.42, HUE.scarlet[2]], [0.58, HUE.scarlet[2]], [0.78, HUE.jade[3]]].forEach(([t, col], i) => { const x = lerp(line[0][0], line[1][0], t),
-                    y = lerp(line[0][1], line[1][1], t) + Math.sin(t * Math.PI) * 2.8 * k;
-                    b.on(x, y, k, () => { if (i < 2) { b.P('M-1.2 0H1.2V4L3.4 5.4Q3.6 7 1.8 7H-.2Q-1.2 6.6 -1.2 5Z', col); b.rect(-1.2, 0, 2.4, 1.1, HUE.grey[0]); } else {
-                    b.P('M-3.4 0H3.4L5 2.6L3.4 3.4V8H-3.4V3.4L-5 2.6Z', col); b.P('M.8 0H3.4L5 2.6L3.4 3.4V8H.8Z', HUE.jade[5]); } b.rect(-0.3, -0.8, 0.6, 1.5, HUE.orange[5]); }, { rot: (i - 1) * 0.05 }); });
-                // warm springs, one flowing into the next, and who sits in them
-                const pool = (x, z, w, h) => { const px = X(x), py = Y(z); b.dot(px, py + 1.5, (w + 2.2) * k, HUE.coral[7], h + 1.6); b.dot(px, py + 0.4, (w + 2.4) * k, HUE.orange[1], h + 1.3);
-                    b.dot(px + 0.6, py + 0.6, (w + 1.2) * k, HUE.orange[5], h + 0.7); b.dot(px, py + 0.6, w * k, HUE.jade[4], h);
-                    b.dot(px - w * 0.08 * k, py + 0.9, w * 0.8 * k, HUE.jade[3], h * 0.72); b.dot(px - w * 0.14 * k, py + 1, w * 0.46 * k, HUE.jade[1], h * 0.4); return [px, py]; };
-                const [ax, ay] = pool(0.85, 0.14, 8.4, 1.9), [ux, uy] = pool(0.68, 0.46, 14.4, 3.3); b.dot(ax, ay + 0.8, 3 * k, HUE.jade[0], 0.5); b.glow(ux, uy, 22 * k, HUE.jade[2], 0.4, 8);
-                b.marks.steam = [ux, uy, 13 * k];
-                b.on(ux + 4.6 * k, uy + 0.8, k * 1.05, () => { // a capybara with an orange on its head. It has been here for a very long time
-                    const f = [HUE.orange[6], HUE.orange[7], HUE.orange[8]]; b.dot(0.6, 0.2, 7, veil(HUE.jade[0], 0.75), 1.5);
-                    b.P('M-5.8 .2C-6.4 -3 -6 -5.8 -4.6 -7C-3 -8.6 1.4 -8.6 3.4 -7.2C5.6 -5.8 6.4 -3 6.4 .2Z', f[1]); b.P('M2 -8C5.6 -6.6 6.4 -3 6.4 .2H2.6Q4 -4 2 -8Z', f[2]);
-                    b.P('M-7.6 -1.4C-7.8 -4.6 -6 -6 -3.6 -5.8C-1.8 -5.6 -1.2 -4 -1.4 -2C-1.6 0 -3 .4 -4.6 .4C-6.6 .4 -7.4 0 -7.6 -1.4Z', f[0]); b.dot(-6, -4.4, 0.55, f[2], 0.4);
-                    b.dot(-4, -4.6, 0.55, f[2], 0.4); b.curve([[-6.4, -1.6], [-5, -0.9], [-3.4, -1.6]], 0.4, f[2]);
-                    b.curve([[-3, -6.6], [-2.2, -6.1], [-1.4, -6.5]], 0.5, HUE.night[8]); b.curve([[1.4, -6], [2.2, -5.5], [3, -6]], 0.5, HUE.night[8]); b.dot(-3.4, -7.8, 1.1, f[2]);
-                    b.dot(3, -8, 1.2, f[2]); b.dot(-0.2, -9.8, 2.1, HUE.orange[3]); b.dot(0.5, -9.3, 1.4, HUE.orange[4]); b.P('M0 -11.8Q1.6 -13.4 2.8 -12.2Q1.6 -11 0 -11.8Z', HUE.jade[4]);
-                    b.dot(-3, -3, 1, veil(HUE.scarlet[2], 0.6), 0.6);
+                    b.rect(-4.6, -1.6, 9, 1.8, HUE.burble[3], 0.8); b.rect(-4.2, -2.8, 3.4, 1.6, HUE.grey[1], 0.7); b.line(-8.5, -5.8, -16, 2, 0.4, HUE.grey[1]);
+                    b.line(17.7, -5.6, 22.6, 0.6, 0.4, HUE.grey[1]); b.poly(HUE.scarlet[3], [6, -12.2], [8, -12.8], [8.4, -10.2], [6.6, -9.6]);
+                    b.rect(-16.4, 1, 0.8, 1.8, HUE.night[4]);
+                    b.rect(22.2, -0.4, 0.8, 1.8, HUE.night[4]);
                 });
-                // and a duck
-                b.on(ux - 8 * k, uy + 1.2, 0.72 * k, () => { b.dot(0, 0.2, 3.4, veil(HUE.jade[0], 0.8), 0.7); b.P('M-3 -.2C-3.6 -2.4 -2.4 -2.6 -1 -2.2C-.6 -4.8 2.8 -4.8 2.6 -2.4C3.2 -1 2 0 0 0Z',
-                    HUE.orange[2]); b.P('M2.4 -3.2L4.2 -2.6L2.6 -2Z', HUE.coral[3]); b.dot(1.5, -3.2, 0.35, HUE.night[8]); });
-                const ox = X(0.86), oy = Y(0.6); b.rock(ox, oy, 0.5 * k, [ash[0], ash[1], ash[3], ash[4]], 3); b.rect(ox - 3 * k, oy - 6.6 * k, 6 * k, 1.5 * k, HUE.grey[0], 0.6);
-                b.rect(ox - 3 * k, oy - 7.8 * k, 6 * k, 1.4 * k, HUE.ocean[2], 0.6);
-                // what grows here
-                const leaf = [HUE.jade[5], HUE.jade[6], HUE.jade[7]]; b.laden(X(-0.9), Y(-0.02), 0.7 * k, leaf, ['marsberry'], 3); b.laden(X(0.44), Y(-0.5), 0.66 * k, leaf, ['dragon_fruit'], 9);
-                b.laden(X(0.92), Y(-0.04), 0.54 * k, leaf, ['fieriosa_coffee_bean'], 5);
-                // a small rover that was sent here long ago and has stopped working on purpose
-                b.lantern(X(0.8), Y(-0.24), 0.62 * k); for (const [x, z, q] of [[-0.93, 0.24, 0.6], [0.93, 0.28, 0.6], [0.4, 0.5, 0.5]]) b.tuft(X(x), Y(z), q, [HUE.jade[5], HUE.jade[7]]);
-                const vx2 = X(0.45), vy = Y(0.82); b.shadow(vx2, vy + 0.2, 6 * k); b.on(vx2, vy, 0.86 * k, () => {
-                    for (const x of [-4, 0, 4]) { b.dot(x, -1.4, 1.5, HUE.night[2]); b.dot(x, -1.4, 0.6, HUE.grey[3]); } b.rect(-4.6, -5.4, 9.2, 2.8, HUE.grey[1], 0.6);
-                    b.rect(1.4, -5.4, 3.2, 2.8, HUE.grey[3], 0.6); b.poly(HUE.space[4], [-7, -6.6], [4.6, -6.6], [6, -5.2], [-5.6, -5.2]); b.poly(HUE.space[2], [-7, -6.6], [-1.4, -6.6], [-0.2, -5.2], [-5.6, -5.2]);
-                    b.line(3.6, -6, 3.6, -10, 0.7, HUE.grey[2]); b.rect(1.4, -12.6, 5, 3, HUE.grey[0], 0.8); b.dot(5, -11.1, 1, HUE.ocean[4]); b.dot(4.8, -11.4, 0.35, '#ffffff');
-                    b.dot(2.6, -11.1, 0.7, HUE.ocean[4]); b.rect(-2.8, -4.9, 1.8, 1.4, HUE.scarlet[3], 0.2);
-                });
+                if (b.full) {
+                    // a small rover that was sent here long ago and has stopped working on purpose
+                    const vx2 = X(0.746), vy = Y(0.5); b.shadow(vx2, vy + 0.2, 6 * k); b.on(vx2, vy, 1.06 * k, () => {
+                        for (const x of [-4, 0, 4]) { b.dot(x, -1.4, 1.5, HUE.night[2]); b.dot(x, -1.4, 0.6, HUE.grey[3]); } b.rect(-4.6, -5.4, 9.2, 2.8, HUE.grey[1], 0.6);
+                        b.rect(1.4, -5.4, 3.2, 2.8, HUE.grey[3], 0.6); b.poly(HUE.space[4], [-7, -6.6], [4.6, -6.6], [6, -5.2], [-5.6, -5.2]); b.poly(HUE.space[2], [-7, -6.6], [-1.4, -6.6], [-0.2, -5.2], [-5.6, -5.2]);
+                        b.line(3.6, -6, 3.6, -10, 0.7, HUE.grey[2]); b.rect(1.4, -12.6, 5, 3, HUE.grey[0], 0.8); b.dot(5, -11.1, 1, HUE.ocean[4]); b.dot(4.8, -11.4, 0.35, HUE.grey[0]);
+                        b.dot(2.6, -11.1, 0.7, HUE.ocean[4]); b.rect(-2.8, -4.9, 1.8, 1.4, HUE.scarlet[3], 0.2);
+                    });
+                    b.rock(...b.at(-0.874, 0.255), 0.76 * k, ash, 7);
+                }
                 b.marks.crater = [vx, top, k];
             },
             live(c, t, q, b, m) {
-                const { crater, spout, steam, drip } = b.marks; if (!crater) return; const [x, y, k] = crater;
+                const [x, y, k] = b.marks.crater;
                 // wisps of fire climb out of the crater, as in the game's own picture
                 c.lineCap = 'round'; for (let i = 0; i < 4; i++) { const f = (t * 0.00017 + i / 4) % 1, h = y - 3 - f * 15, a = Math.sin(f * Math.PI), l = 5.4 * k,
                     u = x + [-4.6, 3.4, -0.6, 5.6][i] * k * (1 - f * 0.5), s = (3.6 + Math.sin(t * 0.0012 + i * 2) * 1.4) * (i % 2 ? 1 : -1) * k, w = 1.1 * a * k; c.globalAlpha = Math.min(1, a * 1.6);
                     c.fillStyle = i % 2 ? HUE.coral[3] : HUE.orange[4]; c.beginPath(); c.moveTo(u, h + l); c.bezierCurveTo(u + s + w, h + l * 0.3, u - s + w, h - l * 0.2, u + s * 0.4, h - l);
                     c.bezierCurveTo(u - s - w, h - l * 0.2, u + s - w, h + l * 0.3, u, h + l); c.fill(); }
-                for (let i = 0; i < 3; i++) { const f = (t * 0.00008 + i / 3) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.26;
-                    m.stamp(c, m.S.dot, x + (6 + Math.sin(i * 4) * 5 + f * 9) * k, y - 3 - f * 15, (2.4 + f * 5) * k, 0, HUE.grey[4], 0.8); }
-                // sparks
-                for (let i = 0; i < 6; i++) { const f = (t * 0.00016 * (1 + (i % 3) * 0.3) + m.spread(i, 0, 1)) % 1, s = i % 2; c.globalAlpha = (1 - f) * 0.95;
-                    m.stamp(c, m.S.ember, s ? x + (m.spread(i, -14, 14) * f) * k : b.rx * -0.72 + m.spread(i * 3, -12, 12) * k, (s ? y - 3 : b.cy + 3) - f * (s ? 13 : 18), 0.5, 0,
-                    i % 3 ? HUE.orange[3] : HUE.orange[1]); }
-                for (let i = 0; i < 3; i++) { const f = (t * 0.0002 + i / 3) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.5;
-                    m.stamp(c, m.S.dot, spout[0] + f * 4 + Math.sin(f * 5 + i), spout[1] - f * 11, 0.7 + f * 1.5, 0, '#ffffff'); }
-                for (let i = 0; i < 5; i++) { const f = (t * 0.00011 + m.spread(i, 0, 1)) % 1; c.globalAlpha = Math.sin(f * Math.PI) * 0.26;
-                    m.stamp(c, m.S.dot, steam[0] + m.spread(i * 3, -1, 1) * steam[2] + Math.sin(f * 4 + i) * 1.6, steam[1] - f * 15, 1.4 + f * 2, 0, HUE.jade[0]); }
-                const f = (t % 2600) / 2600; if (f < 0.6) { c.globalAlpha = 1 - f; m.stamp(c, m.S.drop, drip[0], drip[1] + f * f * 26, 0.8, -Math.PI / 2, HUE.orange[3]); } // a drop falls into space
                 m.clear(c);
             }
         });
     }
 
-    // ───────────────────────── milking: a meadow on a small moon, and the Milky Way runs into the bottle ─────────────────────────
+    // ───────────────────────── milking: a meadow on a small moon ─────────────────────────
     {
         // the one that jumps: body and legs, spots, horns, muzzle and udder
         const COW = new Path2D('M-7 -5Q-7.4 -9 -4 -9H3.4Q5 -9.4 5.4 -10.8Q3.6 -11 3 -12.4Q5 -12.8 6 -12Q8 -13 10 -12Q11 -12.8 12.8 -12.2Q12.2 -10.8 10.6 -10.6L11 -8'
@@ -12580,48 +11416,41 @@
         };
         const kinOf = (o) => KIN[o.kin] || KIN.cow;
 
-        /** The dairy: a white barn with a roof bent twice, a loft full of hay and a little tower. k 1: about 42 wide, 38 high */
-        function dairy(b, x, y, k, R, lamp) {
-            const wall = [mix(G[0], P[0], 0.5), mix(G[1], P[1], 0.4), mix(G[2], P[2], 0.5)], lit = O[2], front = 'M-18 0V-15L-13.6 -25L0 -31.6L13.6 -25L18 -15V0Z'; b.shadow(x, y + 0.6, 24 * k, 0.36);
+        /** The dairy: a white barn with a roof bent twice. Whoever works here fits through its door. k 1: about 42 wide, 34 high */
+        function dairy(b, x, y, k, R) {
+            const wall = [mix(G[0], P[0], 0.5), mix(G[1], P[1], 0.4), mix(G[2], P[2], 0.5)], lit = O[2], front = 'M-18 0V-15L-13.6 -25L0 -31.6L13.6 -25L18 -15V0Z'; b.dot(x, y + 0.5, 20 * k, 'rgba(12,13,32,.36)', 2);
             b.on(x, y, k, () => {
-                b.rect(-3.4, -39, 6.8, 9, wall[1]); b.rect(0.6, -39, 2.8, 9, wall[2]); b.rect(-2, -37.6, 4, 4.6, lit, 0.4); b.rect(-0.25, -37.6, 0.5, 4.6, wall[2]);
-                    b.poly(R[1], [-5, -38.4], [0, -43.6], [5, -38.4]); b.poly(R[2], [0.4, -38.4], [0, -43.6], [5, -38.4]); b.dot(0, -44, 0.9, O[3]);
                 b.P(front, wall[0]); b.inside(front, () => { for (let i = 0; i < 9; i++) b.rect(-16 + i * 4, -34, 0.5, 34, wall[1]); b.poly(veil(wall[2], 0.55), [9, 2], [9, -40], [22, -40], [22, 2]);
                     b.P('M-21 -14L-15.4 -26.2L0 -34L15.4 -26.2L21 -14L18 -10L12.8 -21.6L0 -27.8L-12.8 -21.6L-18 -10Z', veil('#10122b', 0.16)); });
                 b.P('M-21.4 -12.6L-15.6 -26.4L0 -34.2L.6 -31L-13.2 -24.2L-18.6 -11.4Z', R[0]); b.P('M21.4 -12.6L15.6 -26.4L0 -34.2L-.6 -31L13.2 -24.2L18.6 -11.4Z', R[1]);
                     b.P('M19.8 -12L14.4 -25.2L0 -32.2L-.6 -31L13.2 -24.2L18.6 -11.4Z', R[2]);
-                // the loft, hay that hangs out of it, a beam with a pail on its rope
-                b.P('M-4.4 -16V-22Q-4.4 -26 0 -26Q4.4 -26 4.4 -22V-16Z', R[1]); b.P('M-3.4 -16.6V-21.8Q-3.4 -25 0 -25Q3.4 -25 3.4 -21.8V-16.6Z', lit); b.dot(-1, -17.2, 2.6, O[3], 2);
-                    b.dot(1.4, -17, 2.4, O[4], 1.7); for (const [X, l] of [[-3, 3], [-1.6, 4.4], [0.4, 3.4], [2.2, 4.6], [3.2, 2.8]]) b.line(X, -16.8, X - 0.4, -16.8 + l, 0.8, X % 2 ? O[3] : O[4]);
-                // the big door in two halves, the upper one open; windows; a sign with a drop of milk
-                b.rect(-7.6, -13, 15.2, 13, R[1], 0.6); b.rect(-6.6, -12, 13.2, 12, O[7]); b.rect(-6.6, -12, 13.2, 6, lit); b.rect(-6.6, -12, 13.2, 1.4, O[4]); b.rect(-6.6, -6, 6.2, 6, wall[0]);
-                    b.rect(0.4, -6, 6.2, 6, wall[1]); for (const X of [-6.6, 0.4]) { b.line(X + 0.5, -5.4, X + 5.7, -0.6, 0.9, R[0], 'butt'); b.line(X + 5.7, -5.4, X + 0.5, -0.6, 0.9, R[0], 'butt');
-                    b.rect(X, -6.2, 6.2, 0.9, R[0]); }
-                for (const X of [-15, 10.4]) { b.rect(X, -11.4, 4.8, 5.6, R[1], 0.4); b.rect(X + 0.7, -10.7, 3.4, 4.2, lit); b.rect(X + 2.2, -10.7, 0.4, 4.2, R[1]);
-                    b.rect(X + 0.7, -8.8, 3.4, 0.4, R[1]); }
+                // a round window under the gable, two small ones beside the door
+                b.dot(0, -23, 3, R[1]); b.dot(0, -23, 2.2, lit); b.rect(-0.25, -25.2, 0.5, 4.4, R[1]); b.rect(-2.2, -23.25, 4.4, 0.5, R[1]);
+                for (const X of [-15.4, 10.8]) { b.rect(X, -11.4, 4.6, 5.8, R[1], 0.4); b.rect(X + 0.7, -10.7, 3.2, 4.4, lit); b.rect(X + 2.1, -10.7, 0.4, 4.4, R[1]); b.rect(X + 0.7, -8.7, 3.2, 0.4, R[1]); }
+                // the big door in two halves, the upper one open
+                b.rect(-9, -18.6, 18, 18.6, R[1], 0.6); b.rect(-7.8, -17.4, 15.6, 17.4, lit); b.rect(-7.8, -17.4, 15.6, 1.6, O[4]); b.rect(-7.8, -8, 7.6, 8, wall[0]); b.rect(0.2, -8, 7.6, 8, wall[1]);
+                for (const X of [-7.8, 0.2]) { b.line(X + 0.7, -7, X + 6.9, -0.7, 1, R[0], 'butt'); b.line(X + 6.9, -7, X + 0.7, -0.7, 1, R[0], 'butt'); b.rect(X, -8.4, 7.6, 1.1, R[0]); }
             });
-            b.light(x - 0.2, y - 9 * k, 20 * k, lit, 0.4); b.light(x, y - 35.4 * k, 11 * k, lamp, 0.5); b.glow(x, y + 2, 16 * k, lit, 0.42, 5 * k); b.light(x, y - 21 * k, 10 * k, lit, 0.3);
+            b.light(x, y - 12 * k, 22 * k, lit, 0.42); b.glow(x, y + 2, 16 * k, lit, 0.42, 5 * k); b.light(x, y - 23 * k, 9 * k, lit, 0.3);
         }
-        /** The store of the dairy is a bottle, as high as a tree. Returns its mouth */
+        /** The store of the dairy is a bottle, as high as a tree, with a cap of foil on it */
         function bottle(b, x, y, k, R) {
-            const d = 'M-9 0Q-10 0 -10 -2V-22Q-10 -28 -5.6 -32Q-4.4 -33.6 -4.4 -38H4.4Q4.4 -33.6 5.6 -32Q10 -28 10 -22V-2Q10 0 9 0Z'; b.shadow(x, y + 0.5, 13 * k, 0.36);
+            const d = 'M-9 0Q-10 0 -10 -2V-22Q-10 -28 -5.6 -32Q-4.4 -33.6 -4.4 -38H4.4Q4.4 -33.6 5.6 -32Q10 -28 10 -22V-2Q10 0 9 0Z'; b.shadow(x, y + 0.3, 11.6 * k, 0.36);
             b.on(x, y, k, () => {
-                b.P(d, mix(P[2], P[4], 0.3)); b.inside(d, () => { b.rect(-11, -27, 22, 28, G[0]); b.dot(0, -27, 9.4, P[0], 1.6); b.rect(3.4, -27, 8, 28, P[1]); b.rect(7, -40, 4, 41, veil(P[4], 0.35));
-                    b.rect(-7.6, -24, 1.8, 20, '#ffffff', 0.9); b.rect(-7.4, -30, 1.4, 3, veil('#ffffff', 0.6), 0.7); b.rect(-1, -38, 2.2, 12, G[0], 1); b.rect(-11, -2, 22, 3, veil(P[4], 0.4)); });
-                b.rect(-5.4, -40, 10.8, 3, P[1], 1.2); b.rect(1.6, -40, 3.8, 3, P[2], 1.2); b.dot(0, -40, 4.4, P[5], 1.1); b.dot(0, -39.8, 3.2, G[0], 0.7);
+                b.P(d, mix(P[2], P[4], 0.3)); b.inside(d, () => { b.rect(-11, -28.6, 22, 30, G[0]); b.rect(3.4, -28.6, 8, 30, P[1]); b.rect(7, -40, 4, 41, veil(P[4], 0.35));
+                    b.rect(-7.8, -24, 1.8, 20, P[0], 0.9); b.rect(-6.8, -31.4, 1.4, 2, veil('#ffffff', 0.6), 0.7); b.rect(-11, -2, 22, 3, veil(P[4], 0.4)); });
+                b.solid('M-5.4 -36.6V-39.6Q-5.2 -41.4 -3 -41.6H3Q5.2 -41.4 5.4 -39.6V-36.6Z', R[0], 'M1.6 -42H6V-36H1.6Z', R[1]); b.rect(-5.8, -37.2, 11.6, 1.4, R[1], 0.7);
                 b.rect(-6.2, -18, 12.4, 10.4, R[1], 1.4); b.rect(-5.4, -17.2, 10.8, 8.8, R[0], 1);
                     b.P('M-3.2 -14.6Q-4.8 -15.4 -5 -14.2Q-4.4 -13 -3 -13.4Q-3 -10.4 0 -9.6Q3 -10.4 3 -13.4Q4.4 -13 5 -14.2Q4.8 -15.4 3.2 -14.6Q2.6 -16.4 0 -16.4Q-2.6 -16.4 -3.2 -14.6Z', G[0]);
                     b.dot(-1.3, -13.8, 0.5, HUE.night[8]); b.dot(1.3, -13.8, 0.5, HUE.night[8]); b.dot(0, -11.6, 1.9, S[1], 1.1);
-                for (let i = 0; i < 6; i++) b.rect(10, -5 - i * 4.4, 2.6, 0.7, O[7]); b.rect(12, -30, 0.9, 30, O[7]); b.rect(9.6, -30, 0.8, 30, O[8]);
             });
-            return [x, y - 40 * k];
         }
         /** A churn of milk */
-        const churn = (b, x, y, k, open) => { b.shadow(x, y, 5 * k); b.on(x, y, k,
+        const churn = (b, x, y, k) => { b.shadow(x, y, 5 * k); b.on(x, y, k,
             () => { b.solid('M-4 0V-8Q-4 -10 -2.4 -11.4V-13H2.4V-11.4Q4 -10 4 -8V0Z', P[1], [['M1.2 1V-14H5V1Z', P[2]], ['M2.8 1V-14H5V1Z', P[3]]]); b.rect(-4.2, -3.4, 8.4, 0.8, P[3]);
-            b.rect(-3.2, -9, 1, 5, G[0], 0.5); if (open) { b.dot(0, -13, 2.5, P[4], 0.8); b.dot(0, -12.9, 1.9, G[0], 0.5); } else { b.rect(-3.2, -14.4, 6.4, 1.8, P[0], 0.7);
-            b.rect(0.6, -14.4, 2.6, 1.8, P[2], 0.7); b.rect(-0.9, -15.6, 1.8, 1.4, P[2], 0.5); } for (const s of [-1, 1]) b.curve([[s * 2.8, -11.4], [s * 5, -11], [s * 4.2, -8.4]], 0.7, P[3]); }); };
-        const bale = (b, x, y, k) => { b.shadow(x, y, 9 * k); b.on(x, y, k, () => { b.rect(-8, -8, 16, 8, O[3], 1); b.rect(3, -8, 5, 8, O[4], 1); b.rect(-8, -8, 16, 1.6, O[2], 0.8);
+            b.rect(-3.2, -9, 1, 5, G[0], 0.5); b.rect(-3.2, -14.4, 6.4, 1.8, P[0], 0.7);
+            b.rect(0.6, -14.4, 2.6, 1.8, P[2], 0.7); b.rect(-0.9, -15.6, 1.8, 1.4, P[2], 0.5); for (const s of [-1, 1]) b.curve([[s * 2.8, -11.4], [s * 5, -11], [s * 4.2, -8.4]], 0.7, P[3]); }); };
+        const bale = (b, x, y, k, up) => { if (!up) b.shadow(x, y, 9 * k); b.on(x, y, k, () => { b.rect(-8, -8, 16, 8, O[3], 1); b.rect(3, -8, 5, 8, O[4], 1); b.rect(-8, -8, 16, 1.6, O[2], 0.8);
             for (const X of [-4.6, 2]) b.rect(X, -8, 0.9, 8, O[6]); for (const [X, Y] of [[-7, -4], [-2.6, -5], [-1, -2.4], [4.4, -5], [4, -2]]) b.rect(X, Y, 2.2, 0.5, O[5], 0.2);
             for (const [X, a] of [[-8, -2.4], [8, -3], [-7.6, -6]]) b.line(X, a, X * 1.16, a - 1, 0.5, O[2]); }); };
         /** A calf asleep in the grass, with the spots of its mother */
@@ -12656,14 +11485,12 @@
                             c.lineTo(cx + Math.cos(a) * rx * q * 1.01, cy - 0.7 + Math.sin(a) * ry * q * 0.96); } c.fill(); };
                         ring(0.935, T[2]); ring(0.92, T[1]); b.inside((q) => q.ellipse(cx, cy - 0.7, rx * 0.91, ry * 0.88, 0, 0, TAU), () => { b.dot(X(-0.2), Y(-0.4), X(0.7), veil(T[0], 0.4), 6);
                             b.dot(X(-0.28), Y(-0.5), X(0.44), veil(T[0], 0.35), 3.8); b.glow(X(0.6), Y(0), X(0.5), P[1], 0.16, 8);
-                            for (let i = 0; i < 12; i++) b.dot(X(d() * 1.6 - 0.8), Y(d() * 1.6 - 0.8), 3 + d() * 5, veil(T[2], 0.22), 0.8 + d());
-                            for (let i = 0; i < 90; i++) { const x = d() * 1.84 - 0.92, z = d() * 1.7 - 0.9, [px, py] = b.at(x, z), k = 0.2 + (z + 1) * 0.12;
-                            b.tuft(px, py, k, i % 3 ? [mix(T[1], T[0], 0.34), mix(T[1], T[0], 0.2)] : [mix(T[1], T[2], 0.5), mix(T[1], T[2], 0.4)], 3); } });
+                            for (let i = 0; i < 6; i++) b.dot(X(d() * 1.6 - 0.8), Y(d() * 1.6 - 0.8), 4 + d() * 6, veil(T[2], 0.2), 0.8 + d()); });
                     }
                 });
-                b.crumbs(6, [dust[0], dust[1], dust[2], dust[3]], 315);
+                b.crumbs(3, [dust[0], dust[1], dust[2], dust[3]], 315);
                 // craters in the side of the moon, their lower edge in the light
-                for (const [x, h, r] of [[-0.62, 7, 3.4], [-0.46, 12, 2], [-0.12, 9, 4.6], [0.3, 8, 2.6], [0.5, 10, 3.8], [0.74, 5, 2.2], [-0.8, 4, 1.8], [0.14, 14, 1.7]]) {
+                for (const [x, h, r] of [[-0.62, 7, 3.4], [-0.12, 9, 4.6], [0.5, 10, 3.8], [0.3, 13, 1.8]]) {
                     const [px, py] = b.at(x, Math.sqrt(1 - x * x)); b.dot(px + 0.3, py + h + 0.5, r, dust[1], r * 0.72); b.dot(px, py + h, r, dust[3], r * 0.72);
                     b.dot(px + r * 0.14, py + h + r * 0.1, r * 0.72, dust[4], r * 0.5); }
                 // behind everything: what the noble cows bring with them
@@ -12675,48 +11502,19 @@
                     g.addColorStop(1, veil(O[1], a)); for (const q of [1, 0.88, 0.75, 0.6, 0.42]) { c.fillStyle = g; c.globalAlpha = 0.3; c.beginPath(); c.moveTo(X(x) - w * 0.3 * q + 10, 4);
                     c.lineTo(X(x) + w * 0.3 * q + 10, 4); c.lineTo(X(x) + w * 0.6 * q, Y(-0.5)); c.lineTo(X(x) - w * 0.6 * q, Y(-0.5)); c.fill();
                     b.dot(X(x), Y(-0.5), w * 0.62 * q, veil(O[1], a), 2.2 * q); } c.globalAlpha = 1; } }
-                if (K.grow === 'stars' && roomy) { const ax = 24, ay = Y(-0.7), R = 55, H = 42; c.strokeStyle = O[3]; c.lineWidth = 0.7; c.beginPath(); c.ellipse(ax, ay, R, H, 0, Math.PI, TAU);
-                    c.stroke(); for (let i = 1; i < 10; i++) { const a = Math.PI * (1 + i / 10), px = ax + Math.cos(a) * R, py = ay + Math.sin(a) * H, f = (i - 5) / 4.4; b.glow(px, py, 7, O[2], 0.4);
-                    b.dot(px, py, 2.4, O[3]); if (f) b.inside((q) => q.arc(px, py, 2.05, 0, TAU), () => b.dot(px - Math.sign(f) * (3.7 - Math.abs(f) * 2.4), py, 2.3, P[8])); } }
                 // the far fence, the bottle, the dairy
                 const rail = (x0, z0, x1, z1) => { const [a, p] = b.at(x0, z0), [e, q] = b.at(x1, z1), n = Math.round(Math.hypot(e - a, q - p) / 9);
                     for (const h of [2.8, 6]) b.line(a, p - h, e, q - h, 1.2, O[7], 'butt'); for (let i = 0; i <= n; i++) { const x = lerp(a, e, i / n), y = lerp(p, q, i / n), h = 7.4 + (i % 2) * 0.8;
                     b.rect(x - 0.9, y - h, 1.8, h, O[6], 0.4); b.rect(x + 0.2, y - h, 0.7, h, O[8], 0.3); } };
                 rail(-0.3, -0.84, 0.1, -0.88); rail(0.1, -0.88, 0.5, -0.76); rail(0.5, -0.76, 0.88, -0.34);
-                const mouth = bottle(b, X(-0.86), Y(-0.24), 0.98 * s, K.roof); dairy(b, X(-0.54), Y(-0.8), 0.86 * s, K.roof, K.lamp); /* far off at the edge of the meadow */
-                // the Milky Way comes down from the right in a long bow and runs into the bottle
-                const [mx, my] = mouth, way = (t) => { const p = [[mx, my], [mx + 2, my - 11], [mx + 34, 4], [X(0.24), 12], [X(1.02), 9]], n = p.length - 1; let q = p;
-                    for (let r = n; r > 0; r--) q = q.slice(0, r).map((v, i) => [lerp(v[0], q[i + 1][0], t), lerp(v[1], q[i + 1][1], t)]); return q[0]; }, d = b.dice(77);
-                for (let i = 0; i < 40; i++) { const t = i / 39, [x, y] = way(t), r = 2.4 + t * 6, a = 0.62 * (1 - Math.pow(t, 4)); b.glow(x, y, r * 1.7, i % 3 ? P[0] : K.lamp, a * 0.62, r * 1.1); }
-                const L = [], M = []; for (let i = 0; i <= 26; i++) { const t = i / 26 * 0.84, [x, y] = way(t), [u, v] = way(t + 0.01), l = Math.hypot(u - x, v - y) || 1,
-                    w = (1.3 + t * 2.6) * (1 - Math.pow(t / 0.84, 3) * 0.9); L.push([x - ((v - y) / l) * w, y + ((u - x) / l) * w]); M.unshift([x + ((v - y) / l) * w, y - ((u - x) / l) * w]); }
-                const g = c.createLinearGradient(mx, 0, way(0.84)[0], 0); g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, veil('#ffffff', 0.72)); g.addColorStop(0.65, veil('#ffffff', 0.26));
-                    g.addColorStop(1, veil('#ffffff', 0)); b.poly(g, ...L, ...M);
-                for (let i = 0; i < 210; i++) { const t = Math.pow(d(), 0.8), [x, y] = way(t), w = 1.5 + t * 6;
-                    b.dot(x + (d() - 0.5) * w * 1.6, y + (d() + d() - 1) * w, 0.14 + d() * 0.36, veil(i % 6 ? '#ffffff' : K.lamp, (0.5 + d() * 0.5) * (1 - t * 0.6)));
-                    } for (const [t, r] of [[0.12, 1.5], [0.3, 1.2], [0.46, 1.7], [0.66, 1.3], [0.84, 1.6]]) { const [x, y] = way(t); b.spark(x, y + (r - 1.4) * 5, r * 1.3, '#ffffff', 0.95); }
-                b.glow(mx, my, 9, '#ffffff', 0.6); b.marks.world = [X(0.8), 25]; b.marks.way = Array.from({ length: 41 }, (_, i) => way(i / 40));
-                b.fairy([[X(-0.54) + 17 * s, Y(-0.8) - 13 * s], [X(0.1), Y(-0.88) - 9], [X(0.88), Y(-0.34) - 9]], 4, [K.lamp, O[1], K.lamp, K.blooms[1]], 9);
-                // the right side: hay with a fork in it, the calf asleep, the trough
-                const hx = X(0.84), hy = Y(roomy ? -0.02 : -0.14); bale(b, hx + 8 * s, hy - 1, 0.92 * s); bale(b, hx - 7 * s, hy, 0.92 * s); bale(b, hx + 1 * s, hy - 7.4 * s, 0.88 * s);
-                    if (roomy) b.line(hx + 12 * s, hy - 6 * s, hx + 17 * s, hy - 24 * s, 0.9, O[6]);
-                    if (roomy) b.on(hx + 17 * s, hy - 24 * s, s, () => { b.curve([[-2, -5], [-2, -0.4], [0, 0], [2, -0.4], [2, -5]], 0.6, G[3]); b.line(0, 0, 0, -5, 0.6, G[3]); }, { rot: 0.27 });
-                    b.lantern(hx - 1 * s, hy - 14.6 * s, 0.64 * s, { col: K.lamp });
-                const tx = X(roomy ? 0.62 : 0.68), ty = Y(0.52); b.shadow(tx, ty + 0.4, 10 * s);
-                    b.on(tx, ty, s, () => { b.rect(-7.6, -2, 2, 2.4, O[8]); b.rect(6, -2, 2, 2.4, O[8]); b.solid('M-10 -7H10L8.6 -.8H-8.6Z', O[6], 'M3 -8H12V1H2Z', O[7]);
-                    b.rect(-10.6, -7.8, 21.2, 1.7, O[5], 0.6); b.dot(0, -7.4, 9, B[4], 0.8); b.dot(-2, -7.5, 5, B[2], 0.4); b.rect(-9, -4.4, 17.6, 0.5, O[8]); });
-                if (roomy) calf(b, X(0.8), Y(0.36), 0.78, K.patch); else calf(b, X(0.85), Y(0.3), 0.64, K.patch);
-                // the left side: churns before the door, a stool, a cat's bowl of milk
-                churn(b, X(-0.78), Y(0.06), 1.12 * s); churn(b, X(-0.68), Y(0.2), 1.1 * s, true); churn(b, X(-0.87), Y(0.24), 1 * s); const cy0 = Y(0.5), sx = X(-0.63); b.shadow(sx, cy0, 4);
-                    b.rect(sx - 3, cy0 - 4.4, 1, 4.6, O[8]); b.rect(sx + 2, cy0 - 4.4, 1, 4.6, O[8]); b.rect(sx - 0.5, cy0 - 4, 1, 4.8, O[7]); b.dot(sx, cy0 - 4.6, 4.2, O[7], 1.4);
-                    b.dot(sx, cy0 - 5.2, 4.2, O[5], 1.3); b.icon('items', { cow: 'milk', unicow: 'rainbow_milk', eternal_holy_cow: 'holy_milk' }[b.kin] || String(b.kin || 'cow').replace('_cow',
-                    '_milk'), sx, cy0 - 8.4, 7);
-                b.lantern(X(-0.5), Y(0.62), 0.66, { col: K.lamp }); const wx = X(-0.42), wy = Y(0.68); b.dot(wx, wy + 0.3, 3, veil('#10122b', 0.3), 1);
-                    b.P('M-2.8 -1.6H2.8L2 0H-2Z', K.roof[0], wx, wy); b.dot(wx, wy - 1.6, 2.8, G[0], 0.7);
+                if (b.full) bottle(b, X(-0.87), Y(-0.2), 0.96 * s, K.roof); dairy(b, X(roomy ? -0.49 : -0.46), Y(-0.7), 1.15, K.roof); b.marks.world = [X(0.8), 25];
+                // the right side: three bales of hay, one on two, with a lantern on top; the calf asleep before them
+                const hx = X(0.84), hy = Y(roomy ? -0.02 : -0.14); bale(b, hx + 7.6 * s, hy, 0.92 * s); bale(b, hx - 7.6 * s, hy, 0.92 * s); bale(b, hx, hy - 7.3 * s, 0.92 * s, true);
+                b.lantern(hx, hy - 14.6 * s, 0.7 * s, { col: K.lamp });
+                if (b.full) { calf(b, X(roomy ? 0.66 : 0.74), Y(roomy ? 0.46 : 0.42), roomy ? 0.84 : 0.7, K.patch); churn(b, X(-0.76), Y(0.06), 1.12 * s); churn(b, X(-0.665), Y(0.2), 1.12 * s); }
                 // what stands about in the grass
-                const spots = [[-0.93, 0.02, 1], [-0.76, 0.52, 0.8], [0.5, 0.78, 0.8], [0.965, 0, 0.7], [0.32, 0.84, 0.62], [-0.18, 0.88, 0.62], [0.74, 0.62, 0.7], [-0.9, 0.34, 0.8]];
+                const spots = b.full ? [[-0.53, 0.74, 1.15], [0.4, 0.82, 0.95]] : [];
                 spots.forEach(([x, z, k], i) => {
-                    if (!roomy && i === 6) return; // there the calf lies on a phone
                     const [px, py] = b.at(x, z), col = K.blooms[i % K.blooms.length], q = k * (0.5 + 0.5 * s); b.tuft(px + 3, py, q, [leaves[0], leaves[1]]);
                         b.tuft(px - 4, py + 0.4, q * 0.8, [leaves[1], leaves[0]], 4);
                     if (K.grow === 'shroom') b.shroom(px, py + 0.4, q * (i % 2 ? 0.6 : 1), i % 3 ? [V[2], V[4]] : [S[2], V[4]], true);
@@ -12726,28 +11524,22 @@
                     else if (K.grow === 'ember') b.crystal(px, py + 0.4, q * (i % 2 ? 0.3 : 0.48), [S[1], S[3], S[5]], { glow: 0.5 });
                     else if (K.grow === 'stars') { b.glow(px, py - 6 * q, 9, O[2], 0.5); b.line(px, py, px, py - 6 * q, 0.6, O[6]); b.spark(px, py - 7.4 * q, 3.6 * q, O[0]);
                         b.spark(px, py - 7.4 * q, 2 * q, '#ffffff'); }
-                    else if (K.grow === 'light') { b.rect(px - 0.9 * q, py - 5.4 * q, 1.8 * q, 5.4 * q, G[0], 0.4); b.rect(px + 0.2 * q, py - 5.4 * q, 0.7 * q, 5.4 * q, O[1], 0.3);
-                        b.dot(px, py - 7.2 * q, 0.9 * q, O[2], 1.5 * q); b.glow(px, py - 7 * q, 9 * q, O[2], 0.6); }
                     b.flower(px + 5.4 * q, py + 0.6, 0.86 * q + 0.1, col); b.flower(px - 5 * q, py - 0.4, 0.7 * q + 0.1, K.blooms[(i + 1) % K.blooms.length]);
-                        if (K.grow === 'rainbow' || K.grow === 'daisy') b.flower(px + 0.6, py + 0.3, 1.1 * q, K.blooms[(i + 2) % K.blooms.length]);
+                        if (K.grow === 'rainbow' || K.grow === 'daisy' || K.grow === 'light') b.flower(px + 0.6, py + 0.3, 1.1 * q, K.blooms[(i + 2) % K.blooms.length]);
                 });
             },
             live(c, t, q, b, m) {
-                const w = b.marks.way, K = kinOf(b); if (w) for (let i = 0; i < 12; i++) { const f = 1 - ((t * 0.00005 + m.spread(i, 0, 1)) % 1), j = Math.min(39, Math.floor(f * 40)), g = f * 40 - j,
-                    p = w[j], n = w[j + 1]; c.globalAlpha = Math.min(1, (1 - f) * 2.4) * 0.95;
-                    m.stamp(c, i % 3 ? m.S.dot : m.S.star, lerp(p[0], n[0], g), lerp(p[1], n[1], g) + Math.sin(i * 2.4) * f * 6, i % 3 ? 0.46 : 1.5, 0, i % 4 ? '#ffffff' : K.lamp);
-                    } // stars run down the Milky Way
-                const o = b.marks.world, f = ((t + 9000) % 16000) / 2600; if (o && f < 1) { c.globalAlpha = Math.min(1, Math.sin(f * Math.PI) * 4); c.save();
+                const K = kinOf(b);
+                const o = b.marks.world, f = ((t + 9000) % 12000) / 2600; if (o && f < 1) { c.globalAlpha = Math.min(1, Math.sin(f * Math.PI) * 4); c.save();
                     c.translate(o[0] - 24 + f * 48, o[1] + 5 - Math.sin(f * Math.PI) * 18.6); c.rotate(-0.6 + f * 1.2); c.scale(0.62, 0.62); c.fillStyle = G[0]; c.fill(COW); c.fillStyle = K.patch[0];
                     c.fill(COW2); c.fillStyle = O[3]; c.fill(COW3); c.fillStyle = S[1]; c.fill(COW4); c.fillStyle = HUE.night[8]; c.fillRect(6.6, -10.4, 0.7, 1); c.fillRect(9.2, -10.4, 0.7, 1);
                     c.restore(); } // and now and then a cow jumps over the world
-                for (let i = 0; i < 7; i++) { c.globalAlpha = Math.pow(Math.max(0, Math.sin(t * 0.0011 + i * 1.7)), 2) * 0.85;
-                    m.stamp(c, K.grow === 'stars' ? m.S.star : m.S.dot, m.spread(i * 3, -0.95, 0.95) * b.rx + Math.sin(t * 0.0004 + i) * 5,
-                    48 + m.spread(i, -14, 12) - (K.grow === 'ember' ? ((t * 0.002 + i * 7) % 18) - 6 : Math.sin(t * 0.0006 + i * 2) * 3), K.grow === 'stars' ? 1.7 : 0.5, 0, K.lamp); } m.clear(c);
+                // two or three fireflies round the lantern on the hay
+                if (b.full) for (let i = 0; i < 3; i++) { c.globalAlpha = Math.pow(Math.max(0, Math.sin(t * 0.0011 + i * 1.7)), 2) * 0.85;
+                    m.stamp(c, m.S.dot, b.rx * 0.84 + Math.sin(t * 0.0004 + i * 2.1) * 13, 41 + i * 2 + Math.sin(t * 0.0007 + i) * 3, 0.5, 0, K.lamp); } m.clear(c);
             }
         });
     }
-
     // ───────────────────────── tailoring: the sewing cabin on board the rocket ─────────────────────────
     Slices.add('tailoring', {
         room: true,
@@ -12757,88 +11549,99 @@
         paint(b) {
             const { L, roof } = b, roomy = L > 84, wood = [HUE.orange[6], HUE.orange[7], HUE.orange[8]];
             b.ship({
-                wall: [mix(HUE.burble[5], HUE.scarlet[5], 0.18), mix(HUE.burble[5], HUE.night[3], 0.2)], panel: HUE.burble[6],
+                wall: [mix(HUE.burble[5], HUE.scarlet[5], 0.18), mix(HUE.burble[5], HUE.night[3], 0.2)], panel: HUE.burble[6], ribs: false,
                 floor: [mix(HUE.orange[6], HUE.scarlet[5], 0.3), mix(HUE.orange[7], HUE.burble[6], 0.35), mix(HUE.orange[8], HUE.burble[7], 0.4)],
                 trim: [HUE.scarlet[2], HUE.scarlet[3], HUE.scarlet[5]], paint() {
-                // one wide window in three panes: the Milky Way goes by behind the table
-                const cx = roomy ? -13 : 0, cw = roomy ? 73 : 52;
+                // one wide window: the Milky Way goes by behind the table
+                const cx = roomy ? -13 : -4, cw = roomy ? 73 : 46;
                 b.port(cx, 25.6, 11.8, { w: cw * 2 - 6, r: 8, frame: wood, bars: roomy ? 4 : 3 });
-                // curtains beside it
-                b.rect(cx - cw - 3, 11.8, cw * 2 + 6, 1.4, wood[0], 0.7);
+                // curtains beside it, on a rod with a knob at each end
+                b.rect(cx - cw - 4, 11.8, cw * 2 + 8, 1.4, wood[0], 0.7);
                 for (const s of [-1, 1]) {
+                    b.dot(cx + s * (cw + 4), 12.5, 1.3, HUE.orange[2]);
                     b.solid(
-                        'M0 0H9Q8.4 9 5 15Q8 20 7 27H0Z', HUE.scarlet[3], 'M5 0H9Q8.4 9 5 15Q8 20 7 27H4.4Q5 9 5 0Z', HUE.scarlet[4],
-                        cx + s * (cw + 2.4), 12, 1, { flip: s > 0 }
+                        'M0 0H10Q9.6 9 5.6 15Q8.4 21 8 28H0Z', HUE.scarlet[3], [['M5.4 0H10Q9.6 9 5.6 15Q8.4 21 8 28H5Q5.4 20 3.4 15Q5.6 9 5.4 0Z', HUE.scarlet[4]], ['M0 14H7V16H0Z', HUE.orange[2]]], '',
+                        cx + s * (cw + 2.6), 12.8, 1, { flip: s > 0 }
                     );
-                    b.rect(cx + s * (cw - 1.8) - 2.4, 26, 4.8, 1.4, HUE.orange[2], 0.6);
                 }
-                // shelves with rolls of cloth below the round pane
-                const sx = -L * 0.68, sw = roomy ? 38 : 26, roll = (x, y, col) => { b.rect(x, y - 5, sw * 0.42, 5, col, 2.4); b.rect(x, y - 2.2, sw * 0.42, 2.2, veil('#0b0d20', 0.2), 1.1); b.dot(x + 2.4, y - 2.5, 2.4, shade(col, -0.3)); b.dot(x + 2.4, y - 2.5, 1.2, HUE.burble[0]); };
-                b.rect(sx - sw / 2, 41, sw, 14.6, HUE.orange[8], 1);
-                b.rect(sx - sw / 2 + 1.2, 42.2, sw - 2.4, 12.4, '#2f1c33');
-                roll(sx - sw * 0.45, 48, HUE.scarlet[3]);
-                roll(sx + sw * 0.03, 48, HUE.ocean[3]);
-                roll(sx - sw * 0.45, 54.4, HUE.orange[3]);
-                roll(sx + sw * 0.03, 54.4, HUE.jade[4]);
-                b.rect(sx - sw / 2, 48, sw, 1.1, wood[1]);
-                b.rect(sx - sw / 2 - 1, 40, sw + 2, 1.7, wood[0], 0.4);
-                b.potted(sx + sw * 0.34, 40.2, 0.62, 'fern'); b.books(sx - sw * 0.44, 40.2, roomy ? 5 : 3, 0.8, 4, 8);
-                // the doll with the coat, spools on the wall
-                if (roomy) {
-                    const x = L * 0.82, y = 60;
-                    b.shadow(x, y + 1, 7);
-                    b.rect(x - 0.7, y - 17, 1.4, 17, wood[2]);
-                    b.poly(wood[2], [x - 5.4, y + 0.6], [x, y - 3], [x + 5.4, y + 0.6]);
-                    b.solid(
-                        'M-7 -20Q-9 -8 -8.4 2H8.4Q9 -8 7 -20Q4 -23 2 -23H-2Q-4 -23 -7 -20Z', HUE.jade[4], 'M2 -24H12V4H1.4Q3 -10 2 -24Z', HUE.jade[5],
-                        x, y - 14, 1
-                    );
-                    b.poly(HUE.orange[1], [x - 2.4, y - 37], [x, y - 29], [x + 2.4, y - 37]);
-                    b.line(x, y - 29, x, y - 12, 0.6, HUE.jade[7]);
-                    for (const q of [-25, -20, -15]) b.dot(x + 1.8, y + q, 0.8, HUE.orange[2]);
-                    b.rect(x - 2, y - 40, 4, 3.6, HUE.orange[1], 1.6);
-                    b.dot(x, y - 41, 2.2, wood[0]);
+                // cloth on a low rack: we look at the ends of the rolls, which lie side by side on two boards
+                const n = roomy ? 6 : 4, r = 2.9, sw = n * r * 2 + 2.6, sx = roomy ? -70 : -44, x0 = sx - sw / 2, foot = 57;
+                const cols = [HUE.scarlet[3], HUE.orange[3], HUE.jade[4], HUE.ocean[3], HUE.burble[2], HUE.scarlet[2], HUE.orange[2]];
+                b.dot(sx, foot + 0.2, sw / 2 + 2, 'rgba(12,13,32,.4)', 2.2); b.rect(x0, 41, sw, foot - 41, wood[2], 0.8); b.rect(x0 + 1.3, 42.4, sw - 2.6, foot - 44, '#2f1c33');
+                for (const [j, y] of [49, 56].entries()) {
+                    for (let i = 0; i < n; i++) {
+                        const x = x0 + 1.3 + r * (i * 2 + 1), col = cols[(i * 2 + j * 3) % 7];
+                        b.dot(x, y - r, r, col);
+                        rolled(b, x, y - r, r, col);
+                    }
+                    b.rect(x0, y, sw, 1.2, wood[1]);
                 }
-                const px = roomy ? L * 0.6 : L * 0.84;
-                if (roomy) {
-                    b.shelf(px + 2, 37, 17, wood);
-                    [HUE.scarlet[2], HUE.orange[2], HUE.ocean[2], HUE.jade[2]].forEach((col, i) => {
-                        const x = px + 3.6 + i * 3.8;
-                        b.rect(x, 32.6, 3, 4.4, col, 0.4);
-                        b.rect(x + 1.9, 32.6, 1.1, 4.4, veil('#0b0d20', 0.2));
-                        b.rect(x - 0.3, 31.9, 3.6, 1, HUE.orange[1], 0.3);
-                        b.rect(x - 0.3, 36.3, 3.6, 0.9, HUE.orange[1], 0.3);
+                b.rect(x0 - 1, 40, sw + 2, 1.8, wood[0], 0.4);
+                b.potted(sx + (roomy ? 8 : -5), 40.2, 0.7, 'fern');
+                // the doll with the coat that is nearly done
+                {
+                    const x = roomy ? L * 0.8 : 54, y = roomy ? 60 : 58, k = roomy ? 1 : 0.9;
+                    b.shadow(x, y + 0.6, 7 * k);
+                    b.on(x, y, k, () => {
+                        b.rect(-0.8, -14, 1.6, 13, wood[2]);
+                        b.P('M-5.4 .6Q-5 -1.2 -1 -2.4H1Q5 -1.2 5.4 .6Q0 2 -5.4 .6Z', wood[2]);
+                        b.P('M-6.4 -34Q-10.4 -31 -11 -18Q-9.4 -16.8 -7 -17.4Z', HUE.jade[4]); b.P('M6.4 -34Q10.4 -31 11 -18Q9.4 -16.8 7 -17.4Z', HUE.jade[6]);
+                        b.solid('M-7 -34Q-8.4 -22 -8.4 -12H8.4Q8.4 -22 7 -34Q4 -37 2 -37H-2Q-4 -37 -7 -34Z', HUE.jade[4], 'M1.6 -38H12V-10H1.2Q2.6 -24 1.6 -38Z', HUE.jade[5]);
+                        b.poly(HUE.orange[1], [-2.6, -37], [0, -29], [2.6, -37]); b.line(0, -29, 0, -12.4, 0.6, HUE.jade[7]);
+                        for (const q of [-25, -20.4, -15.8]) b.dot(1.9, q, 0.8, HUE.orange[2]);
+                        b.rect(-1.6, -40, 3.2, 3.6, HUE.orange[1], 0.8); b.dot(0, -40.6, 2.2, wood[0]);
                     });
                 }
-                // a soft floor, a basket of wool, a cushion for whoever visits
-                b.rug(4, 65, roomy ? 62 : 48, [HUE.scarlet[4], HUE.orange[2], HUE.scarlet[3], HUE.scarlet[4], HUE.burble[3]], 0.115); b.glow(4, 62, 60, HUE.orange[2], 0.2, 12);
-                const wx = -L * (roomy ? 0.5 : 0.8), wy = 67;
-                b.shadow(wx, wy, 7);
-                for (const [x, y, r, col] of [[-3, -6.6, 3.4, HUE.scarlet[2]], [2.8, -6.8, 3.5, HUE.jade[3]], [0, -9, 3.2, HUE.orange[2]]]) {
-                    b.dot(wx + x, wy + y, r, col);
-                    for (const q of [-0.5, 0, 0.5])
-                        b.curve([
-                            [wx + x - r * 0.8, wy + y + q * r], [wx + x, wy + y + q * r - r * 0.5], [wx + x + r * 0.8, wy + y + q * r]
-                        ], 0.4, shade(col, -0.22));
+                // a soft floor
+                b.rug(4, 65, roomy ? 54 : 44, [HUE.scarlet[4], HUE.orange[2], HUE.scarlet[3], HUE.scarlet[4], HUE.burble[3]], 0.125);
+                b.glow(4, 62, 60, HUE.orange[2], 0.2, 12);
+                if (b.full) {
+                    // a basket of wool
+                    const wx = roomy ? -56 : -50, wy = 66;
+                    b.shadow(wx, wy, 7);
+                    for (const [x, y, q, col] of [[-3, -6.6, 3.4, HUE.scarlet[2]], [2.8, -6.8, 3.5, HUE.jade[3]], [0, -9, 3.2, HUE.orange[2]]]) {
+                        b.dot(wx + x, wy + y, q, col);
+                        for (const u of [-0.5, 0, 0.5])
+                            b.curve([
+                                [wx + x - q * 0.8, wy + y + u * q], [wx + x, wy + y + u * q - q * 0.5], [wx + x + q * 0.8, wy + y + u * q]
+                            ], 0.4, shade(col, -0.22));
+                    }
+                    b.solid('M-7.4 -5.6H7.4L5.6 0H-5.6Z', HUE.orange[5], 'M1 -6H8V1H.6Z', HUE.orange[6], wx, wy, 1);
+                    b.rect(wx - 8, wy - 6.4, 16, 1.7, HUE.orange[4], 0.7);
+                    // a round stool, upholstered, for whoever visits
+                    if (roomy) {
+                        const x = L * 0.62, y = 67;
+                        b.shadow(x, y + 0.4, 9);
+                        b.solid('M-8 -6Q-9.2 -2.4 -7.4 -.4Q0 2 7.4 -.4Q9.2 -2.4 8 -6Z', HUE.burble[3], [['M2.4 -7Q3.6 -2 2.4 3H10V-7Z', HUE.burble[4]], ['M-9 -1.6Q0 1.2 9 -1.6V3H-9Z', HUE.burble[5]]], '', x, y, 1);
+                        b.dot(x, y - 6, 8, HUE.burble[2], 1.9); b.dot(x, y - 6, 1, HUE.burble[4], 0.45);
+                    }
+                    // little lamps along the rod
+                    const at = [0, 1, 2, 3].map((i) => [cx - cw + 8 + ((cw * 2 - 16) * i) / 3, 13]);
+                    b.fairy(at, 4, undefined, 9);
+                    for (const [x, y] of at) b.dot(x, y, 0.7, HUE.orange[2]);
                 }
-                b.solid('M-7.4 -5.6H7.4L5.6 0H-5.6Z', HUE.orange[5], 'M1 -6H8V1H.6Z', HUE.orange[6], wx, wy, 1);
-                b.rect(wx - 8, wy - 6.4, 16, 1.7, HUE.orange[4], 0.7);
-                if (roomy) { b.dot(L * 0.62, 66, 8.6, HUE.burble[3], 3.4); b.dot(L * 0.62, 65, 8.2, HUE.burble[2], 2.9); b.dot(L * 0.62, 65, 1, HUE.burble[4], 0.6); }
-                // light: a lamp over the table and a string of little ones
-                b.fairy([[-L + 2, roof + 3], [-L * 0.42, roof + 1], [L * 0.1, roof + 1], [L * 0.6, roof + 1], [L - 3, roof + 3]], 4.4);
-                b.line(b.it - 3, roof, b.it - 3, roof + 5, 0.6, HUE.night[0]);
-                b.solid('M-7 5Q-6 -1 0 -1Q6 -1 7 5Z', HUE.orange[2], 'M1 -2H8V6H2Z', HUE.orange[4], b.it - 3, roof + 6, 1);
-                b.light(b.it - 3, roof + 12, 30, HUE.orange[2], 0.36);
-                b.dot(b.it - 3, roof + 11.2, 2.4, HUE.orange[0], 1.3);
+                // the lamp over the table
+                const lx = b.it - 3;
+                b.rect(lx - 2, roof + 0.4, 4, 1.2, wood[1], 0.4);
+                b.line(lx, roof + 1, lx, roof + 6, 0.6, HUE.night[0]);
+                b.dot(lx, roof + 11.2, 2.4, HUE.orange[0], 1.5);
+                b.solid('M-7 5Q-6 -1 0 -1Q6 -1 7 5Z', HUE.orange[2], 'M1 -2H8V6H2Z', HUE.orange[4], lx, roof + 6, 1);
+                b.light(lx, roof + 12, 30, HUE.orange[2], 0.36);
             } });
             b.frameRoom();
+            /** The end of a roll of cloth: how it is wound, and the core of card */
+            function rolled(q, x, y, r, col) {
+                q.inside((p) => p.arc(x, y, r, 0, TAU), () => q.dot(x + r * 0.7, y + r * 0.5, r, shade(col, -0.16)));
+                q.dot(x, y, r * 0.7, shade(col, -0.3)); q.dot(x, y, r * 0.56, col); q.dot(x, y, r * 0.3, HUE.orange[1]); q.dot(x, y, r * 0.15, HUE.night[4]);
+            }
         },
         live(c, t, q, b, m) {
-            for (let i = 0; i < 7; i++) {
+            // dust in the light of the lamp
+            for (let i = 0; i < 6; i++) {
                 c.globalAlpha = 0.14 + 0.24 * Math.pow(Math.sin(t * 0.0006 + i * 1.3), 2);
                 m.stamp(
-                    c, m.S.dot, m.spread(i, -b.L * 0.8, b.L * 0.8) + Math.sin(t * 0.0002 + i) * 5,
-                    m.spread(i * 3, 18, 60) + Math.sin(t * 0.0003 + i * 2) * 4, 0.36, 0, HUE.orange[1]
+                    c, m.S.dot, b.it - 3 + m.spread(i, -34, 34) + Math.sin(t * 0.0002 + i) * 5,
+                    m.spread(i * 3, 24, 56) + Math.sin(t * 0.0003 + i * 2) * 4, 0.36, 0, HUE.orange[1]
                 );
             }
             m.clear(c);
@@ -12847,23 +11650,41 @@
 
     // ───────────────────────── a fight nobody has drawn a place for: a bare moon ─────────────────────────
     Slices.add('combat/void', {
-        sky: { glow: HUE.space[5], haze: [HUE.burble[4], HUE.ocean[5]], stars: 110, paint(b) { b.world(b.rx * 0.66, b.high * 0.15, b.high * 0.075, [HUE.space[1], HUE.space[3], HUE.space[5]], { ring: HUE.space[2], bands: [[0, 0.12]], halo: HUE.space[4] }); } },
+        sky: {
+            glow: HUE.space[5], haze: [HUE.burble[4], HUE.ocean[5]], stars: 100,
+            paint(b) { // the world this moon belongs to comes up behind the far rim
+                const r = Math.min(b.high * 0.145, b.rx * 0.27); b.world(b.rx * 0.1, b.cy - b.ry - r * 0.3, r, [HUE.burble[1], mix(HUE.burble[2], HUE.space[3], 0.4), mix(HUE.burble[4], HUE.space[4], 0.4)],
+                    { ring: HUE.orange[1], tilt: -0.2, bands: [[-0.42, 0.1], [0.02, 0.15]], halo: HUE.burble[3] });
+            }
+        },
         paint(b) {
-            const cols = [HUE.space[1], HUE.space[2], HUE.space[4], HUE.space[5]];
+            const cols = [HUE.space[2], HUE.space[3], HUE.space[5], HUE.space[6]];
             b.isle({
-                top: [HUE.space[4], HUE.space[5], HUE.space[6]], side: [HUE.space[5], HUE.space[6], HUE.space[7], HUE.space[8]], look: 'rock',
-                depth: b.high * 0.13, under: HUE.space[4], gems: [HUE.ocean[3], HUE.burble[3], HUE.jade[3]],
-                spots: [[-0.6, 0.5, 9, 1], [0.7, 0.3, 11, 1], [0.1, -0.7, 8, 1], [-0.86, -0.2, 6, 1], [0.3, 0.8, 7, 1]]
+                top: b.evening([HUE.space[4], HUE.space[5], HUE.space[6]], HUE.night[4], 0.26), side: [HUE.space[5], HUE.space[6], HUE.space[7], HUE.space[8]], look: 'rock',
+                depth: b.high * 0.13, under: HUE.space[4], spots: [[-0.5, 0.86, 8, 1], [0.12, -0.62, 8, 1]]
             });
-            b.crumbs(8, cols);
-            for (const [x, z, k] of [
-                [-0.8, -0.62, 1.4], [0.82, -0.6, 1.6], [-0.93, -0.3, 0.8], [0.95, -0.24, 0.9], [-0.3, -0.95, 0.9], [0.34, -0.95, 1.1]
-            ])
-                b.rock(...b.at(x, z), k, cols, Math.round(x * 50 + 60));
-            b.crystal(...b.at(-0.62, -0.8), 0.9);
-            b.crystal(...b.at(0.62, -0.8), 1, [HUE.burble[1], HUE.burble[3], HUE.burble[4]]);
-            b.lantern(...b.at(-0.9, 0.3), 0.8);
-            b.lantern(...b.at(0.9, 0.36), 0.8);
+            b.crumbs(4, cols);
+            /** A boulder that lies on the ground with all of its foot */
+            const boulder = (x, y, k, cols, seed) => {
+                b.dot(x + 1.6 * k, y - 0.6 * k, 9.6 * k, 'rgba(12,13,32,.36)', 2.9 * k);
+                b.inside((q) => { q.rect(x - 12 * k, y - 24 * k, 24 * k, 23 * k); q.moveTo(x + 8.4 * k, y - k); q.ellipse(x, y - k, 8.4 * k, 1.9 * k, 0, 0, TAU); }, () => b.rock(x, y + 2.8 * k, k, cols, seed));
+            };
+            // left: a boulder with crystals that grow at its foot
+            const [x, y] = b.at(-0.82, -0.56);
+            b.crystal(x + 5, y - 3, 1.15, [HUE.burble[1], HUE.burble[3], HUE.burble[4]]); boulder(x, y, 1.5, cols, 23);
+            // right: somebody was here before, and has left a flag and a light
+            const [fx, fy] = b.at(0.86, 0.34);
+            b.shadow(fx, fy, 4); b.rect(fx - 0.7, fy - 30, 1.4, 30, HUE.grey[2], 0.6); b.rect(fx + 0.15, fy - 30, 0.55, 30, HUE.grey[4], 0.3); b.dot(fx, fy - 30.4, 1.2, HUE.orange[3]);
+            b.marks.flag = [fx + 0.7, fy - 29]; b.lantern(fx - 7, fy + 2, 0.8);
+            if (b.full) { boulder(...b.at(0.83, -0.52), 1.3, cols, 101); boulder(...b.at(-0.92, 0.2), 0.8, cols, 9); }
+        },
+        live(c, t, q, b, m) { // the flag stirs, though there is no wind on a moon
+            const [x, y] = b.marks.flag, w = 14, h = 9, up = (i) => Math.sin(t * 0.0016 - i * 0.9) * 0.28 * i;
+            for (const [y0, y1, col] of [[0, h, HUE.orange[3]], [h * 0.62, h, HUE.orange[5]]]) {
+                c.fillStyle = col; c.beginPath(); for (let i = 0; i <= 5; i++) c.lineTo(x + (i * w) / 5, y + y0 + up(i)); for (let i = 5; i >= 0; i--) c.lineTo(x + (i * w) / 5, y + y1 + up(i)); c.fill();
+            }
+            m.stamp(c, m.S.star, x + w * 0.45, y + h * 0.32 + up(2), 2.4, 0, HUE.orange[0]);
+            m.clear(c);
         }
     });
     // ───────────────────────── woodcutting: a clearing for every kind of tree ─────────────────────────
@@ -12873,66 +11694,73 @@
      */
     const Timber = (() => {
         // [where the bare trunk begins, how many times as long it gets, the middle of its foot, how much stouter it is there]
-        const KINDS = { tree: [81, 2.7, 56.5, 1.5], birch_tree: [84, 3, 48, 1.12], cedar_tree: [89, 3.6, 30, 1.3], purpleheart_tree: [87, 3.2, 47, 1.5], ginkgo_tree: [84, 3, 49, 1.4], redwood_tree: [88, 3.4, 30, 1.25], arcane_tree: [78, 2.1, 52, 1.2], ancient_arcane_tree: [78, 2.1, 52, 1.2] };
+        const KINDS = { tree: [81, 2.7, 56.5, 1.5], birch_tree: [82, 2.7, 41, 1.25], cedar_tree: [86, 3, 40.6, 1.3], purpleheart_tree: [87, 3.2, 47, 1.5],
+            ginkgo_tree: [84, 3, 49, 1.4], redwood_tree: [88, 3.4, 69.8, 1.2], arcane_tree: [78, 2.1, 52, 1.2], ancient_arcane_tree: [78, 2.1, 52, 1.2] };
         const TALL = 92, done = new WeakMap(), sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); return c; };
         /** All of it. root: where its foot is, high and wide: its size, everything in pixels of this picture */
         function whole(art, kin) {
-            if (done.has(art)) return done.get(art); const [cut, times, root, stout] = KINDS[kin] || KINDS.tree, k = art.width / 100, d = art.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, art.width, art.height).data; let top = 0;
+            if (done.has(art)) return done.get(art);
+            const [cut, times, root, stout] = KINDS[kin] || KINDS.tree, k = art.width / 100, d = art.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, art.width, art.height).data;
+            let top = 0;
             for (let y = 0; y < art.height && !top; y++) for (let x = 3; x < art.width * 4; x += 4) if (d[y * art.width * 4 + x] > 60) { top = y; break; }
-            const low = (100 - cut) * k, crown = cut * k - top, cv = sheet(art.width, crown + low * times), c = cv.getContext('2d', { willReadFrequently: true }), rows = Math.ceil(low * times), side = root * k; c.drawImage(art, 0, top, art.width, crown + 1, 0, 0, art.width, crown + 1);
+            const low = (100 - cut) * k, crown = cut * k - top, cv = sheet(art.width, crown + low * times), c = cv.getContext('2d', { willReadFrequently: true }), rows = Math.ceil(low * times), side = root * k;
+            c.drawImage(art, 0, top, art.width, crown + 1, 0, 0, art.width, crown + 1);
             for (let i = 0; i < rows; i++) { const q = i / rows, v = lerp(1, stout, q * q * (3 - 2 * q)); c.drawImage(art, 0, cut * k + q * (low - 1), art.width, 1, side - side * v, crown + i, art.width * v, 1.6); }
             Object.assign(cv, { root: side, high: cv.height, wide: cv.width }); done.set(art, cv); return cv;
         }
         /** The same in the colours of the distance. q: how much of them */
-        function tint(cv, col, q) { const o = sheet(cv.width, cv.height), c = o.getContext('2d'); c.drawImage(cv, 0, 0); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = q; c.fillStyle = col; c.fillRect(0, 0, o.width, o.height); return o; }
+        function tint(cv, col, q) {
+            const o = sheet(cv.width, cv.height), c = o.getContext('2d'); c.drawImage(cv, 0, 0);
+            c.globalCompositeOperation = 'source-atop'; c.globalAlpha = q; c.fillStyle = col; c.fillRect(0, 0, o.width, o.height); return o;
+        }
         /** The one that is being cut, as a square picture BOX hundredths of the scene wide and high: it goes out of sight at the top of the scene, SHOWN above the ground */
         const BOX = 92, SHOWN = 61;
         function near(art, kin) {
-            const t = whole(art, kin), n = 920, u = n / BOX, z = (TALL * u) / t.high, cv = sheet(n, n), c = cv.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(t, (n - t.wide * z) / 2, n - t.high * z, t.wide * z, t.high * z);
-            const g = c.createLinearGradient(0, n - SHOWN * u, 0, n - (SHOWN - 9) * u); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); c.globalCompositeOperation = 'destination-in'; c.fillStyle = g; c.fillRect(0, 0, n, n); return cv;
+            const t = whole(art, kin), n = 920, u = n / BOX, z = (TALL * u) / t.high, cv = sheet(n, n), c = cv.getContext('2d', { willReadFrequently: true });
+            c.imageSmoothingQuality = 'high'; c.drawImage(t, (n - t.wide * z) / 2, n - t.high * z, t.wide * z, t.high * z);
+            const g = c.createLinearGradient(0, n - SHOWN * u, 0, n - (SHOWN - 9) * u); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000');
+            c.globalCompositeOperation = 'destination-in'; c.fillStyle = g; c.fillRect(0, 0, n, n); return cv;
         }
         return { whole, tint, near, TALL, BOX };
     })();
     {
-        const night = (v, t = 0.5) => mix(v, HUE.space[7], t);
         /**
-         * What belongs to each tree. top, side, rim: the ground; leaf: what lies about, [light, middle, dark]; far: the wood behind, two tones, and what it is
-         * made of; log: [bark, cut, ring]; glow, haze, band: the sky; fall: what drifts down; roof: what lies on the roof of the hut
+         * What belongs to each tree. top, side, rim: the ground; leaf: falling colours; log: [bark, cut, ring]; glow, haze, band: the sky; fall: what drifts down
          */
         const KIN = {
-            tree: { top: [HUE.jade[5], mix(HUE.jade[5], HUE.jade[6], 0.6), HUE.jade[7]], side: [HUE.orange[6], HUE.orange[7], HUE.orange[8], '#3b2608'], rim: 'grass',
-                leaf: [HUE.jade[4], HUE.jade[5], HUE.jade[6]], far: [night(HUE.jade[6]), night(HUE.jade[7])], wood: 'round', log: [HUE.orange[8], HUE.orange[4], HUE.orange[6]], glow: HUE.space[5],
+            tree: { top: [HUE.jade[5], mix(HUE.jade[5], HUE.jade[6], 0.6), HUE.jade[7]], side: [HUE.orange[6], HUE.orange[7], HUE.orange[8], shade(HUE.orange[8], -0.5)], rim: 'grass',
+                leaf: [HUE.jade[4], HUE.jade[5], HUE.jade[6]], log: [HUE.orange[8], HUE.orange[4], HUE.orange[6]], glow: HUE.space[5],
                 haze: [HUE.jade[5], HUE.space[4]], band: HUE.space[2], fall: 'leaf' },
             birch_tree: { top: [HUE.jade[3], mix(HUE.jade[4], HUE.jade[5], 0.4), HUE.jade[6]], side: [HUE.grey[3], HUE.grey[4], HUE.grey[5], HUE.grey[6]].map((v) => mix(v, HUE.orange[7], 0.3)),
-                rim: 'grass', leaf: [HUE.orange[1], HUE.orange[2], HUE.orange[3]], far: [night(HUE.orange[4], 0.62), night(HUE.orange[6], 0.66)], wood: 'birch',
+                rim: 'grass', leaf: [HUE.orange[1], HUE.orange[2], HUE.orange[3]],
                 log: [HUE.grey[1], HUE.orange[1], HUE.orange[3]], glow: HUE.ocean[5], haze: [HUE.ocean[4], HUE.orange[6]], band: HUE.ocean[1], fall: 'leaf' },
-            cedar_tree: { top: [HUE.grey[0], HUE.space[0], HUE.space[1]], side: [HUE.coral[6], HUE.coral[7], HUE.coral[8], '#2a0e06'], rim: 'snow', leaf: [HUE.grey[0], HUE.space[0], HUE.space[1]],
-                far: [night(HUE.jade[7], 0.35), night(HUE.jade[8], 0.45)], wood: 'pine', log: [HUE.coral[7], HUE.coral[1], HUE.coral[5]], glow: mix(HUE.jade[7], HUE.space[6], 0.4),
+            cedar_tree: { top: [HUE.grey[0], HUE.space[0], HUE.space[1]], side: [HUE.coral[6], HUE.coral[7], HUE.coral[8], shade(HUE.coral[8], -0.5)], rim: 'snow', leaf: [HUE.grey[0], HUE.space[0], HUE.space[1]],
+                log: [HUE.coral[7], HUE.coral[1], HUE.coral[5]], glow: mix(HUE.jade[7], HUE.space[6], 0.4),
                 haze: [HUE.ocean[6], HUE.jade[6]], band: HUE.jade[2], fall: 'snow' },
             purpleheart_tree: { top: [HUE.burble[2], mix(HUE.burble[2], HUE.burble[4], 0.55), HUE.burble[5]], side: [HUE.space[3], HUE.space[4], HUE.space[5], HUE.space[6]], rim: 'grass',
-                leaf: [HUE.burble[1], HUE.burble[2], HUE.burble[3]], far: [night(HUE.burble[4], 0.45), night(HUE.burble[5], 0.5)], wood: 'round', log: [HUE.burble[4], HUE.burble[1], HUE.burble[3]],
+                leaf: [HUE.burble[1], HUE.burble[2], HUE.burble[3]], log: [HUE.burble[4], HUE.burble[1], HUE.burble[3]],
                 glow: HUE.burble[5], haze: [HUE.scarlet[4], HUE.burble[4]], band: HUE.burble[1], fall: 'heart' },
             ginkgo_tree: { top: [HUE.orange[2], mix(HUE.orange[3], HUE.orange[4], 0.5), HUE.orange[6]], side: [HUE.coral[5], HUE.coral[6], HUE.coral[7], HUE.coral[8]], rim: 'melt',
-                leaf: [HUE.orange[1], HUE.orange[2], HUE.orange[3]], far: [mix(HUE.orange[6], HUE.scarlet[7], 0.45), mix(HUE.orange[7], HUE.scarlet[7], 0.6)], wood: 'round',
+                leaf: [HUE.orange[1], HUE.orange[2], HUE.orange[3]],
                 log: [HUE.orange[6], HUE.orange[1], HUE.orange[4]], glow: mix(HUE.coral[6], HUE.burble[6], 0.35), haze: [HUE.orange[5], HUE.scarlet[5]], band: HUE.orange[2], fall: 'leaf' },
             redwood_tree: { top: [HUE.jade[6], HUE.jade[7], HUE.jade[8]], side: [HUE.scarlet[5], HUE.scarlet[6], HUE.scarlet[7], HUE.scarlet[8]], rim: 'melt',
-                leaf: [HUE.jade[3], HUE.jade[4], HUE.jade[5]], far: [night(HUE.scarlet[5], 0.6), night(HUE.scarlet[6], 0.62)], wood: 'giant', log: [HUE.scarlet[5], HUE.scarlet[1], HUE.scarlet[4]],
+                leaf: [HUE.jade[3], HUE.jade[4], HUE.jade[5]], log: [HUE.scarlet[5], HUE.scarlet[1], HUE.scarlet[4]],
                 glow: mix(HUE.jade[6], HUE.space[6], 0.3), haze: [HUE.jade[4], HUE.scarlet[6]], band: HUE.jade[1], fall: 'mote' },
             arcane_tree: { top: [HUE.ocean[4], HUE.ocean[5], HUE.ocean[6]], side: [HUE.space[5], HUE.space[6], HUE.space[7], HUE.space[8]], rim: 'grass',
-                leaf: [HUE.ocean[0], HUE.ocean[1], HUE.ocean[3]], far: [night(HUE.ocean[4], 0.55), night(HUE.ocean[5], 0.55)], wood: 'blob', log: [HUE.ocean[1], HUE.ocean[0], HUE.ocean[4]],
+                leaf: [HUE.ocean[0], HUE.ocean[1], HUE.ocean[3]], log: [HUE.ocean[1], HUE.ocean[0], HUE.ocean[4]],
                 glow: HUE.ocean[5], haze: [HUE.ocean[4], HUE.burble[4]], band: HUE.ocean[1], fall: 'spark' },
             ancient_arcane_tree: { top: [mix(HUE.jade[5], HUE.grey[4], 0.4), mix(HUE.jade[6], HUE.grey[5], 0.4), mix(HUE.jade[7], HUE.grey[6], 0.3)], side: [HUE.grey[3], HUE.grey[4], HUE.grey[5],
-                HUE.grey[6]].map((v) => mix(v, HUE.jade[6], 0.3)), rim: 'melt', leaf: [HUE.scarlet[0], HUE.scarlet[1], HUE.scarlet[2]], far: [night(HUE.scarlet[4], 0.62), night(HUE.jade[6], 0.6)],
-                wood: 'stones', log: [HUE.jade[3], HUE.jade[0], HUE.jade[5]], glow: mix(HUE.jade[6], HUE.burble[6], 0.5), haze: [HUE.scarlet[4], HUE.jade[5]], band: HUE.scarlet[1], fall: 'spark' }
+                HUE.grey[6]].map((v) => mix(v, HUE.jade[6], 0.3)), rim: 'melt', leaf: [HUE.scarlet[0], HUE.scarlet[1], HUE.scarlet[2]],
+                log: [HUE.jade[3], HUE.jade[0], HUE.jade[5]], glow: mix(HUE.jade[6], HUE.burble[6], 0.5), haze: [HUE.scarlet[4], HUE.jade[5]], band: HUE.scarlet[1], fall: 'spark' }
         };
-        const SNORE = new Path2D('M-1 -1.1H1V-.6L-.3 .6H1V1.1H-1V.6L.3 -.6H-1Z'), of = (b) => KIN[b.kin] || KIN.tree;
+        const of = (b) => KIN[b.kin] || KIN.tree;
         Slices.add('woodcutting', {
             comets: 12000, ry: 15,
             sky(o) {
                 const w = KIN[o.kin] || KIN.tree, i = Math.max(0, Object.keys(KIN).indexOf(o.kin)); return {
-                    glow: w.glow, haze: w.haze, band: w.band, stars: 90, seed: 41 + i, tilt: i % 2 ? 0.16 : -0.18,
+                    glow: w.glow, haze: w.haze, band: w.band, stars: 38, seed: 41 + i, tilt: i % 2 ? 0.16 : -0.18,
                     paint(b) { // each wood has a moon of its own colour
-                        const x = b.rx * [0.55, 0.62, 0.5, 0.58, 0.52, 0.5, 0.56, 0.5][i], r = [6, 7, 5, 6, 9, 5, 5, 8][i];
+                        const x = b.rx * 0.81, r = [6, 7, 5, 6, 9, 5, 5, 8][i];
                         b.world(x, 13, r, [[HUE.orange[0], HUE.orange[1], HUE.orange[2]], [HUE.grey[0], HUE.space[0], HUE.space[1]], [HUE.space[0], HUE.space[1], HUE.space[2]],
                             [HUE.scarlet[0], HUE.scarlet[1], HUE.scarlet[2]], [HUE.orange[1], HUE.orange[2], HUE.orange[3]], [HUE.jade[0], HUE.jade[1], HUE.jade[2]],
                             [HUE.ocean[0], HUE.ocean[1], HUE.ocean[2]], [HUE.scarlet[0], HUE.jade[1], HUE.jade[2]]][i],
@@ -12941,30 +11769,38 @@
                 };
             },
             paint(b) {
-                const w = of(b), { c, cy, rx, ry, L } = b, X = (x) => x * rx, Y = (z) => b.at(0, z)[1], roomy = L > 84, snow = w.fall === 'snow', lit = w.fall === 'spark', giant = w.wood === 'giant', old = w.wood === 'stones',
-                    d = b.dice(7), kin = b.kin || 'tree', wood = [HUE.orange[6], HUE.orange[7], HUE.orange[8], '#3b2608'], rim = (x) => cy - Math.sqrt(Math.max(0, 1 - (x / rx) * (x / rx))) * ry, dusk = mix(w.glow, HUE.space[8], 0.55), hut = [roomy ? -59 : -36, 46.6, roomy ? 0.92 : 0.8];
+                const w = of(b), { c, cy, rx, ry } = b, X = (x) => x * rx, roomy = rx > 96, snow = w.fall === 'snow', lit = w.fall === 'spark';
+                const kin = b.kin || 'tree', wood = [HUE.orange[6], HUE.orange[7], HUE.orange[8], shade(HUE.orange[8], -0.5)];
+                const rim = (x) => cy - Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) * ry, dusk = mix(w.glow, HUE.space[8], 0.55);
+                const hx = X(-0.56), hy = rim(hx - 11) + 0.5, hk = b.far(hy) * 2.32;
                 // the wood in the distance. Every tree is as tall as the one that is being cut: what is further away is smaller and paler, and that is all
-                const art = b.sprite('actions', kin, 320), full = art && Timber.whole(art, kin), rows = full && [0.74, 0.5, 0.2].map((q) => Timber.tint(full, dusk, q));
-                const tree = (x, y, row, flip, vary = 1) => { if (!full) return; const k = b.far(y) * Timber.TALL * vary; b.dot(x, y, k * 0.2, veil(HUE.space[8], row ? 0.3 : 0.2), k * 0.022); if (lit && row) b.glow(x, y - k * 0.6, k * 0.5, old ? HUE.scarlet[4] : HUE.ocean[4], 0.3);
-                    b.on(x, y + 0.4, 1, () => { c.imageSmoothingQuality = 'high'; const z = k / full.high; c.drawImage(rows[row], -full.root * z, -full.high * z, full.wide * z, full.high * z); }, { flip }); };
-                const row = (y, step, tone, from, to, seed, skip) => {
+                const art = b.sprite('actions', kin, 320), full = art && Timber.whole(art, kin), rows = full && [0.78, 0.54, 0.33].map((q) => Timber.tint(full, dusk, q));
+                const tree = (x, y, row, flip, vary = 1) => {
+                    if (!full) return;
+                    const k = b.far(y) * Timber.TALL * vary;
+                    b.dot(x, y, k * 0.2, veil(HUE.space[8], row ? 0.3 : 0.2), k * 0.022);
+                    if (lit && row) b.glow(x, y - k * 0.6, k * 0.5, kin === 'ancient_arcane_tree' ? HUE.scarlet[4] : HUE.ocean[4], 0.3);
+                    b.on(x, y + 0.4, 1, () => { c.imageSmoothingQuality = 'high'; const z = k / full.high; c.drawImage(rows[row], -full.root * z, -full.high * z, full.wide * z, full.high * z); }, { flip });
+                };
+                const row = (y, step, tone, from, to, seed) => {
                     const D = b.dice(seed);
                     for (let x = from, i = 0; x <= to; x += step, i++) {
                         const px = x + (D() - 0.5) * step * 0.3, py = Math.max(y, rim(px) + 0.5) + D() * 0.5, v = 0.97 + D() * 0.06;
-                        if (!skip || !skip(px)) tree(px, py, tone, i % 2 === 1, v);
+                        tree(px, py, tone, i % 2 === 1, v);
                     }
                 };
-                b.glow(0, cy - ry - 6, rx * 0.8, w.haze[0], 0.3, 26); const reach = rx * 0.6; row(cy - ry + 0.7, 9.4, 0, -reach, reach, 21);
+                b.glow(0, cy - ry - 6, rx * 0.8, w.haze[0], 0.3, 26); const reach = rx * 0.6; row(cy - ry + 0.7, 17, 0, -reach, reach, 21);
                 b.glow(0, cy - ry + 1, rx * 0.72, w.haze[0], 0.32, 9);
                 b.isle({
-                    top: b.evening(w.top, HUE.space[8], { ginkgo_tree: 0.3, birch_tree: 0.24, cedar_tree: 0.18, purpleheart_tree: 0.16 }[kin] || 0),
-                        side: w.side, rim: w.rim,
-                        rimCol: mix(w.top[1], HUE.space[8], { ginkgo_tree: 0.24, birch_tree: 0.18, cedar_tree: 0.1 }[kin] || 0),
-                        seed: 5 + Object.keys(KIN).indexOf(kin), under: lit ? w.leaf[2] : HUE.orange[6],
-                        gems: lit ? [w.leaf[1], w.log[2], w.leaf[2]] : [], depth: 14.5,
-                    paint() { // a path runs to the hut and gets narrower on its way; what has fallen from the trees does, too
-                        const g = c.createLinearGradient(0, cy - ry, 0, cy - ry * 0.2); g.addColorStop(0, veil(dusk, 0.6)); g.addColorStop(1, veil(dusk, 0)); c.fillStyle = g; c.fillRect(-rx, cy - ry, rx * 2, ry); b.dot(b.it, Y(0.12), 34, veil(w.top[2], 0.4), 5);
-                        const [hx, hy] = hut, way = (q) => [lerp(X(-0.3), hx, q) - Math.sin(q * 5.2) * 17 * (1 - q) * (roomy ? 1 : 0.6), lerp(cy + ry + 2, hy + 0.4, Math.pow(q, 0.72))], tone = veil(snow ? HUE.space[2] : mix(w.side[0], w.top[1], 0.36), 0.8);
+                    top: b.evening(w.top, HUE.space[8], { ginkgo_tree: 0.3, birch_tree: 0.24, cedar_tree: 0.34, purpleheart_tree: 0.16 }[kin] || 0),
+                    side: w.side, rim: w.rim,
+                    rimCol: mix(w.top[1], HUE.space[8], { ginkgo_tree: 0.24, birch_tree: 0.18, cedar_tree: 0.1 }[kin] || 0),
+                    seed: 5 + Object.keys(KIN).indexOf(kin), under: lit ? w.leaf[2] : HUE.orange[6],
+                    depth: 14.5,
+                    paint() { // The path ends on the left-hand doorstep.
+                        const g = c.createLinearGradient(0, cy - ry, 0, cy - ry * 0.2); g.addColorStop(0, veil(dusk, 0.6)); g.addColorStop(1, veil(dusk, 0)); c.fillStyle = g; c.fillRect(-rx, cy - ry, rx * 2, ry);
+                        const way = (q) => [lerp(X(-0.3), hx - 5.3 * hk, q) - Math.sin(q * 5.2) * 17 * (1 - q) * (roomy ? 1 : 0.6), lerp(cy + ry + 2, hy + 0.4, Math.pow(q, 0.72))];
+                        const tone = veil(snow ? HUE.space[2] : mix(w.side[0], w.top[1], 0.36), 0.8);
                         for (const q of [1.4, 1]) {
                             const l = [], r = [];
                             for (let i = 0; i <= 28; i++) {
@@ -12972,17 +11808,10 @@
                             }
                             b.poly(q > 1 ? veil(snow ? HUE.space[1] : mix(w.side[0], w.top[1], 0.7), 0.5) : tone, ...l, ...r);
                         }
-                        const M = snow ? 0 : 90;
-                        for (let i = 0; i < M; i++) {
-                            const x = d() * 2 - 1, v = d() * 1.9 - 0.95, k = b.far(Y(v)), near = Math.abs(x) < 0.4 && v > -0.3 && v < 0.5;
-                            if (near && i % 3) continue;
-                            b.dot(X(x), Y(v), (0.75 + d() * 0.7) * k, veil(w.leaf[i % 3], near ? 0.4 : 0.75), (0.32 + d() * 0.2) * k, d() * 3);
-                        }
                     }
                 });
-                b.crumbs(8, w.side, 12);
-                // the hut stands far back at the edge of the wood; its door is made for people as large as the worker is out here in front
-                const [hx, hy, hk] = hut; for (const [x, y] of [[hx - 19, 46.4], [hx + 21, 46.6]]) tree(x, Math.max(y, rim(x) + 0.5), 1, x > hx, 1);
+                tree(X(-0.76), rim(X(-0.76)) + 0.4, 1, false);
+                tree(X(-0.35), rim(X(-0.35)) + 1, 1, true);
                 b.dot(hx + 2, hy + 0.3, 21 * hk, veil(HUE.space[8], 0.4), 1.8); b.on(hx, hy, hk, () => {
                     const roof = snow ? [HUE.grey[0], HUE.space[0], HUE.space[1]] : lit ? [HUE.space[4], HUE.space[5], HUE.space[6]] : [HUE.jade[5], HUE.jade[6], HUE.jade[7]], cut = [HUE.orange[3], HUE.orange[5]];
                     // chimney
@@ -12991,24 +11820,21 @@
                     b.poly(wood[2], [11, 0], [11, -13], [17, -14], [17, -1.4]); for (let i = 0; i < 5; i++) b.line(11, -1.4 - i * 2.7, 17, -2.8 - i * 2.6, 0.5, wood[3], 'butt');
                     b.poly(wood[1], [-11.4, 0], [-11.4, -13], [0, -25], [11.4, -13], [11.4, 0]);
                     b.inside('M-11.4 0V-13L0 -25L11.4 -13V0Z', () => { for (let i = 0; i < 9; i++) { b.rect(-12, -2.8 - i * 2.8, 24, 1.1, wood[0]); b.rect(-12, -0.3 - i * 2.8, 24, 0.45, wood[2]);
-                        } b.rect(4, -26, 9, 27, veil('#0b0d20', 0.14)); }); for (let i = 0; i < 5; i++) for (const x of [-11.6, 11.4]) { b.dot(x, -1.4 - i * 2.8, 1.5, cut[1]);
+                        } b.rect(4, -26, 9, 27, veil(HUE.night[8], 0.14)); }); for (let i = 0; i < 5; i++) for (const x of [-11.6, 11.4]) { b.dot(x, -1.4 - i * 2.8, 1.5, cut[1]);
                         b.dot(x - 0.2, -1.5 - i * 2.8, 0.9, cut[0]); }
                     // a thick roof of moss, or of snow
                     b.poly(roof[2], [0, -29], [6, -30], [21, -14.4], [15.6, -10.4]); b.poly(roof[1], [-17, -11.4], [-15, -9], [0, -24.4], [14.6, -9], [16.6, -11.4], [0, -29.4]);
                     b.poly(roof[0], [-17, -11.4], [-15.9, -10], [-0.6, -26], [0, -29.4]);
                     const D = b.dice(4); for (let i = 0; i < 9; i++) { const t = i / 8, s = t < 0.5 ? -1 : 1, u = Math.abs(t - 0.5) * 2;
-                        b.puff(s * u * 15.6, -26.6 + u * 16.4, 1.7 + D() * 0.9, i < 4 ? roof[0] : roof[1], i + 1, 0.7, 6); } if (!snow) for (let i = 0; i < 16; i++) {
-                        const u = D() * 16, s = i % 2 ? 1 : -1; b.dot(s > 0 ? 2 + u : -u * 0.96, s > 0 ? -28.6 + u : -27.6 + u, 0.9, w.leaf[i % 3], 0.5, D() * 3); }
-                    b.rect(-8.8, -10.4, 7, 10.4, wood[3], 0.6); b.rect(-8.2, -9.8, 5.8, 9.8, HUE.scarlet[5], 0.4); b.rect(-5.4, -9.8, 0.4, 9.8, HUE.scarlet[6]);
-                    b.P('M0 1C-1.6 -.1 -.9 -1.2 0 -.45C.9 -1.2 1.6 -.1 0 1Z', HUE.orange[1], -5.3, -7, 1.1); b.dot(-3.2, -4.6, 0.5, HUE.orange[2]);
+                        b.puff(s * u * 15.6, -26.6 + u * 16.4, 1.7 + D() * 0.9, i < 4 ? roof[0] : roof[1], i + 1, 0.7, 6); }
+                    b.rect(-8.8, -14, 7, 14, wood[3], 0.6); b.rect(-8.2, -13.4, 5.8, 13.4, HUE.scarlet[5], 0.4); b.rect(-5.4, -13.4, 0.4, 13.4, HUE.scarlet[6]);
+                    b.P('M0 1C-1.6 -.1 -.9 -1.2 0 -.45C.9 -1.2 1.6 -.1 0 1Z', HUE.orange[1], -5.3, -10, 1.1); b.dot(-3.2, -4.6, 0.5, HUE.orange[2]);
                     // somebody has put a plant in the window
                     b.rect(0.6, -11.2, 8.6, 7.4, wood[3], 0.5); b.rect(1.3, -10.5, 7.2, 6, HUE.orange[2]); b.rect(1.3, -10.5, 7.2, 2.6, HUE.orange[1]); b.rect(4.6, -10.5, 0.7, 6, wood[3]);
                     b.rect(1.3, -7.9, 7.2, 0.6, wood[3]); b.dot(3, -5.6, 1.1, HUE.coral[4], 1.2); b.rect(2.4, -5.2, 1.2, 0.8, HUE.coral[6]);
                     b.rect(0.2, -3.8, 9.4, 1.8, HUE.orange[8], 0.4); for (const [x, col] of [[1.4, HUE.scarlet[2]], [3.6, HUE.orange[1]], [5.8, HUE.scarlet[1]], [8, HUE.orange[1]]]) {
                         b.dot(x, -4.3, 0.95, snow ? HUE.grey[0] : col); if (!snow) b.dot(x, -4.3, 0.35, HUE.orange[4]); }
-                    // boots by the door
                     b.dot(0, -18.4, 2.3, wood[3]); b.dot(0, -18.4, 1.7, HUE.orange[2]); b.rect(-0.25, -20, 0.5, 3.4, wood[3]); b.rect(-10.4, 0, 9.6, 1.4, HUE.grey[4], 0.5);
-                    for (const x of [-11.6, -13.4]) b.P('M-.8 -3.4H.7V-1.4Q2.4 -1.3 2.4 0H-.8Z', HUE.coral[6], x, 1.2);
                 });
                 b.on(hx, hy, hk, () => {
                     b.inside(
@@ -13023,100 +11849,67 @@
                     );
                 });
                 b.light(hx + 5.4 * hk, hy - 7 * hk, 15, HUE.orange[2], 0.6); b.glow(hx + 4 * hk, hy + 2, 13, HUE.orange[2], 0.5, 2.6); b.marks.smoke = [hx + 9 * hk, hy - 36 * hk];
-                // the row in front of it, open where the hut and the worker are. Nothing of this kind stands nearer but the one tree
-                const open = (x) => Math.abs(x - hx) < 21 * hk + 6 || Math.abs(x - (b.me + 3)) < 13; row(47.6, roomy ? 16.4 : 15, 2, -rx * 0.7, rx * 0.7, 5, open); b.glow(0, 49, rx * 0.7, w.haze[0], 0.14, 4);
-                // what else grows here. What is further back is drawn before the things that stand in front of it
-                const grow = (back) => {
-                    const at = (x, z, q, fn) => { if (z < -0.2 !== back) return; const [u, v, k] = b.spot(x, z); fn(u, v, q * k); };
-                    if (snow)
-                        for (const [x, z, r] of [[-0.86, 0.5, 4], [0.56, 0.2, 4], [0.94, 0.1, 4.4], [0.1, 0.86, 3.4], [-0.6, -0.5, 4]])
-                            at(x, z, r * 0.24, (u, v, k) => b.solid(
-                                'M-7 .6Q-5.4 -2.4 -2.6 -2.6Q-.6 -4.4 2 -3Q5.4 -2.4 7 .6Q0 1.8 -7 .6Z', HUE.grey[0], 'M8 -4V2H-6Q3 1 5 -3Z',
-                                HUE.space[1], u, v, k
-                            ));
-                    else for (const [x, z, q] of [[-0.95, 0.06, 0.9], [0.5, -0.3, 0.9], [0.95, 0.2, 1], [-0.74, 0.62, 0.7], [0.06, 0.86, 0.7], [-0.6, -0.4, 0.9], [0.3, -0.66, 0.9], [0.62, -0.56, 0.9]]) at(x, z, q, (u, v, k) => (giant ? b.on(u, v, k,
-                        () => { for (let i = 0; i < 7; i++) { const a = -Math.PI * (0.1 + (i / 6) * 0.8), l = 8 + (i % 3) * 2;
-                        b.curve([[0, 0], [Math.cos(a) * l * 0.6, Math.sin(a) * l], [Math.cos(a) * l, Math.sin(a) * l * 0.62]], 1.4, w.leaf[i % 3]); } }) : b.tuft(u, v, k, [w.top[0], lit ? w.leaf[2] : w.top[1]])));
-                    const caps = lit || kin === 'purpleheart_tree' ? [w.leaf[1], w.leaf[2]] : [HUE.scarlet[3], HUE.scarlet[5]]; if (!snow) for (const [x, z, q] of [[-0.86, 0.44, 0.8], [-0.82, 0.52, 0.5], [0.42, 0.3, 0.6]]) at(x, z, q, (u, v, k) => b.shroom(u, v, k, caps, lit ? 1 : 0));
-                    if (kin === 'tree' || kin === 'birch_tree')
-                        for (const [x, z, q, col] of [
-                            [-0.9, 0.2, 0.9, HUE.grey[0]], [-0.24, 0.8, 0.8, HUE.scarlet[1]], [0.88, 0.5, 0.9, HUE.grey[0]],
-                            [0.2, 0.84, 0.8, HUE.orange[1]], [-0.5, -0.34, 0.9, HUE.grey[0]], [0.4, -0.5, 0.9, HUE.burble[1]]
-                        ])
-                            at(x, z, q, (u, v, k) => b.flower(u, v, k, col));
-                }; grow(true);
-                /** An old stone that stands upright, with signs in it that still glow */
-                const menhir = (x, z, h, seed, lean = 0) => { const [px, py, q0] = b.spot(x, z); b.shadow(px, py, h * 0.26 * q0);
-                    b.on(px, py, q0, () => { const s = [HUE.grey[2], HUE.grey[3], HUE.grey[4], HUE.grey[5]].map((v) => mix(v, HUE.jade[6], 0.22)), q = h * 0.2;
-                    b.poly(s[1], [-q, 0.6], [-q * 0.94, -h * 0.84], [-q * 0.2, -h], [q * 0.74, -h * 0.92], [q, 0.6]); b.poly(s[0], [-q, 0.6], [-q * 0.94, -h * 0.84], [-q * 0.2, -h],
-                    [-q * 0.34, -h * 0.8], [-q * 0.6, 0.6]); b.poly(s[2], [q * 0.36, 0.6], [q * 0.3, -h * 0.86], [q * 0.74, -h * 0.92], [q, 0.6]);
-                    b.glow(-q * 0.1, -h * 0.5, h * 0.4, HUE.jade[2], 0.5); for (let i = 0; i < 3; i++) b.P(['M-1 -1L1 -1L0 1Z M-.2 1h.4v1h-.4Z', 'M-1.2 -.2H1.2V.2H-1.2ZM-.2 -1.2H.2V1.2H-.2Z',
-                    'M0 -1.2L1.2 0L0 1.2L-1.2 0ZM0 -.5L-.5 0L0 .5L.5 0Z'][(i + seed) % 3], HUE.jade[1], -q * 0.12, -h * (0.72 - i * 0.2), q * 0.26);
-                    b.puff(-q * 0.5, -h * 0.93, q * 0.5, HUE.jade[5], seed, 0.5, 6); b.puff(q * 0.7, 0, q * 0.5, HUE.jade[6], seed + 2, 0.5, 6); }, { rot: lean }); };
-                if (old) { menhir(0.93, -0.3, 44, 4, 0.08); menhir(roomy ? -0.9 : -0.94, -0.36, 40, 2, -0.05); if (roomy) menhir(0.76, -0.62, 46, 1, -0.04); }
-                // the owl on its branch
-                const [ox, oy, ok0] = b.spot(roomy ? -0.74 : -0.84, -0.12), ok = ok0 * 1.2; b.shadow(ox, oy, 5 * ok); b.on(ox, oy, ok, () => {
-                    const t = w.wood === 'birch' ? [HUE.grey[1], HUE.grey[3]] : giant ? [HUE.scarlet[5], HUE.scarlet[6]] : lit ? [w.log[0], w.log[2]] : [wood[1], wood[2]];
-                    b.P('M-3.4 .6Q-1.6 -3 -1.8 -12L-2 -24L-.6 -26L.4 -23.6L1.4 -24.4L1.6 -18Q5 -18.6 8 -21L8.6 -20Q5.4 -16.4 1.7 -15.8L1.8 -10Q1.8 -3 3.8 .6Z', t[0]);
-                    b.P('M.6 .6Q.4 -8 .4 -23.6L1.4 -24.4L1.6 -18Q5 -18.6 8 -21L8.6 -20Q5.4 -16.4 1.7 -15.8L1.8 -10Q1.8 -3 3.8 .6Z', t[1]); b.dot(-0.6, -8, 1, t[1], 1.6);
-                    b.curve([[-1.2, -13], [-4.4, -15], [-6.6, -20]], 1.1, t[0]); b.curve([[-4.2, -15.4], [-6.8, -15.2], [-8.2, -16.6]], 0.8, t[0]);
-                    b.P('M-2.4 -23.4L-1 -27L.2 -24.6L1.6 -25.8L1.8 -22Z', t[0]); if (!snow) for (const [x, y, q] of [[-6.8, -20.6, 1], [-5.4, -18, 2], [-8.6, -17, 0], [-7.8, -20, 2]]) b.dot(x, y, 1.5,
-                        w.leaf[q], 0.8, x); else b.P('M-7.4 -19.8Q-4.6 -16 -1.4 -14.4L-1.4 -13.6Q-5 -15 -7.4 -19.8Z', HUE.grey[0]);
-                    if (snow) b.P('M1.6 -18.4Q5 -19 8.2 -21.4Q5.4 -18.6 1.6 -17.4Z', HUE.grey[0]); const f = [mix(HUE.orange[6], HUE.grey[4], 0.35), mix(HUE.orange[7], HUE.grey[5], 0.3), HUE.orange[1]];
-                    b.on(4.9, -18.4, 0.98, () => { b.P('M-3.8 -9.6L-2.4 -8.2H2.4L3.8 -9.6Q4.6 -6 4.2 -3.4Q3.4 .4 0 .6Q-3.4 .4 -4.2 -3.4Q-4.6 -6 -3.8 -9.6Z', f[0]);
-                        b.P('M1 -8.2H2.4L3.8 -9.6Q4.6 -6 4.2 -3.4Q3.4 .4 0 .6Q2.4 -3 1 -8.2Z', f[1]); b.dot(0, -2, 2.5, f[2], 2.4);
-                        for (const [x, y] of [[-1, -2.6], [1, -2.6], [0, -1.4], [-1, -0.6], [1, -0.6]]) b.dot(x, y, 0.42, f[1], 0.28); b.dot(-1.7, -6, 1.8, HUE.grey[0]);
-                        b.dot(1.7, -6, 1.8, HUE.grey[0]); b.poly(HUE.orange[4], [-0.6, -5.2], [0.6, -5.2], [0, -3.8]); b.rect(-1.6, 0.3, 1, 0.9, HUE.orange[4], 0.3);
-                        b.rect(0.6, 0.3, 1, 0.9, HUE.orange[4], 0.3); });
-                }); b.marks.owl = [ox + 4.9 * ok, oy - (18.4 + 6 * 0.98) * ok, ok];
-                // wood: a pile of it under a little roof, the block with the axe, a trestle with a saw
-                const cut = (x, y, r) => { b.dot(x, y, r, w.log[0]); b.dot(x, y, r * 0.8, w.log[1]); b.dot(x, y, r * 0.52, w.log[2]); b.dot(x, y, r * 0.38, w.log[1]); b.dot(x, y, r * 0.13, w.log[2]); };
-                if (roomy) { const [px, py, k0] = b.spot(0.68, -0.26), k = k0 * 1.34; b.shadow(px + 1, py + 0.6, 17 * k); b.on(px, py, k, () => { b.rect(13.6, -15, 1.6, 15, wood[2]); b.rect(-14, -13, 1.6, 13.4, wood[2]);
-                    b.rect(-12.6, -12, 26.4, 11.6, shade(w.log[0], -0.66)); const D = b.dice(9); for (let r = 0; r < 3; r++) for (let i = 0; i < 6 - (r % 2); i++) cut(-10.4 + (r % 2) * 2.1 + i * 4.22,
-                    -2 - r * 3.7, 2.1 - D() * 0.24); b.rect(-14, -14, 1.7, 14.4, wood[1]); b.rect(13, -16, 1.7, 16.4, wood[1]); b.poly(wood[0], [-17, -15], [16, -18.4], [17.6, -15.8], [-16.6, -12.4]);
-                    b.poly(wood[2], [-16.6, -12.4], [17.6, -15.8], [17.6, -14.6], [-16.4, -11.2]);
-                    if (snow) b.P('M-17 -15.2L16 -18.6Q17.4 -20.6 14 -21Q4 -20.6 -4 -18.6Q-14 -18 -17 -15.2Z', HUE.grey[0]); else for (let i = 0; i < 9; i++) { const u = -14 + i * 3.4 + D();
-                        b.dot(u, -15.6 - u * 0.103, 1, w.leaf[i % 3], 0.5, D() * 3); } }); }
-                const [bx, by, bk0] = b.spot(roomy ? -0.68 : -0.74, roomy ? 0.3 : 0.42), bk = bk0 * 1.3; b.shadow(bx, by + 0.4, 8 * bk); b.on(bx, by, bk, () => { b.P('M-5.4 -5.4L-6.2 0Q0 2 6.2 0L5.4 -5.4Z', w.log[0]);
-                    b.P('M1.6 -5.4L2 1.1Q4.4 .8 6.2 0L5.4 -5.4Z', shade(w.log[0], -0.24)); b.dot(0, -5.4, 5.5, w.log[1], 1.7); b.dot(0, -5.4, 3.6, w.log[2], 1.1); b.dot(0, -5.4, 2.9, w.log[1], 0.86);
-                    b.on(1, -5.6, 1, () => { b.rect(-0.7, -13, 1.4, 13, HUE.orange[6], 0.6); b.rect(0.1, -13, 0.6, 13, HUE.orange[7], 0.3);
-                    b.P('M-1 -2.4H1.2V1.4L-1 .6Q-3.4 1 -4.6 .8Q-3.6 -1 -4.6 -3.4Q-3 -2.6 -1 -2.8Z', HUE.grey[2]); b.P('M-4.6 .8Q-3.6 -1 -4.6 -3.4L-3.6 -3Q-2.8 -1 -3.4 .9Z', HUE.grey[0]); }, { rot: 0.5 }); });
-                for (const [x, z, r, q] of roomy ? [[-0.6, 0.56, 0.2, 1], [-0.4, 0.74, -0.3, 0.9]] : [[-0.4, 0.76, -0.3, 0.9]]) { const [u, v, k] = b.spot(x, z); b.shadow(u, v, 3.4 * q * k);
-                    b.on(u, v - 1.4 * k, q * k, () => { b.poly(w.log[1], [-3.4, -1.4], [3, -1.4], [3.6, 0.6], [-3, 0.6]); b.poly(w.log[0], [-3, 0.6], [3.6, 0.6], [3.4, 1.8], [-2.8, 1.8]);
-                    b.poly(w.log[2], [-3.4, -1.4], [-3, 0.6], [-2.8, 1.8], [-3.5, 0.2]); }, { rot: r }); }
-                const [tx, ty, tk] = b.spot(roomy ? 0.84 : 0.8, 0.36); b.shadow(tx, ty + 0.4, 13 * tk);
-                b.on(tx, ty, tk * (roomy ? 1.08 : 0.95), () => { for (const x of [-6, 6]) { b.line(x - 2.6, 0.4, x + 2, -9, 1.2, wood[1]); b.line(x + 2.6, 0.4, x - 2, -9, 1.2, wood[2]); } b.rect(-11, -8.6, 22, 4.6,
-                    w.log[0], 1.6); b.rect(-11, -5.6, 22, 1.6, shade(w.log[0], -0.24), 0.8); b.dot(-10.6, -6.3, 1.2, w.log[1], 2.2); b.dot(-10.6, -6.3, 0.6, w.log[2], 1.2);
-                    b.rect(-0.3, -8.8, 0.8, 2.6, shade(w.log[0], -0.5)); b.on(1, -7.6, 0.86, () => { b.poly(HUE.grey[1], [-9, -1.6], [5, -3], [5, 0], [-9, 0]);
-                    b.poly(HUE.grey[3], [-9, -0.7], [5, -0.7], [5, 0], [-9, 0]); b.rect(4.6, -4, 4.6, 4.6, HUE.scarlet[4], 1.3); b.rect(6, -2.7, 1.8, 2, HUE.scarlet[6], 0.6); }, { rot: -0.34 }); });
-                // lights, a sleeping hedgehog
-                { const [x, y, k] = b.spot(-0.9, 0.24); b.lantern(x, y, 0.95 * k); if (roomy) { const [u, v, q] = b.spot(0.93, -0.2); b.lantern(u, v, 0.95 * q, { post: 24 * q }); } }
-                const [gx, gy, gk0] = b.spot(0.5, 0.72), gk = gk0 * 0.72; b.shadow(gx, gy, 5.4 * gk);
-                b.on(gx, gy, gk, () => { for (const [x, y, r, q] of [[-4, -0.4, 2.4, 0], [4.4, -0.2, 2.6, 1], [0, 0.4, 3, 2]]) b.puff(x, y, r, w.leaf[q], q + 3, 0.5, 6);
-                    b.P('M-5 0C-6 -4 -3 -7 1 -6.8C5 -6.6 7 -3 6 0Z', HUE.orange[8]); for (let i = 0; i < 9; i++) { const a = -2.75 + i * 0.29;
-                    b.poly(HUE.orange[8], [1 + Math.cos(a - 0.16) * 4.6, -1.4 + Math.sin(a - 0.16) * 4.4], [1 + Math.cos(a) * 7.6, -1.2 + Math.sin(a) * 7],
-                    [1 + Math.cos(a + 0.16) * 4.6, -1.4 + Math.sin(a + 0.16) * 4.4]); } for (const [x, y, r] of [[-1.6, -4.6, -2.2], [1.2, -5.2, -1.6], [3.8, -4, -1], [-0.2, -3, -1.9],
-                    [2.4, -2.6, -1.3], [4.8, -1.8, -0.7]]) b.line(x, y, x + Math.cos(r) * 1.3, y + Math.sin(r) * 1.3, 0.55, HUE.orange[6]);
-                    b.P('M-2 0Q-2.4 -3.8 -5 -3Q-7 -1.6 -7.6 -.4Q-5 .6 -2 0Z', HUE.orange[2]); if (snow) { b.curve([[-2.6, -3.6], [-1.6, -1.6], [-1.9, 0]], 1.5, HUE.scarlet[3]);
-                    b.P('M-2.6 -.6L-.4 1.8L-2.4 2.2L-3.4 0Z', HUE.scarlet[4]); } b.dot(-7.6, -0.7, 0.6, HUE.grey[8]); b.curve([[-5.4, -1.8], [-4.8, -1.3], [-4.2, -1.8]], 0.4, HUE.grey[8]); });
-                b.marks.hog = [gx - 6 * gk, gy - 6 * gk]; grow(false);
+                row(48, roomy ? 23 : 20, 2, X(0.02), X(0.65), 5);
+                b.glow(0, 49, rx * 0.7, w.haze[0], 0.14, 4);
+
+                // Six logs between the posts. Each tier sits in the hollows below.
+                const twin = !roomy && kin === 'redwood_tree';
+                const [px, py, scale] = b.spot(twin ? 0.86 : 0.73, twin ? -0.27 : 0.06);
+                const k = twin ? scale * 0.88 : scale;
+                b.shadow(px, py, 15 * k);
+                b.on(px, py, k, () => {
+                    b.rect(-12, -22, 24, 22, shade(wood[2], -0.58));
+                    for (const x of [-13, 11]) {
+                        b.rect(x, -22, 2, 22.4, wood[1]);
+                        b.rect(x, -22, 0.7, 22.4, wood[0]);
+                    }
+                    const r = 3.65;
+                    for (let row = 0; row < 3; row++) {
+                        for (let i = 0; i < 3 - row; i++) {
+                            const x = (2 * i + row - 2) * r, y = -(1 + row * Math.sqrt(3)) * r;
+                            b.dot(x, y, r, w.log[0]);
+                            b.dot(x, y, r * 0.82, w.log[1]);
+                            b.dot(x, y, r * 0.54, w.log[2]);
+                            b.dot(x - 0.14, y, r * 0.39, w.log[1]);
+                        }
+                    }
+                    b.poly(wood[1], [-15, -22.6], [-10, -24.6], [10, -24.6], [15, -22.6]);
+                    b.rect(-15, -22.8, 30, 2, wood[0], 0.5);
+                    if (snow) b.rect(-15, -24.6, 30, 2.4, HUE.space[0], 1.2);
+                });
+                if (b.full) {
+                    if (roomy) b.lantern(...b.at(-0.27, 0.66), b.deep(0.66) * 0.9, { post: 12 }); // by the path; on a phone somebody stands there
+                    if (!snow) for (const [x, z, k] of [[0.4, 0.66, 1], [0.455, 0.7, 0.66]]) b.shroom(...b.at(x, z), b.deep(z) * k, [w.log[1], w.log[2]], lit ? 1 : 0);
+                    // a chopping block, and an axe left in the middle of it: its edge is in the wood, its handle leans the way it was swung
+                    b.on(...b.at(-0.765, 0.43), b.deep(0.43) * 1.15, () => {
+                        b.shadow(0, 0, 11, 0.24);
+                        b.poly(shade(w.log[0], -0.1), [-7, -9], [7, -9], [7.8, -0.6], [4, 0.9], [-4, 0.9], [-7.8, -0.6]);
+                        b.poly(shade(w.log[0], -0.32), [2, -9], [7, -9], [7.8, -0.6], [4, 0.9], [2.4, 0.9]);
+                        for (const [x, h] of [[-4.6, 4.4], [-1.4, 5.4], [4.8, 4]]) b.line(x, -1.4 - h, x, -1.4, 0.7, shade(w.log[0], -0.42));
+                        b.dot(0, -9, 7, w.log[1], 2.6); b.dot(0, -9, 4.6, w.log[2], 1.7); b.dot(0, -9, 3.6, w.log[1], 1.25);
+                        b.dot(-1, -8.8, 3.1, shade(w.log[0], -0.55), 0.55);
+                        b.c.save(); b.c.beginPath(); b.c.rect(-20, -40, 50, 31.3); b.c.clip();
+                        b.on(-2, -12.4, 1, () => {
+                            b.rect(-1.6, -1, 17, 2, HUE.orange[6], 0.9); b.rect(-1.6, -1, 17, 0.9, HUE.orange[4], 0.5); b.rect(13.6, -1.3, 2.4, 2.6, HUE.orange[7], 1);
+                            b.poly(HUE.scarlet[4], [-2.4, -2.8], [2.2, -2.8], [2, 1.6], [-2.2, 1.6]);
+                            b.poly(HUE.grey[1], [-2.2, 1.4], [2, 1.4], [3.4, 6], [-3.4, 6]);
+                        }, { rot: -0.6 });
+                        b.c.restore();
+                    }, { flip: true });
+                }
             },
             live(c, t, q, b, m) {
-                const w = of(b), { owl, smoke, hog } = b.marks; if (!owl) return; const shape = { leaf: m.S.leaf, heart: m.S.heart, snow: m.S.dot, mote: m.S.dot, spark: m.S.star }[w.fall],
-                    up = w.fall === 'spark' || w.fall === 'mote', big = { leaf: 1.1, heart: 1.1, snow: 0.5, mote: 0.42, spark: 1.1 }[w.fall];
-                // leaves, hearts, snow or sparks
-                for (let i = 0; i < 11; i++) { const f = (t * 0.00005 * (1 + (i % 4) * 0.25) + m.spread(i, 0, 1)) % 1, x = m.spread(i * 5 + 1, -0.95, 0.95) * b.rx;
-                    c.globalAlpha = Math.min(1, Math.sin(f * Math.PI) * 1.6) * (Math.abs(x - 2) < 38 ? 0.45 : 0.9);
-                    m.stamp(c, shape, x + Math.sin(t * 0.0009 + i * 2) * 3, up ? b.cy + 2 - f * 34 : 12 + f * 50, big * (0.8 + (i % 3) * 0.2), up ? 0 : Math.sin(t * 0.0013 + i) * 1.3, w.leaf[i % 3]); }
+                const { smoke } = b.marks;
                 for (let i = 0; i < 4; i++) { const f = (t * 0.0001 + i / 4) % 1; c.globalAlpha = 0.3 * (1 - f); m.stamp(c, m.S.dot, smoke[0] + Math.sin(f * 4 + i) * 1.8 + f * 3, smoke[1] - f * 14,
-                    1.1 + f * 2.4, 0, HUE.space[0]); }
-                // the owl looks round, and blinks
-                const [x, y, k] = owl, look = Math.round(Math.sin(t * 0.0006) * 1.4) * 0.6, shut = t % 5200 < 160 || t % 13000 < 160; c.globalAlpha = 1;
-                for (const s of [-1, 1]) { if (shut) m.stamp(c, m.S.dot, x + s * 1.67 * k, y, 1.72 * k, 0, HUE.orange[6]);
-                    else { m.stamp(c, m.S.dot, x + (s * 1.67 + look * 0.6) * k, y, 1.05 * k, 0, HUE.orange[3]); m.stamp(c, m.S.dot, x + (s * 1.67 + look * 0.8) * k, y, 0.62 * k, 0, HUE.grey[8]); } }
-                // the hedgehog snores
-                const f = (t % 3400) / 3400; c.globalAlpha = Math.sin(f * Math.PI) * 0.8; c.fillStyle = HUE.space[0]; c.save(); c.translate(hog[0] - f * 2, hog[1] - f * 6);
-                c.scale(0.7 + f * 0.6, 0.7 + f * 0.6); c.fill(SNORE); c.restore();
+                    0.95 + f * 2.1, 0, HUE.space[0]); }
+                if (b.full) {
+                    const w = of(b), shape = { leaf: m.S.leaf, heart: m.S.heart, snow: m.S.dot, mote: m.S.dot, spark: m.S.star }[w.fall],
+                        up = w.fall === 'spark' || w.fall === 'mote', big = { leaf: 1.1, heart: 1.1, snow: 0.5, mote: 0.42, spark: 1.1 }[w.fall];
+                    // leaves, hearts, snow or sparks
+                    for (let i = 0; i < 5; i++) { const f = (t * 0.00005 * (1 + (i % 4) * 0.25) + m.spread(i, 0, 1)) % 1, x = m.spread(i * 5 + 1, -0.95, 0.95) * b.rx;
+                        c.globalAlpha = Math.min(1, Math.sin(f * Math.PI) * 1.6) * (Math.abs(x - 2) < 38 ? 0.45 : 0.9);
+                        m.stamp(c, shape, x + Math.sin(t * 0.0009 + i * 2) * 3, up ? b.cy + 2 - f * 34 : 12 + f * 50, big * (0.8 + (i % 3) * 0.2), up ? 0 : Math.sin(t * 0.0013 + i) * 1.3, w.leaf[i % 3]); }
+                }
                 m.clear(c);
             }
         });
@@ -13326,37 +12119,41 @@
         const bulge = (b, x, y0, y1, w, cols, sag) => { const r = (y1 - y0) * 0.6; turned(b, x, y0, w - r, y1, w - r, cols, [w + r * 0.4, y0, w + r * 0.4, y1], sag); };
 
         // ── the circus ──
-        // the jester is a jack-in-the-box: a striped spring, the open box, its lid and its crank
-        Whole.add('deranged_jester', { ext: 34, zoom: 1.22, glide: true,
+        // the jester: a suit in the colours of his cap, baggy trousers gathered at the ankles, curled shoes with bells
+        Whole.add('deranged_jester', { ext: 35, zoom: 1.22,
             back(b) {
-                const gold = [HUE.orange[2], HUE.orange[4], HUE.orange[6]], box = [HUE.ocean[4], HUE.ocean[5], HUE.ocean[6]];
-                b.poly(box[2], [9, 111.4], [16, 105.4], [-7, 97], [-15, 102.6]); b.poly(gold[1], [9, 113.2], [9, 111.2], [-15, 102.4], [-15, 104.4]);
-                b.poly(gold[2], [8, 111], [15, 105], [85, 105], [92, 111]); b.poly(HUE.night[6], [11.4, 111], [17, 106.4], [83, 106.4], [88.6, 111]);
-                for (const [y, w, cols] of [
-                    [106, 23, [HUE.burble[2], HUE.burble[3], HUE.burble[4]]], [100.4, 22, [HUE.jade[2], HUE.jade[4], HUE.jade[5]]], [94.8, 21, [HUE.burble[2], HUE.burble[3], HUE.burble[4]]]
-                ]) bulge(b, 50, y, y + 6, w + 1, cols);
-                b.solid('M9 111H91V134H9Z', box[0], 'M64 110H92V135H54Z', box[1]);
-                for (const [x, y, r, q] of [[27, 123, 5, -0.2], [50, 122.6, 6.6, 0], [73, 123, 5, 0.2]]) b.P(STAR, x < 60 ? gold[0] : gold[1], x, y, r, r, q);
-                b.rect(6.4, 110, 87.2, 4, gold[1], 1.2); b.rect(60, 110, 33.6, 4, HUE.orange[5], 1.2); b.rect(6.4, 130.6, 87.2, 3.4, gold[1], 1.2); b.rect(58, 130.6, 35.6, 3.4, HUE.orange[5], 1.2);
-                b.rect(92, 121, 9, 2.8, HUE.grey[3], 1); b.rect(98.4, 112, 2.8, 11.8, HUE.grey[4], 1.2); b.rect(99, 111.6, 7, 2.8, HUE.grey[3], 1);
-                b.dot(107.6, 113, 3.8, HUE.scarlet[4]); b.dot(106.4, 111.8, 1.2, HUE.scarlet[1]);
+                const gold = [HUE.orange[3], HUE.orange[4], HUE.orange[5]], plum = [HUE.burble[3], HUE.burble[4], HUE.burble[5]], green = [HUE.jade[3], HUE.jade[4], HUE.jade[5]];
+                for (const s of [-1, 1]) {
+                    const suit = s < 0 ? plum : green, x = 50 + s * 15;
+                    b.on(x, 135, 1, () => {
+                        b.rect(-5, -14, 10, 10, HUE.grey[1]); b.rect(s > 0 ? 1 : -5, -14, 4, 10, HUE.burble[1]);
+                        b.solid('M-7 0Q-9 0 -8.4 -8H5.4Q13 -6.6 16.4 -9Q19.6 -12.4 15.6 -15.4Q24.6 -17 25.4 -9Q25.4 0 14 0Z', HUE.ocean[4],
+                            s > 0 ? 'M8 -10Q13 -4 6 -1.6H-9V1H27V-18H8Z' : 'M-9 -2H27V1H-9ZM-9 -10H-3Q-6 -5 -4 0H-9Z', HUE.ocean[5]);
+                        b.dot(15.4, -15.8, 2.9, gold[0]); b.dot(16.2, -15, 1.7, gold[2]); b.dot(14.7, -16.6, 0.8, HUE.orange[0]);
+                    }, { flip: s < 0 });
+                    b.on(50, 0, 1, () => {
+                        b.solid('M0 92H15Q17.6 101 21 105Q29.4 112 28.4 119.4Q27.6 126.4 19 126.4H9.4Q2.4 126 1.6 119L0 113Z', suit[1], s > 0 ? 'M17 98Q24 112 17 127H31V98Z' : 'M-1 98Q8 112 3 127H-1Z', suit[2]);
+                        for (const [X, Y, r] of [[13.6, 112.6, 3.2], [20.6, 118.6, 2.4], [10, 120.4, 2.2]]) b.P('M0 -1.3L1 0L0 1.3L-1 0Z', gold[s < 0 ? 0 : 1], X, Y, r);
+                        for (let i = 0; i < 5; i++) b.dot(8.4 + i * 3.2, 126.4, 2.3, s < 0 ? gold[i > 2 ? 0 : 1] : gold[i > 2 ? 2 : 1], 2);
+                    }, { flip: s < 0 });
+                }
+                b.rect(49.4, 94, 1.2, 20, HUE.burble[7]); b.dot(50, 104.8, 2.6, gold[1]); b.dot(49.3, 104, 0.9, HUE.orange[0]); b.dot(50, 111.4, 2.4, gold[1]); b.dot(49.4, 110.7, 0.8, HUE.orange[0]);
             } });
 
-        // the rabbit comes out of the magician's hat, which lies with its opening up
-        {
-            const silk = [HUE.grey[6], HUE.grey[7], '#2a2a2a'], X = 54;
-            Whole.add('rabid_rabbit', { ext: 34, zoom: 1.22, glide: true,
-                back(b) {
-                    const fur = b.tone(40, 98);
-                    b.dot(X, 102, 50, silk[1], 8); b.dot(X, 101, 41, HUE.grey[8], 5.6);
-                    b.rect(b.from, 96, b.to - b.from, 10, fur);
-                },
-                front(b) {
-                    const rim = 'M4 102A50 9.2 0 0 0 104 102L95 101A41 5.6 0 0 1 13 101Z';
-                    turned(b, X, 104, 35, 131, 38, silk, [33, 116, 35, 124], 3); turned(b, X, 106, 34.8, 113.4, 34.4, [HUE.scarlet[3], HUE.scarlet[4], HUE.scarlet[5]], undefined, 3);
-                    b.solid(rim, silk[0], 'M70 90H110V120H62Z', silk[1]);
-                } });
-        }
+        // the rabbit hops on its own feet, and they are huge
+        Whole.add('rabid_rabbit', { ext: 30, zoom: 1.18,
+            back(b) {
+                const fur = b.tone(40, 98), lit = b.tone(50, 66), dusk = mix(fur, HUE.grey[4], 0.55), deep = HUE.grey[4];
+                b.leafy(15.4, 109, 9.4, ['#ffffff', HUE.grey[1], HUE.grey[2]], 3, 0.96);
+                const far = 'M-13 0Q-17 -1 -15.6 -7Q-12 -13.6 1 -12.4Q17 -12 21 -6Q23 0 17 0Z';
+                for (const x of [31, 70]) {
+                    b.rect(x - 9, 108, 17, 14, dusk, 3); b.solid(far, lit, 'M10 -14Q15 -6 8 -2.4H-17V1H25V-14Z', fur, x, 130);
+                    for (const q of [9.6, 14.4]) b.curve([[x + q, 129.2], [x + q - 0.4, 127], [x + q + 0.8, 125]], 1, deep);
+                }
+                const body = 'M21.1 99.2L15.4 100.6L19.4 104L14.6 107L19.4 109.4Q22 119.4 54 119.4Q86.6 119.4 88.6 109L93 106.6L88.8 104L92 100L87 99.2Z';
+                b.solid(body, fur, 'M88 99Q84 112 56 115.4Q36 117.6 19 109L16 121H95V99Z', dusk);
+                for (const [x, s] of [[34, -1], [72, 1]]) b.curve([[x - 12 * s, 116], [x - 9 * s, 106.4], [x + 2 * s, 105.6], [x + 8 * s, 112]], 1.1, mix(dusk, deep, 0.5));
+            } });
 
         // the acrobat in tights, ballet shoes and a short skirt on a drum. Her ribbon goes once more round her hips, and her left arm gets its hand
         Whole.add('acrobat', { ext: 34, zoom: 1.22, glide: true,
@@ -13420,81 +12217,171 @@
             } });
 
         // ── the enchanted chess set ──
-        // All six stand on the same turned foot of violet and grey stone with felt below. The higher the rank, the more gold is on it
+        // All six stand on the same low foot of a chess piece, violet and stone with felt below. The higher the rank, the more gold is on it
         const GOLD = [HUE.orange[1], HUE.orange[3], HUE.orange[5]], VIOLET = [HUE.burble[3], HUE.burble[4], HUE.burble[5]], STONE = [HUE.grey[1], HUE.grey[2], HUE.grey[4]];
-        /** rank: 0 pawn, 1 knight and rook, 2 bishop, 3 queen, 4 king. w: how far the ring reaches to each side, wide: how much wider than others the foot is */
-        const foot = (b, rank, w = 24, wide = 0) => {
-            const W = 43 + wide, x = 50;
-            turned(b, x, 127, W, 132, W, [null, HUE.jade[6], HUE.jade[7]]); bulge(b, x, 122.8, 129, W + 1, VIOLET);
-            if (rank > 1) bulge(b, x, 121.8, 124.4, W - 3, GOLD);
-            bulge(b, x, 117.6, 122.8, W - 6, rank > 2 ? GOLD : STONE);
-            turned(b, x, 111, w - 3, 119.4, W - 10, VIOLET, [w - 3, 116, w + 3, 118.6]); bulge(b, x, 109, 113, w + 1, rank ? GOLD : STONE);
-            if (rank > 3) for (const q of [-0.64, -0.32, 0, 0.32, 0.64]) b.P('M0 -2L2.8 0L0 2L-2.8 0Z', HUE.orange[q > 0.3 ? 4 : 2], x + q * W, 128.6 - q * q * 2);
+        /** rank: 0 pawn, 1 knight and rook, 2 bishop, 3 queen, 4 king. W: how far it reaches to each side. Feet stand on its top at y 126 */
+        const foot = (b, rank, W = 40) => {
+            const x = 50;
+            turned(b, x, 130, W, 133, W, [null, HUE.jade[6], HUE.jade[7]], undefined, 2.6); bulge(b, x, 126.4, 131, W + 1, VIOLET, 2.6); bulge(b, x, 123.6, 126.8, W - 1, rank ? GOLD : STONE, 2.8);
+            b.dot(x, 123.8, W - 1.6, rank > 2 ? HUE.orange[2] : HUE.grey[1], 4.4); b.dot(x, 123.8, W - 4, HUE.burble[2], 3.6);
+            b.inside((q) => q.ellipse(x, 123.8, W - 4, 3.6, 0, 0, TAU), () => b.P('M0 -5H60V5H-8Z', HUE.burble[3], x + W * 0.24, 123.8));
+            if (rank > 3) for (const q of [-0.72, -0.36, 0, 0.36, 0.72]) b.P('M0 -2L2.8 0L0 2L-2.8 0Z', HUE.orange[q > 0.3 ? 4 : 2], x + q * W, 131 - q * q * 2);
         };
-        /** Cloth that is gathered into the ring: whatever goes from x0 to x1 at the cut goes on into it. half: how wide all of it is there, lean: how much wider it gets with each y */
-        const gather = (b, w, half, lean = 0) => (x0, x1, col) => {
-            const to = (x) => 50 + ((x - 50) * (w - 1)) / half, at = (x, y) => `${(50 + (x - 50) * (1 + (lean * (y - 100)) / half)).toFixed(2)} ${y}`;
-            b.P(`M${at(x0, 96)}L${at(x0, 100)}C${at(x0, 106)} ${to(x0)} 105 ${to(x0)} 111.6H${to(x1)}C${to(x1)} 105 ${at(x1, 106)} ${at(x1, 100)}L${at(x1, 96)}Z`, col);
+        /** A long robe down to the foot. half: how wide it is at the cut, wide: at its hem. → lane(x0, x1, col): what goes from x0 to x1 at the cut goes on down to the hem, and its path */
+        const robe = (b, half, wide) => {
+            const path = `M${50 - half} 99.4Q${50 - wide} 109 ${50 - wide} 118.4Q50 125 ${50 + wide} 118.4Q${50 + wide} 109 ${50 + half} 99.4Z`, to = (x) => 50 + ((x - 50) * wide) / half;
+            return { path, lane: (x0, x1, col) => b.inside(path, () => b.P(`M${x0} 95V100Q${to(x0)} 109 ${to(x0)} 118V127H${to(x1)}V118Q${to(x1)} 109 ${x1} 100V95Z`, col)),
+                hem: `M${50 - wide - 3} 118Q50 124.8 ${50 + wide + 3} 118` };
         };
+        const along = (b, d, w, col) => { b.c.strokeStyle = col; b.c.lineWidth = w; b.c.stroke(new Path2D(d)); };
 
-        // the pawn: the skirt of the armour over a violet tunic, the pole stands on the foot, and the other hand
-        Whole.add('enchanted_pawn', { ext: 34, zoom: 1.22, glide: true,
+        // the pawn: his tunic below the armour, hose and boots. The pole stands on the foot, and there is his other hand
+        Whole.add('enchanted_pawn', { ext: 35, zoom: 1.23,
             back(b) {
-                const go = gather(b, 22, 22), arm = b.tone(84, 97), skin = b.tone(28, 93), pole = b.tone(28.5, 80);
-                go(28, 72.8, HUE.burble[4]); go(58, 72.8, HUE.burble[5]);
+                const arm = b.tone(84, 97), skin = b.tone(28, 93), pole = b.tone(28.5, 80); foot(b, 0, 38);
+                for (const s of [-1, 1]) {
+                    const x = 50 + s * 11; b.rect(x - 5.6, 106, 11.2, 12, HUE.burble[2]); b.rect(x + 1.4, 106, 4.2, 12, HUE.burble[3]);
+                    b.boot(x, 114.4, 126.4, 12.4, [HUE.grey[5], HUE.grey[6]], [HUE.grey[3], HUE.grey[4]], s);
+                }
+                b.solid('M28.4 96H72.7L76.4 111.4Q63 115.4 50 112.6Q37 115.4 24.6 111.4Z', HUE.burble[4], 'M62 96Q66 106 60 118H80V96Z', HUE.burble[5]);
                 b.inside('M20 90H80V104L72 107L64 104L57 108L50 105L43 108L36 104L28 107L20 104Z', () => {
                     for (const [x0, x1] of [[28.6, 35.8], [35.6, 50.5], [50.2, 64.2], [64, 72.8]]) b.rect(x0, 96, x1 - x0, 14, b.tone((x0 + x1) / 2 + 1, 98));
                 });
-                foot(b, 0, 22); b.rect(27.05, 97, 2, 24, pole);
+                b.rect(27.05, 97, 2, 28.4, pole);
                 b.dot(87, 112, 4.8, skin); b.P('M77.2 97H91.6L94 108H79.6Z', arm); b.rect(78.8, 104, 15.6, 5.4, b.tone(12, 93), 1.6);
             } });
-        // the knight: two plates below the breastplate, the sword on his back, iron gloves
-        Whole.add('enchanted_knight', { ext: 34, zoom: 1.22, glide: true,
+        // the knight: plates below the breastplate, greaves and pointed iron shoes, the sword on his back, iron gloves
+        Whole.add('enchanted_knight', { ext: 35, zoom: 1.23,
             back(b) {
                 b.poly('#ffffff', [62, 88], [71, 97.4], [84, 112], [80, 112], [62, 93]); b.poly(HUE.grey[2], [62, 92], [81, 112.4], [76, 112], [62, 98]);
-                foot(b, 1);
-                b.poly(b.tone(40, 99), [30, 97], [50.2, 97], [50.2, 112], [30, 111]); b.poly(b.tone(60, 99), [50.1, 97], [70.2, 97], [70.2, 111], [50.1, 112]);
-                for (const [y, w, l, d] of [[104.6, 24, HUE.grey[3], '#9f9f9f'], [100.4, 22, HUE.grey[2], HUE.grey[3]]]) {
-                    b.poly(l, [50 - w + 2, y], [50.1, y + 2], [50.1, y + 7.4], [50 - w, y + 5]); b.poly(d, [50, y + 2], [50 + w - 2, y], [50 + w, y + 5], [50, y + 7.4]);
+                foot(b, 1, 40);
+                for (const s of [-1, 1]) b.on(50 + s * 12.4, 126.6, 1, () => {
+                    const c = s < 0 ? [HUE.grey[2], HUE.grey[3], '#9f9f9f'] : [HUE.grey[3], '#9f9f9f', HUE.grey[4]];
+                    b.poly(c[1], [-6.6, -20], [6.6, -20], [5.6, -5], [-5.6, -5]); b.poly(c[2], [1, -20], [6.6, -20], [5.6, -5], [1, -5]);
+                    b.solid('M-7.6 0L-7.2 -4Q-5 -7.6 0 -7.6Q5 -7.6 7.2 -4L7.6 0Z', c[0], 'M1 -9H9V1H1Z', c[1]); b.rect(-7.5, -3, 15, 0.9, c[2]);
+                    b.poly(c[0], [-7.4, -13.4], [0, -16.4], [0, -8.6], [-5, -10]); b.poly(c[1], [0, -16.4], [7.4, -13.4], [5, -10], [0, -8.6]);
+                });
+                b.poly(b.tone(40, 99), [30, 97], [50.2, 97], [50.2, 110], [30, 109]); b.poly(b.tone(60, 99), [50.1, 97], [70.2, 97], [70.2, 109], [50.1, 110]);
+                for (const [y, w, l, d] of [[104, 24, HUE.grey[3], '#9f9f9f'], [100.2, 22, HUE.grey[2], HUE.grey[3]]]) {
+                    b.poly(l, [50 - w + 2, y], [50.1, y + 2], [50.1, y + 6.4], [50 - w, y + 4.4]); b.poly(d, [50, y + 2], [50 + w - 2, y], [50 + w, y + 4.4], [50, y + 6.4]);
                 }
                 for (const [x0, x1, m, p, q] of [[7.6, 22.8, 15, b.tone(9, 98), b.tone(20, 98)], [77.4, 92.4, 84, b.tone(80, 98), b.tone(88, 98)]]) {
                     b.rect(x0 + 1.6, 103, 12, 11, q, 4); b.rect(x0 + 7, 103, 6.6, 11, shade(q, -0.14), 3);
                     b.poly(p, [x0, 97], [m, 97], [m, 106.4], [x0 + 0.8, 105]); b.poly(q, [m, 97], [x1, 97], [x1 - 0.8, 105], [m, 106.4]);
                 }
             } });
-        // the bishop: his vestment with all its stripes runs into a red sash above the ring, the staff stands on the foot
-        Whole.add('enchanted_bishop', { ext: 34, zoom: 1.22, glide: true,
+        // the bishop: his vestment goes down to the foot with all its stripes, red slippers under it, the staff beside him
+        Whole.add('enchanted_bishop', { ext: 35, zoom: 1.23,
             back(b) {
-                const go = gather(b, 25, 41.9, 0.22), gold = b.tone(14, 98), red = b.tone(25, 98), deep = b.tone(50, 98);
-                go(8.3, 91.7, gold); for (const [x0, x1] of [[24.1, 26.1], [28.1, 30.1], [69.9, 71.9], [73.8, 75.8]]) go(x0, x1, red); go(39.1, 61, deep);
-                foot(b, 2, 25); bulge(b, 50, 105.6, 109.6, 27.4, [HUE.scarlet[4], red, HUE.scarlet[6]]); b.rect(75.7, 97, 2.9, 23, b.tone(77, 98));
+                const gold = b.tone(14, 98), red = b.tone(25, 98), deep = b.tone(50, 98), { path, lane, hem } = robe(b, 41.8, 43); foot(b, 2, 45);
+                for (const x of [39, 61]) b.shoe(x, 127, 13, [HUE.scarlet[4], HUE.scarlet[6]], x < 50 ? -0.4 : 0.4);
+                lane(8.2, 91.8, gold); for (const [x0, x1] of [[24.1, 26.1], [28.1, 30.1], [69.9, 71.9], [73.8, 75.8]]) lane(x0, x1, red); lane(39.1, 61, deep);
+                b.inside(path, () => { along(b, hem, 5, red); along(b, hem, 1.4, HUE.orange[1]); }); b.rect(75.7, 97, 2.9, 28.6, b.tone(77, 98));
             } });
-        // the queen: a gown that falls over the ring, white at its hem and down its middle, the end of her sceptre, her sleeves and her other hand
-        Whole.add('enchanted_queen', { ext: 34, zoom: 1.22, glide: true,
+        // the queen: a gown that falls to the foot in folds, white at its hem and down its middle, the end of her sceptre, her sleeves and her other hand
+        Whole.add('enchanted_queen', { ext: 35, zoom: 1.23,
             back(b) {
-                const gown = b.tone(60, 95), white = b.tone(50.4, 88), sleeve = b.tone(34, 97), puff = b.tone(84, 97), skin = b.tone(47, 94), rod = b.tone(50.4, 98), dark = shade(gown, -0.18); foot(b, 3);
-                const skirt = 'M33.2 96L34 100C31 104 20 105 17 111Q22 115.6 28.4 113.4Q34 117.4 40 114.8Q45 118.4 50 115.4Q55 118.4 60 114.8Q66 117.4 71.6 113.4Q78 115.6 83 111C80 105 69 104 66.4 100L67.6 96Z';
-                b.inside('M0 108H100V120H0Z', () => b.P(skirt, white, 0, 1.6));
-                b.solid(skirt, gown, [['M66.6 101Q74 107 70 118H90V101Z', dark], ['M40 104Q37 109 33 118H39Q40 110 41 104Z', dark], ['M59 104Q60 110 61 118H67Q62 109 60 104Z', dark]]);
-                b.solid('M48.2 97H52.2L54 118H46Z', white, 'M51.4 104H56V120H51.8Z', HUE.burble[0]);
+                const gown = b.tone(60, 95), white = b.tone(50.4, 88), sleeve = b.tone(34, 97), puff = b.tone(84, 97), skin = b.tone(47, 94), rod = b.tone(50.4, 98), dark = shade(gown, -0.18); foot(b, 3, 42);
+                for (const x of [42, 58]) b.shoe(x, 127.2, 11, [HUE.jade[3], HUE.jade[5]], x < 50 ? -0.4 : 0.4);
+                const skirt = 'M33.2 96L34 100C31 106 18 108 12.4 116Q17 119.4 23 118.2Q29 121.6 36 119.6Q43 122.4 50 120.4Q57 122.4 64 119.6Q71 121.6 77 118.2Q83 119.4 87.6 116C82 108 69 106 66.4 100L67.6 96Z';
+                b.inside('M0 110H100V130H0Z', () => b.P(skirt, white, 0, 1.7));
+                b.solid(skirt, gown, [['M66.6 101Q80 108 80 124H92V101Z', dark], ['M39 104Q29 112 25 124H32Q34 112 40.4 104Z', dark], ['M60.6 104Q68 112 70 124H76Q72 112 62 104Z', dark]]);
+                b.P('M47.9 97H52V100L55.6 121.6Q50 120 44.4 121.6L47.9 100Z', white); b.P('M51.2 104L52.8 104L55.6 121.6L51.6 120.6Z', HUE.burble[0]);
                 b.line(50, 98, 56, 106.8, 2, rod, 'butt'); b.dot(56.6, 107.8, 2.3, rod);
                 b.P('M11 97H46L45.4 98.6Q36 104 28 105.6Q22 106 20 101Q13 102 11 97Z', sleeve);
                 b.dot(88, 108, 4.4, skin); b.P('M80 97H92L93 106Q87 108.6 82.6 106Z', sleeve); b.P('M75 97H91.8Q88 102 82 101.4Q77 101 75 97Z', puff);
             } });
-        // the king: gold and red between the halves of his cloak, ermine above the ring, and gems in his foot
-        Whole.add('enchanted_king', { ext: 34, zoom: 1.22, glide: true,
+        // the king: gold and red between the halves of a long cloak with ermine at its hem, brown shoes, and gems in his foot
+        Whole.add('enchanted_king', { ext: 35, zoom: 1.23,
             back(b) {
-                const go = gather(b, 27, 42.1, 0.28), band = gather(b, 27, 42.1), cloak = b.tone(78, 98), gold = b.tone(52, 98), red = b.tone(60, 98), sleeve = b.tone(20, 97);
-                go(11, 91.8, cloak); band(36.8, 63.2, red); band(41.8, 58.2, gold); foot(b, 4, 27);
-                bulge(b, 50, 104.4, 110, 31.4, ['#ffffff', '#ffffff', HUE.grey[1]]); for (const q of [-0.66, -0.34, 0, 0.34, 0.66]) b.dot(50 + q * 30, 109.2 - q * q * 2, 1, HUE.grey[7], 1.5);
+                const cloak = b.tone(78, 98), gold = b.tone(52, 98), red = b.tone(60, 98), sleeve = b.tone(20, 97), { path, lane, hem } = robe(b, 41.8, 43.4); foot(b, 4, 45.4);
+                for (const x of [41, 59]) b.shoe(x, 127.2, 13.4, [HUE.orange[7], HUE.orange[8]], x < 50 ? -0.4 : 0.4);
+                lane(8.2, 91.8, cloak); b.inside(path, () => b.P('M92 99.6Q84 108 82 127H98V99.6Z', b.tone(78, 63))); lane(37.1, 62.9, red); lane(42.1, 57.9, gold);
+                b.inside(path, () => {
+                    along(b, hem, 10, '#ffffff'); b.inside('M66 100H100V130H60Z', () => along(b, hem, 10, HUE.grey[1]));
+                    for (const q of [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9]) b.dot(50 + q * 42, 115.5 + (1 - q * q) * 3.4, 0.9, HUE.grey[7], 1.5);
+                });
                 b.P('M8 97H45.4L46 102.6Q28 107.4 12.4 105Q7.2 103.6 8.1 97Z', sleeve);
             } });
-        // the rook: its wall goes on to the lower edge, which is seen from the front like the upper one
-        Whole.add('enchanted_rook', { ext: 34, zoom: 1.22, glide: true,
+        // the rook: its wall ends in a ledge, and it has come here on two stone legs
+        Whole.add('enchanted_rook', { ext: 35, zoom: 1.23,
             back(b) {
-                foot(b, 1, 36, 12); const l = b.tone(8, 97), m = b.tone(45, 99), r = b.tone(90, 97), stone = b.tone(62, 98.6);
-                b.poly(l, [0, 96], [19.1, 96], [19.1, 110.6], [0, 104]); b.poly(m, [19, 96], [81.1, 96], [81.1, 110.6], [19, 110.6]); b.poly(r, [81, 96], [100, 96], [100, 104], [81, 110.6]);
-                b.rect(59.1, 97, 7, 4, stone); b.rect(37, 103.4, 6.4, 3.4, stone); b.rect(72, 104, 3.6, 2.6, stone);
+                const l = b.tone(8, 97), m = b.tone(45, 99), r = b.tone(90, 97), stone = b.tone(62, 98.6), S = [HUE.grey[1], HUE.grey[2], HUE.grey[3], HUE.grey[4]]; foot(b, 1, 47);
+                for (const x of [30, 70]) {
+                    b.rect(x - 10.6, 104, 21.2, 16, S[2]); b.rect(x + 4, 104, 6.6, 16, S[3]); b.rect(x - 7, 112.6, 6, 2.8, S[1]);
+                    b.poly(S[1], [x - 15, 127.4], [x - 15, 119.4], [x + 15, 119.4], [x + 15, 127.4]); b.poly(S[0], [x - 15, 119.4], [x - 11.6, 116.2], [x + 11.6, 116.2], [x + 15, 119.4]);
+                    b.rect(x + 7, 119.4, 8, 8, S[2]); b.rect(x - 5.4, 121.6, 0.9, 5.8, S[3]); b.rect(x + 3.4, 121.6, 0.9, 5.8, S[3]);
+                }
+                b.poly(l, [0, 96], [19.1, 96], [19.1, 109], [0, 103]); b.poly(m, [19, 96], [81.1, 96], [81.1, 109], [19, 109]); b.poly(r, [81, 96], [100, 96], [100, 103], [81, 109]);
+                b.poly(S[1], [-2, 101.6], [18.6, 107.4], [18.6, 112], [-2, 105.6]); b.rect(18.4, 107.4, 63.2, 4.6, S[2]); b.poly(S[3], [81.4, 107.4], [102, 101.6], [102, 105.6], [81.4, 112]);
+                b.rect(59.1, 97, 7, 4, stone); b.rect(37, 101.8, 6.4, 3.2, stone);
+            } });
+    }
+    // ───────────────────────── what the game's pictures leave out: feet ─────────────────────────
+    // These are whole down to the ground, but nothing showed what they stand on: the tips of shoes under a hem, or small feet
+    {
+        /** hem: the lower edge of the gown, from left to right. Shoes are drawn in front of the picture, but only below that edge. at: where they are, lean: where they point */
+        const under = (ids, o) => Whole.add(ids, { ext: o.ext || 6, zoom: 1.05,
+            front(b, id) {
+                const cols = o.cols(b, id), y = b.high;
+                b.inside(`${o.hem}V${y + 9}H0V${o.hem.match(/^M\S+ (\S+?)[A-Z]/)[1]}Z`, () => { for (const x of o.at) (o.foot || b.shoe)(x, y, o.w || 13.4, cols, o.lean, b); });
+            } });
+        /** A sandal: bare toes on a sole, a strap across */
+        const sandal = (x, y, w, [skin, dusk, strap], lean, b) => {
+            b.shoe(x, y - 1.2, w, [skin, dusk], lean); b.rect(x - w * 0.55, y - 1.5, w * 1.1, 1.5, strap, 0.6);
+            b.inside(`M${x - w} ${y - 5.8}H${x + w}V${y - 3.6}H${x - w}Z`, () => b.shoe(x, y - 1.2, w, [strap, strap], lean));
+        };
+        under('novice_sorcerer', { hem: 'M29.2 94Q48 103.6 69.2 94.4', at: [40.6, 56], lean: -1, cols: () => [HUE.orange[7], HUE.orange[8]] });
+        under('ice_sorcerer', { ext: 7, hem: 'M36.4 95.6Q55 104.4 77 95', at: [50.6, 66], lean: 1, cols: () => [HUE.ocean[1], HUE.ocean[2]] });
+        under('flame_sorcerer', { ext: 7, hem: 'M30 95Q49 104.8 70.4 95.6', at: [41.8, 57.4], lean: -1, cols: () => [HUE.coral[6], HUE.coral[7]] });
+        under('elementalist', { hem: 'M29.4 94.6Q50 103.8 70 94', at: [44, 59], lean: 1, cols: () => [HUE.burble[4], HUE.burble[5]] });
+        under('chronofrost_sorcerer', { hem: 'M35.2 94Q54 103.8 75 94.6', at: [46.6, 62.4], lean: -1, cols: () => [HUE.ocean[7], HUE.ocean[8]] });
+        under('draco', { ext: 7, hem: 'M27 95Q50 101.8 72.6 95', at: [42, 58], lean: 0, foot: sandal, cols: () => [HUE.coral[0], HUE.coral[1], HUE.orange[3]] });
+        under('pegasus', { ext: 7, hem: 'M26 94Q34 99 40 98.4Q44 100.4 52 98.6Q58 100.6 66 98.8Q74 100.8 78 96L85 94', at: [43, 60], lean: -1, foot: sandal, cols: () => ['#fdeaea', HUE.scarlet[0], HUE.ocean[3]] });
+
+        /** A small foot seen from the side, three toes to the front. s: 1 it points to the right, -1 to the left */
+        const paw = (b, x, y, k, cols, s, claws) => b.on(x, y, k, () => {
+            b.solid('M-8 0Q-10 -4.4 -5 -6.4Q1 -8 5.4 -6Q11 -4.8 10.6 -2Q10.4 0 8 0Z', cols[0], 'M-11 -1.6H12V1H-11Z', cols[1]);
+            for (const q of [4, 7]) if (!claws) b.line(q, -0.8, q + 0.8, -3, 0.8, cols[1]); else b.poly(claws, [q - 1.2, -2.6], [q + 1, -3], [q + 2.2, 0]);
+            if (claws) b.poly(claws, [8.8, -3], [10.6, -2.8], [12, 0]);
+        }, { flip: s < 0 });
+        // the rat sits up on two feet of the colour of its tail
+        Whole.add('rat', { ext: 4, zoom: 1.03, front(b) { const cols = [b.tone(12, 60), HUE.orange[2]]; paw(b, 50, 102.4, 1.05, cols, 1); paw(b, 75, 102.4, 1.05, cols, 1); } });
+        // the porcupine too, with the claws it has on its hands
+        Whole.add('porcupine', { ext: 4, zoom: 1.03, front(b) { const cols = [HUE.grey[4], HUE.grey[5]]; paw(b, 26, 102, 1, cols, -1, HUE.grey[6]); paw(b, 49, 102, 1, cols, -1, HUE.grey[6]); } });
+    
+        // The skunk sits towards the party but looked over its shoulder: its head stays, what is on it goes to the other side
+        Whole.add('skunk', { ext: 0,
+            front(b) {
+                const { c } = b, fur = b.tone(30, 30), pale = b.tone(15, 21), eye = b.tone(26.8, 37.6), nose = b.tone(44, 45), white = b.tone(38, 22);
+                const near = 'M11.3 20C11.4 17 14 16.3 15.6 16.3C18.6 16.3 19.3 20 19.3 22.6C19.3 25.4 18.8 27.6 18 29.5C14.4 28 11.2 23.4 11.3 20Z',
+                    far = 'M52.8 19.8C53 17.6 54 15.9 55 15.9C57 15.9 57.9 18.4 57.8 20.4C57.8 22.2 57 23.8 56.3 24.8C55.4 22.8 54.2 21 52.8 19.8Z';
+                const stripe = 'M35.6 22C35.6 18.4 36.6 16.6 37.8 16.6C39.6 16.6 40.4 19.6 40.9 23C41.4 26.4 41.4 29.4 42.3 31.6C43.4 34 45.2 36 45.2 38C45.2 39.2 44.4 39.6 43.6 39.6C40.4 39.6 38 34.6 ' +
+                    '37.2 31.8C36.2 28.8 35.6 25.4 35.6 22Z';
+                const snout = 'M38 44C38 41.6 41 40.6 43.8 40.6C47 40.6 49.5 42 49.5 44C49.5 46 49.5 47.4 48.6 48C47.2 49 45.4 49.6 43.8 49.6C42 49.6 40.4 49 39 48C38.2 47.2 38 45.6 38 44Z';
+                c.strokeStyle = fur; c.lineWidth = 1.3; for (const d of [near, far, stripe, snout]) { b.P(d, fur); c.stroke(new Path2D(d)); }
+                for (const x of [26.8, 50.2]) b.dot(x, 37.5, 3.2, fur);
+                b.on(69.4, 0, 1, () => {
+                    b.P(near, pale); b.P(far, pale); b.P(stripe, white); b.P(snout, nose);
+                    for (const x of [26.8, 50.2]) b.dot(x, 37.5, 2.6, eye);
+                }, { flip: true });
+            } });
+
+        // The siren is shown the other way round, and notes must not be: so they are turned beforehand
+        Whole.add('siren', { ext: 0,
+            front(b) {
+                const { c } = b, hair = b.tone(74, 48);
+                b.poly(hair, [73.2, 42], [76.8, 41.6], [78, 38], [79.2, 37], [80, 37.4], [80.4, 41], [79.6, 46.4], [76, 47.8], [73.2, 46.6]);
+                c.save(); c.globalCompositeOperation = 'destination-out'; b.rect(86.3, 31.6, 9.6, 10.4, '#000');
+                b.poly('#000', [80, 36.8], [84, 38], [84, 42.4], [82, 42.6], [80.7, 41], [80.1, 39]); c.restore();
+                b.on(157.6, 0, 1, () => {
+                    b.dot(76.1, 45, 2.1, '#ffffff', 1.85); b.line(78, 44.6, 79.1, 38.6, 0.7, '#ffffff'); b.curve([[79.1, 38.6], [80.4, 39], [81.4, 40.5], [82.8, 40.8]], 0.7, '#ffffff');
+                }, { flip: true });
+                b.on(181.8, 0, 1, () => {
+                    for (const [x, y] of [[88.5, 39.5], [93.3, 37.5]]) b.dot(x, y, 1.7, '#ffffff', 1.35, -0.35);
+                    b.curve([[89.9, 38.9], [88, 33.6], [88, 33.6]], 0.7, '#ffffff');
+                    b.curve([[94.7, 36.9], [93.1, 32.9], [93.1, 32.9]], 0.7, '#ffffff'); b.line(88, 33.6, 93.1, 32.9, 0.8, '#ffffff');
+                }, { flip: true });
             } });
     }
     // ───────────────────────── what the game's pictures leave out: goblins, cows ─────────────────────────
@@ -13540,18 +12427,6 @@
         };
         /** A line along a path, only on the inner side of it if it is drawn inside that path */
         const trace = (b, d, w, col) => { b.c.strokeStyle = col; b.c.lineWidth = w; b.c.stroke(new Path2D(d)); };
-        /** A high boot with a turned-down top. x: its middle, y0 → y1, w: how wide its shaft is, cols and cuff: [lit, dusky], s: -1 left, 1 right */
-        const boot = (b, x, y0, y1, w, cols, cuff, s) => {
-            const X = x + s * w * 0.08, m = w * 0.14 - s * w * 0.08; b.rect(x - w / 2, y0, w, y1 - y0 - 2, cols[0]); b.rect(x + w * 0.14, y0, w * 0.36, y1 - y0 - 2, cols[1]);
-            b.solid(`M${-w * 0.68} 0Q${-w * 0.74} ${-w * 0.5} 0 ${-w * 0.52}Q${w * 0.74} ${-w * 0.5} ${w * 0.68} 0Z`, cols[0], `M${m} ${-w}H${w}V${w}H${m + w * 0.2}L${m} ${-w * 0.4}Z`, cols[1], X, y1);
-            b.rect(X - w * 0.68, y1 - 1.2, w * 1.36, 1.2, shade(cols[1], -0.35), 0.5);
-            b.solid(`M${-w * 0.58} 0H${w * 0.58}L${w * 0.66} 4.6Q0 6.4 ${-w * 0.66} 4.6Z`, cuff[0], `M${w * 0.14} -1H${w}V8H${w * 0.2}Z`, cuff[1], x, y0);
-        };
-        /** Smoke as the lamp of the soul hunter gives it: a pale band, a teal one on it and a deeper one along its lower side */
-        const smoke = (b, pts, w, thick) => {
-            for (const [col, a, dx, dy, k] of [[HUE.jade[4], 0.6, 0.5, 0.9, 1], ['#dfe0ea', 0.45, -0.5, -0.6, 1], [HUE.jade[2], 0.8, 0, 0, 0.8]]) b.P(band(pts, w * k, thick), veil(col, a), dx, dy);
-        };
-
         // A cat of standing: the cape ends in a hem, below it the coat, boots with turned-down tops and buckles, and a striped tail
         Whole.add('captain_fishhook', { ext: 30, zoom: 1.18,
             back(b) {
@@ -13562,7 +12437,7 @@
                     b.dot(102, 100.6, 5.6, HUE.orange[0]);
                 });
                 for (const s of [-1, 1]) {
-                    b.rect(50 + s * 15 - 6, 104, 12, 14, HUE.space[7]); boot(b, 50 + s * 15, 115, 130, 14.6, [HUE.grey[6], HUE.grey[7]], [HUE.orange[6], HUE.orange[7]], s);
+                    b.rect(50 + s * 15 - 6, 104, 12, 14, HUE.space[7]); b.boot(50 + s * 15, 115, 130, 14.6, [HUE.grey[6], HUE.grey[7]], [HUE.orange[6], HUE.orange[7]], s);
                     b.rect(46.8 + s * 15.8, 122.8, 6.4, 3.9, HUE.orange[3], 0.9); b.rect(48.5 + s * 15.8, 124, 3, 1.5, HUE.grey[7], 0.4);
                 }
                 b.solid('M38 94H76L80.4 100Q86 105 86 112Q64 116 38 112.6Z', navy, 'M64 94L62.6 103Q64 110 60 118H90V94Z', lit);
@@ -13582,7 +12457,7 @@
                 b.P('M29 94L28.7 100Q29 107 37 113Q42 110 44 96Z', hair); b.P('M96.8 94L96.4 100Q95 108 87 113Q86 104 84 94Z', hair); b.P('M78 94H87Q88 104 86 114L76 110Z', green);
                 for (const s of [-1, 1]) {
                     const x = 58 + s * 11; b.rect(x - 5.4, 106, 10.8, 12, skin); b.rect(x + 1.4, 106, 4, 12, mix(skin, HUE.scarlet[2], 0.6));
-                    boot(b, x, 115.4, 128, 11.6, [HUE.orange[6], HUE.orange[7]], [HUE.orange[5], HUE.orange[6]], s);
+                    b.boot(x, 115.4, 128, 11.6, [HUE.orange[6], HUE.orange[7]], [HUE.orange[5], HUE.orange[6]], s);
                 }
                 const skirt = 'M38 94L35 100Q32 106 30.6 110.6Q58 117 86 110.6Q83.6 105 80.5 100L78 94Z', hem = 'M28 108.4Q58 115.6 89 108.4'; b.solid(skirt, hide, dusky, HUE.coral[7]);
                 b.inside(skirt, () => { trace(b, hem, 4.4, HUE.jade[5]); b.inside(dusky, () => trace(b, hem, 4.4, HUE.jade[6])); });
@@ -13597,42 +12472,40 @@
                 }, { rot: 0.14 });
             } });
 
-        // He has called up a wave, and rises out of it
-        Whole.add('tidal_conjuror', { ext: 28, zoom: 1.16, glide: true,
+        // The skirts of his coat fall open over dark trousers, and his boots are as red as his scarf
+        Whole.add('tidal_conjuror', { ext: 30, zoom: 1.17,
             back(b) {
-                const coat = b.tone(60, 98), cuff = b.tone(34, 98), skin = b.tone(38, 98), gold = HUE.orange[4];
-                const curl = () => {
-                    b.P('M-10.4 120C-14 110 -10 99 2 98.5C11 98.5 15.5 105 12.5 110.5C10 114 4 113 4.5 109C5 106.5 8 106.5 8.5 108C8 103.5 1 104 0 110C-1 116 8 119 20 119Z', HUE.ocean[5]);
-                    b.P('M-10.4 120C-14 110 -10 99 2 98.5C-5 101 -8 112 -3 122Z', HUE.ocean[4]);
-                    b.P(band([[-11.5, 110], [-8, 102.6], [0, 98.6], [8, 99.8], [13, 105], [12.4, 111], [7.6, 112.4]], 1.5, (t) => Math.min(1, t * 3, (1.1 - t) * 4)), HUE.ocean[0]);
-                };
-                curl(); b.on(102, 28, 0.8, curl, { flip: true });
-                b.P('M23 94L21 118H76L72.6 100L72 94Z', coat); b.P('M44.2 100H51.2L56 118H40Z', HUE.ocean[8]); b.rect(44.1, 98, 7.2, 3, HUE.coral[5]);
+                const coat = b.tone(60, 98), cuff = b.tone(34, 98), skin = b.tone(38, 98), gold = HUE.orange[4], dusk = shade(coat, -0.28), pants = [HUE.ocean[8], mix(HUE.ocean[8], HUE.grey[8], 0.5)];
+                for (const s of [-1, 1]) {
+                    const x = 48 + s * 13.4; b.rect(x - 7, 102, 14, 18, pants[0]); b.rect(x + 1.6, 102, 5.4, 18, pants[1]);
+                    b.boot(x, 116.6, 130, 14, [HUE.scarlet[5], HUE.scarlet[6]], [HUE.scarlet[4], HUE.scarlet[5]], s);
+                }
+                b.P('M42 97H53L58 113H37Z', pants[0]); b.rect(44.1, 98, 7.2, 3, HUE.coral[5]);
+                const left = 'M23 94L18.4 112.4Q29 117.6 40.4 116L44.2 101V94Z', right = 'M51.2 94V101L55 116Q67 117.6 78.4 112.4L72.6 100L72 94Z';
+                b.P(left, coat); b.solid(right, coat, 'M72.5 100Q71 109 65 119H82V98Z', dusk);
+                for (const [d, hem] of [[left, 'M18 110.6Q29 115.8 41 114.2L44.4 101'], [right, 'M51 101L54.4 114.2Q67 115.8 79 110.6']]) b.inside(d, () => trace(b, hem, 1.1, gold));
                 b.P('M12 98L13.7 100Q20 105.6 30.4 108L32 96Z', coat); b.poly(cuff, [30.3, 98], [31.2, 108.4], [35.2, 107.4], [35.4, 98]); b.curve([[31.4, 99], [31.8, 102], [32.6, 107.6]], 1.1, gold);
                 b.P('M35.2 98Q34 105 38 105.4Q43 105 42.3 98Z', skin);
                 b.dot(99, 105.2, 4.8, skin, 4.4, 0.6); b.dot(94.8, 107.6, 1.7, skin, 3, -0.2);
                 b.P('M81 97L81.5 99.6Q85 103 91 104.8L93 97Z', coat); b.poly(cuff, [90, 97], [90, 104.6], [95.6, 107], [99.4, 98.8], [98, 96]); b.curve([[91.5, 98.4], [90.7, 101.6], [91.4, 105]], 1.1, gold);
-            },
-            front(b) {
-                const crest = 'M-10 118Q-2 112 12 118Q18 111 28 113.4Q36 118 48 118Q54 111.6 63 114Q72 119 84 117.6Q98 112 110 118', sea = crest + 'Q112 128 92 128H8Q-12 128 -10 118Z', foam = HUE.ocean[0];
-                b.solid(sea, HUE.ocean[4], 'M-14 124Q10 119 30 124T70 123.4T114 121V130H-14Z', HUE.ocean[5]);
-                const lumps = [[-3, 116.6, 2], [11, 118.8, 2.2], [24, 114.8, 2.4], [37, 118.4, 2], [48, 119, 2.4], [61, 115.2, 2.4], [75, 118.8, 2.1], [87, 118, 2.4], [100, 116.4, 2.2]];
-                b.inside(sea, () => { trace(b, crest, 3.6, foam); for (const [x, y, r] of lumps) b.dot(x, y, r, foam); });
-                b.P(band([[14, 124], [26, 121.6], [38, 124]], 0.9), HUE.ocean[2]); b.P(band([[62, 125], [76, 122.4], [88, 124]], 0.8), HUE.ocean[2]);
-                for (const [x, y, r] of [[16.6, 109, 1.3], [84, 109.6, 1.3], [80.6, 106.4, 0.8]]) b.dot(x, y, r, HUE.ocean[1]);
             } });
 
-        // The cloak is closed with a ruby, open again further down: red inside, and the tips of polished shoes
-        Whole.add('vampire', { ext: 30, zoom: 1.2, glide: true,
+        // The cloak is held by a ruby and swings open below it: red inside, a waistcoat, long black legs and polished shoes
+        Whole.add('vampire', { ext: 36, zoom: 1.23,
             back(b) {
                 const out = b.tone(14, 99), collar = b.tone(24, 98), shirt = b.tone(50, 98), deep = '#292929';
-                b.P('M46 108H54L62 124Q60 129 50 129Q40 129 38 124Z', HUE.scarlet[6]); b.P('M50 108H54L62 124Q60 129 55 129Z', HUE.scarlet[7]);
-                for (const s of [-1, 1]) { b.dot(50 + s * 5.8, 128.2, 5.4, HUE.grey[8], 4.2); b.rect(44.6 + s * 5.8, 128, 10.8, 2, HUE.grey[8], 0.8); b.dot(48.4 + s * 5.8, 126.2, 1.9, HUE.grey[4], 0.8, -0.3); }
-                const hem = 'Q3 121 12 130Q19 120 28.5 130Q33 122.5 39 127Q44 117 50 108Q56 117 61 127Q67 122.5 71.5 130Q81 120 88 130Q97 121 106 129.5';
-                b.solid(`M20 92L9.8 100Q1 108 -3 119L-6 129.5${hem}L103 119Q99 108 90.2 100L80 92Z`, out, 'M88 97L90 100Q92 114 71.5 130H110V100ZM76 104Q68 116 65 126L60 129L52 108Z', deep);
-                b.P('M34 94H66V106L50 114L34 106Z', shirt);
-                b.P('M16 94L19.5 100C23.4 106.4 36 113 50 114Q41.6 110.6 38 100L36 94Z', collar); b.P('M84 94L80.3 100C76.6 106.4 64 113 50 114Q58.4 110.6 62 100L64 94Z', collar);
-                b.dot(50, 112, 3.4, HUE.orange[4]); b.dot(50, 112, 2.2, HUE.scarlet[4]); b.dot(49.3, 111.3, 0.8, HUE.scarlet[1]);
+                b.P('M20 98H80L84 119Q76 113 69 120Q60 114 50 119.4Q40 114 31 120Q24 113 16 119Z', HUE.scarlet[6]); b.P('M50 98H80L84 119Q76 113 69 120Q60 114 50 119.4Z', HUE.scarlet[7]);
+                for (const s of [-1, 1]) b.on(50 + s * 8.6, 136, 1, () => {
+                    b.rect(-6.6, -26, 13.2, 23, HUE.grey[7]); b.rect(1.2, -26, 5.4, 23, deep);
+                    b.solid('M-7.4 0V-5.4Q-4 -8 6 -7Q15 -6 15.6 0Z', HUE.grey[8], 'M-8 -1.4H17V1H-8Z', '#050505'); b.dot(8.4, -4.4, 2.7, HUE.grey[4], 0.9, 0.22);
+                }, { flip: s < 0 });
+                b.solid('M36 98H64L66.4 112L57 115.6L50 111.6L43 115.6L33.6 112Z', HUE.scarlet[4], 'M50 97H70V118H50Z', HUE.scarlet[5]); b.P('M42 98H58L50 109Z', shirt); b.dot(50, 110.6, 1, HUE.orange[2]);
+                const half = 'M20 92L9.8 100Q1.6 107 -1.6 118L-3.4 125Q5 116.6 12 124.6Q18 116 25.4 123.6Q28 119 31.4 118.6Q34 110.6 50 105.6L40 94Z';
+                b.solid(half, out, 'M20 104Q11 112 12 126H26Q19 114 20 104Z', deep);
+                b.on(100, 0, 1, () => b.solid(half, out, 'M11.6 100L-6 108V126H12.4Q9 112 11.6 100ZM21 104Q17 114 25.6 126L33 118Q24 114 21 104Z', deep), { flip: true });
+                b.P('M34 94H66V100L50 106L34 100Z', shirt);
+                b.P('M16 94L19.5 100C24 104.4 36 107.6 50 107.6Q41.6 105.6 38 100L36 94Z', collar); b.P('M84 94L80.3 100C76 104.4 64 107.6 50 107.6Q58.4 105.6 62 100L64 94Z', collar);
+                b.dot(50, 106, 3.4, HUE.orange[4]); b.dot(50, 106, 2.2, HUE.scarlet[4]); b.dot(49.3, 105.3, 0.8, HUE.scarlet[1]);
             } });
 
         // Torn trousers over bent hind legs, big paws with the claws of the hands, a bushy tail
@@ -13665,34 +12538,32 @@
                 for (const [x, y] of [[33.2, 114], [36, 115.4], [38.8, 114.2]]) b.line(x, y - 1.4, x + 0.6, y + 1.6, 0.8, HUE.orange[2]);
             } });
 
-        // Rags of many lengths, and where they end they turn to mist
-        Whole.add('dusk_revenant', { ext: 28, zoom: 1.16, glide: true,
+        // Rags of many lengths, and under them the legs that go with the skull: two bones each, and bare feet
+        Whole.add('dusk_revenant', { ext: 31, zoom: 1.17,
             back(b) {
-                const rags = 'L2 111L7 119L12 109L18 113L25 123L32 111L37 115L43 109L50 117L56 124L62 111L69 114L75 122L80 109L86 117L90 112L96 118';
-                const d = `M7 92L.5 100Q-1.3 107 -3 117${rags}Q94 107 91.4 100L85 92Z`;
-                b.P(d, b.tone(40, 97)); b.inside(d, () => {
-                    b.P('M12 109L16 102L20 115ZM43 109L46 101L51 118ZM80 109L78 101L74 122Z', HUE.grey[8]); trace(b, d, 2, b.tone(1, 98));
-                    b.P('M-8 113Q6 109 14 113T36 113T58 115T80 112T102 112V130H-8Z', HUE.jade[7]); b.P('M-8 117Q6 112 14 117T36 116T58 118T80 116T102 115V130H-8Z', HUE.jade[5]);
+                const bone = [HUE.jade[2], HUE.jade[4]], dark = HUE.jade[7];
+                b.P('M8 98H86L84 109L76 114L70 110L60 115.4L47 110L36 115L25 110.6L18 114.4L11 109Z', HUE.grey[8]);
+                for (const x of [32, 62]) b.on(x, 131, 1, () => {
+                    b.rect(-4.6, -27, 4.2, 20, bone[0]); b.rect(1.4, -27, 3.6, 20, bone[1]); b.dot(-2.6, -8.4, 3.4, bone[0]); b.dot(3.4, -8, 3.2, bone[1]);
+                    b.solid('M-15 -3Q-15.4 -6 -11 -6.6Q-5 -9.4 2 -8.6Q8.6 -8 8.6 -3Q8.6 0 5.6 0H-12.6Q-15 0 -15 -3Z', bone[0], 'M3 -10Q6 -4 1 -1.4H-16V1H10V-10Z', bone[1]);
+                    for (const q of [-11, -6.4, -1.8]) b.line(q, 0.4, q + 1, -4, 1.1, dark);
                 });
-            },
-            // every tip goes on as a wisp, and all of them drift the same way
-            front(b) {
-                const soft = (t) => Math.sin(Math.PI * Math.pow(t, 0.62));
-                for (const [x, y, k, up] of [[-2, 115, 0.9, 0], [24, 119, 1, 1], [55, 119.5, 1.1, 0], [85, 114, 1, 1]]) {
-                    const far = up ? [[x + 13, y + 5 * k], [x + 20, y + 1], [x + 27 * k, y - 1.5]] : [[x + 12, y + 4 * k], [x + 20, y + 6 * k], [x + 28 * k, y + 5 * k]];
-                    smoke(b, [[x - 1, y - 7], [x, y - 1], [x + 5, y + 4 * k], ...far], 2.4 * k, soft);
-                }
-                smoke(b, [[-6, 125.6], [4, 124.6], [18, 126.8]], 0.9); smoke(b, [[88, 126.6], [96, 125.4], [107, 126.4]], 0.9);
+                const rags = 'L2 107L7 115L12 105L18 109L25 118L32 107L37 111L43 105L50 112L56 119L62 107L69 110L75 117L80 105L86 112L90 108L96 113';
+                const d = `M7 92L.5 100Q-1.3 106 -3 112${rags}Q93.6 105 91.4 100L85 92Z`;
+                b.P(d, b.tone(40, 97)); b.inside(d, () => { b.P('M12 105L16 100.4L20 111ZM43 105L45 100.4L51 114ZM80 105L78 100.4L74 118Z', HUE.grey[8]); trace(b, d, 2, b.tone(1, 98)); });
             } });
 
-        // The two lapels hang down frayed over the cloak, and the smoke of the lamp has found its way below
-        Whole.add('soul_hunter', { ext: 28, zoom: 1.16, glide: true,
+        // The two lapels hang down frayed over the coat, and he walks in boots of the same brass as his lamp
+        Whole.add('soul_hunter', { ext: 31, zoom: 1.17,
             back(b) {
                 const deep = b.tone(50, 99), cloth = b.tone(30, 99);
-                b.P('M16 94L12.3 100Q9 110 7.5 120L14 116L19 127L26 119L36 125L44 119L52 128L60 119L70 126L80 119L89 128L96 118L107 122Q105.5 110 102 100L97.6 87L90 94Z', deep);
-                b.P('M18 94L19 100L22 118L27 113L32 121L37 114L45.5 118L42 100L41 94Z', cloth); b.P('M61.4 94L60.3 100L57 118L64 114L70 122L76 113.5L83 119L91.5 114L95 100L96 94Z', cloth);
-            },
-            front(b) { smoke(b, [[111, 96], [106, 104], [110, 112], [100, 119], [80, 118], [60, 124.5], [36, 121], [14, 125.4], [-4, 121], [-7, 113], [2, 108], [14, 111], [25, 110]], 2.8); } });
+                for (const [x, s] of [[37, -1], [71, 1]]) {
+                    b.rect(x - 7.6, 104, 15.2, 16, HUE.grey[7]); b.rect(x + 1.6, 104, 6, 16, HUE.grey[8]);
+                    b.boot(x, 117, 131, 15.6, [HUE.orange[7], HUE.orange[8]], [HUE.orange[6], HUE.orange[7]], s);
+                }
+                b.P('M16 94L12.3 100Q9 107 7.5 115L14 111L19 119L26 112L36 117L44 112L53 119L61 112L70 117L80 112L89 119L96 111L106 115Q105 108 102 100L97.6 87L90 94Z', deep);
+                b.P('M18 94L19 100L21.6 113L27 108L32 115L37 109L45 112.6L42 100L41 94Z', cloth); b.P('M61.4 94L60.3 100L57.6 112.6L64 109L70 116L76 108.5L83 113L91 109L95 100L96 94Z', cloth);
+            } });
     }
     {
         // Granite golem - a keystone pelvis between two enormous fists.
@@ -13734,86 +12605,103 @@
                 b.solid(`M87.5 96H${b.to - 0.2}L100 109Q100 114 95 114H90Q86 114 86 110Q89 101 87.5 96Z`, red, 'M99.6 102L101 102V115H92Q97 112 99.6 102Z', b.tone(71, 70));
             } });
 
-        // Stalactite golem - the big horn sinks into a bed of rising spires.
-        Whole.add('stalactite_golem', { ext: 23, zoom: 1.02, glide: true,
+        /** A foot of cut stone, turned a little to the right: its top lit, its right side dark. cols: [top, left, front, right] */
+        const slab = (b, x, y, k, cols, flip) => b.on(x, y, k, () => {
+            b.poly(cols[2], [-15, 0], [-17, -7], [-9, -14], [6, -14.6], [15, -9.4], [18, 0]);
+            b.poly(cols[1], [-15, 0], [-17, -7], [-6, -8.6], [-4, 0]); b.poly(cols[3], [15, -9.4], [18, 0], [6, 0], [4, -7.4]);
+            b.poly(cols[0], [-17, -7], [-9, -14], [6, -14.6], [15, -9.4], [4, -7.4], [-6, -8.6]);
+        }, { flip });
+
+        // Stalactite golem - the big horn runs out over a pebble of a belly, two short legs on amber blocks.
+        Whole.add('stalactite_golem', { ext: 29, zoom: 1.1,
             back(b) {
-                const stone = b.tone(60, 97), vein = HUE.orange[1], amber = b.tone(13, 98), umber = b.tone(37, 98);
-                b.P(`M${b.from + 2} 96H${b.to + 1.1}L86 100L75 121L71 123H14L4 117Z`, umber);
-                b.solid('M46 96H78.5L80 114L72 120H34Z', stone, [
-                    ['M74 96L77 96L49 109L37 112Z', vein],
-                    ['M61 103L80 111V113L59 104Z', vein],
-                    ['M79 96L81 114L70 121L77 109Z', amber]
-                ]);
-                b.P(`M${b.from + 0.7} 97L26 97L5 117H3L8.2 100Z`, amber);
-                b.P('M15.7 97H17.2L18 105L16.5 107Z', HUE.orange[5]);
-                b.P('M26 97H53.7L42 111L9 121L3 117Z', umber);
-                for (const [x, w, h, lean] of [[11, 11, 17, -6], [31, 15, 20, 4], [57, 14, 17, -3], [78, 13, 21, 7]]) {
-                    b.poly(amber, [x - w, 123], [x - w * 0.6, 123 - h * 0.55], [x + lean, 123 - h], [x + w, 123]);
-                    b.poly(umber, [x, 123], [x - 1, 114], [x + lean, 123 - h], [x + w, 123]);
+                const stone = b.tone(60, 97), vein = b.tone(70.5, 98.5), amber = b.tone(13, 98), umber = b.tone(37, 98), shady = mix(stone, amber, 0.55);
+                for (const x of [26, 62]) {
+                    b.poly(stone, [x - 10, 100], [x + 11, 100], [x + 10, 120], [x - 10, 120]); b.poly(shady, [x + 3, 100], [x + 11, 100], [x + 10, 120], [x + 2, 120]);
+                    b.poly(vein, [x - 10, 114.6], [x + 2.4, 111], [x + 2.3, 112.7], [x - 10, 116.4]); slab(b, x, 129, 0.96, [HUE.orange[5], HUE.orange[6], amber, umber]);
                 }
+                b.poly(umber, [77, 95], [87.4, 95.6], [85.8, 100], [82, 107], [77, 109.4]);
+                const body = 'M9.8 95H78.2L78.6 100L80 103.6L73 110L52 107.4L40 111L17 110L6.4 104L8.4 100Z';
+                b.solid(body, stone, [
+                    ['M72.1 97H68.9L52 103.4L41 103L41 105L52.4 105.4L62 112H65L55 104.6Z', vein], ['M74 104L82 100V114H66Z', shady],
+                    ['M52.6 95L50.2 100L46 105L38 113H10L24 95Z', umber], ['M24.2 95L22 100L12 107L14 114H0V95Z', amber], ['M15.7 95H17.1L17 101L15.8 104Z', HUE.orange[5]]
+                ]);
             } });
 
         const crystalTones = (b) => ({ jade: b.tone(11, 95), dusk: b.tone(81, 83), blue: b.tone(47, 96) });
 
-        // Crystal colossus - a fan of split prisms on a slab of bedrock.
-        Whole.add('crystal_colossus', { ext: 26, zoom: 1.04, glide: true,
+        // Crystal colossus - hips of split prisms on two thick legs, every face of them cut, and feet of jade.
+        Whole.add('crystal_colossus', { ext: 35, zoom: 1.12,
             back(b) {
-                const { jade, dusk, blue } = crystalTones(b);
-                const [[l, a], [m, n], [d, r]] = b.runs;
+                const { jade, dusk, blue } = crystalTones(b), pale = HUE.space[1], lit = HUE.space[2], deep = HUE.space[5], mint = b.tone(47, 40);
+                const [[l, a], , [d, r]] = b.runs;
+                for (const x of [28, 64]) {
+                    if (x < 46) b.poly(pale, [x - 8, 120], [x - 19, 106], [x - 4, 107]); else b.poly(HUE.space[4], [x + 8, 120], [x + 19, 106], [x + 4, 107]);
+                    b.poly(blue, [x - 10, 104], [x + 10, 104], [x + 13, 115], [x + 8, 126], [x - 8, 126], [x - 13, 115]);
+                    b.poly(lit, [x - 10, 104], [x - 4, 104], [x - 5, 113], [x - 8, 126], [x - 13, 115]); b.poly(deep, [x + 5, 104], [x + 10, 104], [x + 13, 115], [x + 8, 126], [x + 4, 116]);
+                    slab(b, x, 135, 0.98, [mint, HUE.jade[2], jade, dusk]);
+                }
+                b.poly(blue, [28.4, 96], [64.4, 96], [64.4, 99.4], [76, 104], [69, 110], [55, 108], [46, 114], [37, 108], [23, 110], [16, 104], [27, 99.4]);
+                b.poly(lit, [27.2, 99], [16, 104], [23, 110], [37, 108]); b.poly(deep, [64.4, 99], [76, 104], [69, 110], [55, 108]); b.poly(HUE.space[4], [46, 102], [55, 108], [46, 114]);
                 b.solid(`M${l} 96H${a}L18 108L6 114L0 108Z`, jade, 'M-1 102L12 108L20 101V115H-1Z', dusk);
                 b.solid(`M${d - 4.5} 96H${r}V107L95 114L89 111L88.7 99.5Z`, b.tone(94, 98), 'M99 99L101 99V116H94L88 109L96 105Z', jade);
-                b.P(`M${m + 1.2} 96H${n}L72 121H17Z`, blue);
-                b.solid('M7 121L17 114H82L93 120L89 126H11Z', HUE.grey[5], 'M7 121L56 119L93 120V114H7Z', HUE.grey[3]);
-            },
-            front(b) {
-                const { jade, dusk } = crystalTones(b), mint = b.tone(47, 40);
-                for (const [x, w, h, tilt] of [[20, 7, 14, -8], [78, 8, 18, 9], [34, 10, 23, -6], [63, 11, 25, 8], [49, 12, 21, -1]]) {
-                    const tip = [x + tilt, 120 - h], left = [x - w + tilt * 0.6, 127 - h], right = [x + w + tilt * 0.6, 128 - h];
-                    const centre = x === 49;
-                    b.poly(centre ? HUE.space[2] : jade, [x - w, 120], left, tip, right, [x + w, 120], [x, 122]);
-                    b.poly(centre ? b.tone(27, 44) : mint, [x - w, 120], left, tip, [x, 122]);
-                    b.poly(centre ? HUE.space[4] : dusk, [x + w * 0.55, 120.9], right, [x + w, 120]);
-                }
             } });
 
-        // Demonic overlord - split mantle, iron greaves and cloven hooves.
-        Whole.add('demonic_overlord', { ext: 34, zoom: 1.09,
+        // Demonic overlord - the mantle parts over crimson hind legs with iron on the shins, and cloven hooves as hot as the claws.
+        Whole.add('demonic_overlord', { ext: 34, zoom: 1.12,
             back(b) {
-                const cloth = b.tone(34, 96), fold = b.tone(24, 96), hand = b.tone(14, 96), iron = b.tone(44, 96);
-                const coal = shade(cloth, -0.48), hoof = b.tone(34, 59);
-                b.P('M5 96H94L98 123L69 119L50 113L32 119L1 123Z', coal);
-                for (const x of [33, 67]) {
-                    b.solid('M-12 -27H12L9 -9L0 -10L-10 -9Z', iron, 'M1 -29H13L10 -7L0 -10L4 -17Z', hoof, x, 134);
-                    b.solid('M-15 0L-12 -9L-8 -13L0 -10L9 -13L13 -8L15 0H3L0 -10L-3 0Z', hoof, 'M0 -10L9 -14L16 0H3Z', HUE.grey[7], x, 134);
-                }
-                b.P(`M${b.from} 96H${b.to}L102 127L77 120L50 104L25 120L-2 127Z`, cloth);
-                b.P('M21 96H26.35L29 108L18 120L6 123L20 110ZM75.1 96H80L82 109L94 124L82 121L71 110Z', fold);
+                const cloth = b.tone(34, 96), fold = b.tone(24, 96), hand = b.tone(14, 96), iron = b.tone(44, 96), dusky = HUE.grey[6];
+                b.P('M5 96H95L96 117L74 114L50 111L26 114L4 117Z', shade(cloth, -0.48));
+                for (const x of [32, 68]) b.on(x, 134, 1, () => {
+                    b.solid('M-12 -36H12L11.6 -22L7.6 -8H-7.6L-11.6 -22Z', HUE.scarlet[6], 'M3 -37H13V-6H1.6L6 -20Z', HUE.scarlet[7]);
+                    b.solid('M-8.6 -22L0 -27L8.6 -22L6.8 -10.6L0 -7L-6.8 -10.6Z', iron, 'M0 -28H10V-6H0Z', dusky);
+                    b.solid('M-13.6 0L-10 -11.4L0 -14L10 -11.4L13.6 0H2.2L0 -6L-2.2 0Z', hand, 'M0 -15H16V1H2.2L0 -6Z', HUE.coral[6]);
+                });
+                b.P(`M${b.from} 96H${b.to}L103 121L79 117L64 107L50 109L36 107L21 117L-3 121Z`, cloth);
+                b.P('M21 96H26.35L29 105L19 115.6L6 119L20 107ZM75.1 96H80L81 107L94 119L81 115.6L71 105Z', fold);
                 b.P('M4.6 96H21.85V108L10 111ZM77.2 96H92.8L88 111L77 108Z', hand);
-                b.P('M6 107L24 103L25 109L16 114L8 114ZM75 103L92 107L90 114L82 114L74 109Z', hoof);
+                b.P('M6 107L24 103L25 109L16 114L8 114ZM75 103L92 107L90 114L82 114L74 109Z', dusky);
             },
             front(b) {
                 b.P('M40.95 98L50.5 99.5L60.1 98L50.5 110.8Z', b.tone(44, 96));
             } });
 
-        // Infernal warlock - a last curl of beard above a burning hem.
-        Whole.add('infernal_warlock', { ext: 28, zoom: 1.1, glide: true,
+        // Infernal warlock - a last curl of beard above a burning hem, and below it he stands in boots with pointed toes.
+        Whole.add('infernal_warlock', { ext: 33, zoom: 1.14,
             back(b) {
-                const robe = b.tone(35, 95), dark = b.tone(8, 96), beard = b.tone(49, 96), gold = b.tone(19, 61);
-                b.solid(`M${b.from + 0.3} 96H${b.to - 0.5}L100 116L87 120L91 123Q50 130 9 123L13 120L1 116Z`, robe, [
-                    ['M4.6 96L11.1 96L18 114L12 122L2 116Z M90.5 96H94L99.4 117L87 121L92 110Z', dark],
-                    ['M33 103L28 126H21Z M68 101L79 126H71Z', dark]
-                ]);
-                b.P('M41.5 96H56C51 104 60 105 49 111Q51 107 47 106Q42.3 105 41.5 96Z', beard);
-                b.P('M6 119Q4 115 8 110Q7 117 13 116C20 115 12 110 18 106C15 112 26 111 23 119Q29 117 30 112Q31 119 37 119C44 119 37 114 42 111C41 114 48 116 47 119' +
-                    'C55 119 52 112 59 107C56 112 63 113 60 118Q67 120 66 111Q72 114 73 119C83 119 76 110 83 107C80 112 89 112 86 117Q91 117 92 112Q96 119 91 124Q48 132 9 124Z', HUE.coral[4]);
-                b.P('M10 124Q9 120 13 118Q12 122 17 120Q20 119 19 116Q24 119 24 124Q30 124 33 119Q33 124 39 123Q42 123 43 119Q46 121 46 124' +
-                    'C53 124 52 117 57 115Q55 123 63 123Q67 123 69 119Q72 124 77 122Q81 121 82 116Q88 120 87 124Q50 132 10 124Z', gold);
+                const robe = b.tone(35, 95), dark = b.tone(8, 96), gold = b.tone(19, 61);
+                for (const s of [-1, 1]) b.on(50 + s * 17, 133, 1, () => {
+                    b.solid('M-9 -24H9V-8H-9Z', HUE.scarlet[6], 'M2 -25H10V-7H2Z', HUE.scarlet[7]);
+                    b.solid('M-9 0V-11H9L10 -8Q15 -6 19 -11Q20.6 -1 13 0Z', HUE.orange[7], s > 0 ? 'M3 -12H22V1H5Q9 -5 3 -12Z' : 'M-10 -2.6H22V1H-10ZM-10 -12H-3L-5 -3H-10Z', HUE.orange[8]);
+                    b.rect(-10.4, -14, 20.8, 4.6, gold, 1.6); b.rect(s > 0 ? 2.4 : -10.4, -14, 8, 4.6, HUE.orange[5], 1.6);
+                }, { flip: s < 0 });
+                b.on(0, -9, 1, () => {
+                    b.solid(`M${b.from + 0.2} 104H${b.to - 0.4}L99.4 117L88 120L91 123Q50 130 9 123L12 120L0.8 117Z`, robe, [
+                        ['M4.3 104V109L1 117L12 122L17 116L12.1 109V104Z M90.7 104V109L88 121L98.6 117L94.9 109V104Z', dark],
+                        ['M33 109L28 126H21Z M68 109L79 126H71Z', dark]
+                    ]);
+                });
+            },
+            // the flames lick up over the robe, the beard hangs down before them
+            front(b) {
+                b.on(0, -9, 1, () => {
+                    b.P('M6 119Q4 115 8 110Q7 117 13 116C20 115 12 110 18 106C15 112 26 111 23 119Q29 117 30 112Q31 119 37 119C44 119 37 114 42 111C41 114 48 116 47 119' +
+                        'C55 119 52 112 59 107C56 112 63 113 60 118Q67 120 66 111Q72 114 73 119C83 119 76 110 83 107C80 112 89 112 86 117Q91 117 92 112Q96 119 91 124Q48 132 9 124Z', HUE.coral[4]);
+                    b.P('M10 124Q9 120 13 118Q12 122 17 120Q20 119 19 116Q24 119 24 124Q30 124 33 119Q33 124 39 123Q42 123 43 119Q46 121 46 124' +
+                        'C53 124 52 117 57 115Q55 123 63 123Q67 123 69 119Q72 124 77 122Q81 121 82 116Q88 120 87 124Q50 132 10 124Z', b.tone(19, 61));
+                });
+                b.P('M41.5 96H56C51 104 60 105 49 111Q51 107 47 106Q42.3 105 41.5 96Z', b.tone(49, 96));
             } });
 
-        // Eye - four nested fringes of fur, down to the last tuft.
-        Whole.add('eye', { ext: 12, glide: true,
+        // Eye - four nested fringes of fur, and out of them two legs with tufted feet.
+        Whole.add('eye', { ext: 25, zoom: 1.12,
             back(b) {
                 const dark = b.tone(13, 95), orange = b.tone(15, 95), sun = b.tone(18.5, 93), cream = b.tone(42, 94);
+                for (const s of [-1, 1]) b.on(50 + s * 16, 125, 1, () => {
+                    b.solid('M-8 -24H8L7 -6H-7Z', orange, 'M1.6 -25H9V-5H1Z', dark);
+                    b.solid('M-14 0L-12.6 -3L-14.6 -5.6L-10.6 -7L-10 -10.6L-5.6 -9.6L-2 -12.6L1.6 -9.6L6.6 -11L8 -7.4L12.4 -6.4L11.4 -3L14 0Z', sun, 'M3 -13L16 -9V1H5Q9 -5 3 -13Z', orange);
+                    for (const q of [-6, 0, 6]) b.dot(q + s, -2, 2, q > 0 ? sun : cream, 2.4);
+                });
                 b.P(`M${b.from + 0.2} 96H20.3L11 105.3ZM81.4 96H${b.to - 0.9}L92 104Z`, dark);
                 b.P('M13.9 96H20.3L13 103.2ZM81.4 96H87.3L90 101.3Z', orange);
                 b.P('M18.6 96H82.3V107L75 102L73 110L65 105L60 112L52 107L46 112L41 107L37 111L31 104L22 109Z', dark);
@@ -13822,10 +12710,15 @@
                 b.P('M27 96H75.2V101L68 94L66 104L59.7 96L57 105.5L50.9 99L47.5 105.8L42.1 97.2L39 105.4L32.6 97.2L28.8 103Z', cream);
             } });
 
-        // Eyes - a soft cloud of curls under the lower iris.
-        Whole.add('eyes', { ext: 16, glide: true,
+        // Eyes - a soft cloud of curls under the lower iris, on two woolly legs.
+        Whole.add('eyes', { ext: 28, zoom: 1.13,
             back(b) {
-                const wool = b.tone(27, 96);
+                const wool = b.tone(27, 96), dusk = HUE.ocean[0], deep = mix(HUE.ocean[0], HUE.ocean[1], 0.6);
+                for (const s of [-1, 1]) b.on(50 + s * 16, 128, 1, () => {
+                    b.solid('M-8 -22H8V-5H-8Z', dusk, 'M2 -23H9V-4H1Z', deep);
+                    b.solid('M-15 -5C-16 -11 -8 -13 -6 -10.6C-4 -14 4 -14 6 -10.6C9 -13 16 -10 15 -5C15 -1 12 0 10 0H-10C-13 0 -15 -1 -15 -5Z', wool, 'M8 -14H17V1H-15L-14 -1.8H5Q11 -4 8 -14Z', dusk);
+                    for (const q of [-4.4, 3]) b.rect(q, -4.6, 1.3, 4.6, deep, 0.6);
+                });
                 b.P(`M${b.from + 5} 97.5H${b.to - 6}C95 103 85 111 77 106C79 113 68 118 61 110C58 117.8 46 117.8 43 111C36 118 21 116 22 105C15 110 4 104 11 97.5Z`, wool);
             },
             front(b) {
@@ -13833,10 +12726,15 @@
                 b.rect(10, 99, 80, 1.2, b.tone(27, 96));
             } });
 
-        // Veyes - a wobbly skirt of jelly with little feelers and beads of slime.
-        Whole.add('veyes', { ext: 16, zoom: 1.08, glide: true,
+        // Veyes - a wobbly skirt of jelly with little feelers and beads of slime, and what drips out below has turned into feet.
+        Whole.add('veyes', { ext: 27, zoom: 1.13,
             back(b) {
-                const jelly = b.tone(25, 96), shadeSide = mix(jelly, b.tone(61, 72), 0.53), gleam = b.tone(40, 29);
+                const jelly = b.tone(25, 96), shadeSide = mix(jelly, b.tone(61, 72), 0.53), gleam = b.tone(40, 29), deep = mix(shadeSide, HUE.jade[7], 0.35);
+                for (const s of [-1, 1]) b.on(50 + s * 20, 127, 1, () => {
+                    b.solid('M-9 -22H9Q7 -13 9.6 -7H-9.6Q-7 -13 -9 -22Z', shadeSide, 'M2.6 -23H11V-6H4Q1 -13 2.6 -23Z', deep);
+                    b.solid('M-13.6 0C-18 0 -18 -5 -13.4 -5.6C-11 -12.6 11 -12.6 13.4 -5.6C18 -5 18 0 13.6 0Z', jelly, 'M6 -14H20V1H-17V-1.6H4Q11 -4 6 -14Z', shadeSide);
+                    b.dot(-6.4, -7.2, 2.7, gleam, 1.3, -0.3); b.dot(-2, -8.6, 0.9, gleam);
+                });
                 b.solid(`M${b.from} 96H${b.to}C100 103 107 101 107 108C107 115 94 115 89 110Q76 120 66 112Q50 120 34 112Q21 119 11 110C5 116 -7 115 -7 109C-7 103 0 105 0 96Z`,
                     jelly, 'M-8 109Q4 113 12 105Q22 115 34 107Q51 117 66 106Q79 115 89 103Q97 112 108 106V118H-8Z', shadeSide);
                 b.dot(3, 106, 3.1, gleam, 1.6, -0.32);
@@ -13936,9 +12834,9 @@
             ].map(([t, k]) => { const q = P(k, [84, 50, 0], PAGE); return [t, Object.assign({}, k, { la: q.la, lr: q.lr, od: q.od })]; })
         },
         enhancing: { beat: 1700, at: [0.5], lag: 0.8, keys: [
-            [0, P({ lean: 1, dx: 4.4, yaw: 0.94 }, [83, 51.4, -7])], [0.3, P({ lean: 6, dx: 7, dy: 0.8, sq: 0.985, yaw: 0.98 }, [87, 49.6, 0])],
-            [0.55, P({ lean: 7.5, dx: 8, dy: 1.2, sq: 0.98, yaw: 0.98 }, [87.6, 47.6, 5])],
-            [0.8, P({ lean: 3.4, dx: 5.8, dy: 0.2, yaw: 0.94 }, [84.6, 48.6, 0])]
+            [0, P({ lean: 1, dx: 4.4, yaw: 0.45 }, [79, 60, -7], [31, 68])], [0.3, P({ lean: 6, dx: 7, dy: 0.8, sq: 0.985, yaw: 0.5 }, [83, 58.4, 0], [30, 67])],
+            [0.55, P({ lean: 7.5, dx: 8, dy: 1.2, sq: 0.98, yaw: 0.5 }, [83.6, 56.6, 4], [29, 66])],
+            [0.8, P({ lean: 3.4, dx: 5.8, dy: 0.2, yaw: 0.45 }, [80.6, 58, 0], [30, 67.4])]
         ] },
     };
     CYCLES.foraging.keys = CYCLES.foraging.vary[0];
@@ -13948,13 +12846,14 @@
         const [a, b, c] = CARVE(cuts.map((q) => [x + q[0], q[1]]), w); CYCLES.crafting.vary = [a, a, b, c, c, b]; CYCLES.crafting.keys = a;
     };
     carve([[0, 72], [2, 72], [4, 72]]);
-    for (const [n, at] of [['pot', [79, 50, 3]], ['enhancer', [80, 57, -12]]]) { const q = P({}, at); TOOLS[n].rest = { ra: q.ra, rr: q.rr, wd: q.wd }; } // at rest these two are not held up like something with a handle
+    for (const [n, at] of [['pot', [79, 50, 3]], ['enhancer', [77, 64, -10]]]) { const q = P({}, at); TOOLS[n].rest = { ra: q.ra, rr: q.rr, wd: q.wd }; } // at rest these two are not held up like something with a handle
     { const b = { lean: 3, dx: 5, yaw: 0.4 }, q = P(b, [76, 52, 8], PAN); TOOLS.spatula.rest = Object.assign({ ra: q.ra, rr: q.rr, wd: q.wd }, b); Object.assign(AIDS.pan.idle, { la: q.la, lr: q.lr }); } // the cook stays at the stove, the pan on the fire and the spatula at its rim
     STANCE.tool = { idle: { ra: 40, wd: -58, la: 128, lr: 0.9 }, ready: { ra: 40, wd: -58 } };
     STANCE2.tool = { idle: { ra: 52, rr: 0.8, wd: -56 }, ready: { ra: 52, rr: 0.8, wd: -56 } };
     SPREAD.tool = 11;
     COLORS.coffee = ['#ffffff', '#e9c39a', '#a56a3c', '#6b3f22'];
     COLORS.tea = ['#ffffff', '#ffe3a1', '#e3a03c', '#a86a1f'];
+    COLORS.hay = ['#ffe9a8', '#e8c46a', '#b98a3c'];
     COLORS.milk = ['#ffffff', '#f7f3ff', '#d9e2ff', '#9fb0e0'];
     COLORS.wood = ['#fff1d6', '#f0c98a', '#c08a4c', '#7a4f28'];
     COLORS.ember = ['#ffffff', '#ffe28a', '#ff9a2e', '#d1481c'];
@@ -13965,7 +12864,7 @@
         milking: { tool: 'brush', aid: 'pail' }, foraging: { tool: 'shears', aid: 'basket' }, woodcutting: { tool: 'hatchet', two: true, z: 1.22 },
         cheesesmithing: { tool: 'hammer', aid: 'tongs', station: 'anvil', z: 0.75 }, crafting: { tool: 'chisel', aid: 'mallet', station: 'bench', z: 0.86 }, tailoring: { tool: 'needle', aid: 'spool', station: 'table' },
         cooking: { tool: 'spatula', aid: 'pan', station: 'stove', z: 0.74 }, brewing: { tool: 'pot', aid: 'towel', station: 'bar', z: 0.88 }, alchemy: { tool: 'alembic', aid: 'book', station: 'burner', held: false },
-        enhancing: { tool: 'enhancer', station: 'altar', two: true },
+        enhancing: { tool: 'enhancer', station: 'altar' },
     };
     const TITLES = {
         milking: ['milking', '挤奶'], foraging: ['foraging', '采摘', '采集'], woodcutting: ['woodcutting', '伐木'], cheesesmithing: ['cheesesmithing', '奶酪锻造'], crafting: ['crafting', '制作'],
@@ -13991,7 +12890,7 @@
             }
             Ink.mesh(img, PUT_V, 4, PUT_I, o);
         }
-        ink(now, dpr) { this.dpr = dpr; this.lights = null; super.ink(now, dpr); if (this.live && this.extra) this.extra(now); }
+        ink(now, dpr) { this.dpr = dpr; this.lights = null; this.first = Ink.here; super.ink(now, dpr); if (this.live && this.extra) this.extra(now); }
     }
 
     const Work = (() => {
@@ -14003,7 +12902,7 @@
         let root = null, ui = null, page = '', skill = null, shownKey = '', before = 0, started = 0, period = 0, pace = {}, piece = null, bump = -1e9,
             fresh = -1e9, ends = null, ended = 0, notched = 0, turnNo = 0, lately = null, poured = [-1e9, -1e9], wet = -1e9, surge = -1e9,
             level = null, idleKey = '', hold = 0, follows = 0, running = null, painted = '', busy = 0, seats = null, gap = null, bite = null,
-            flare = null, grown = [], usual = null, flow = 0, streamed = 0, last = 0, loaded = 0, sure = true, asked = 0;
+            flare = null, flask = null, grown = [], usual = null, flow = 0, streamed = 0, last = 0, loaded = 0, sure = true, asked = 0;
         const worker = { isPlayer: true, name: '', hp: 1, real: 1, status: {}, stats: {}, style: 'work', interval: 0, prepAt: 0, next: '', auto: true, stunned: false, element: null };
         const target = { isPlayer: false, name: '', hrid: '', hp: 1, real: 1, status: {}, stats: {}, interval: 0, prepAt: 0, next: '', auto: true, stunned: false };
         worker.actor = new Puppet(worker); target.actor = new Prop(target); worker.actor.z = 1;
@@ -14108,7 +13007,11 @@
             if (!piece || piece.id !== (s.station ? item : id)) piece = it.extra = me1.topping = null; // the same one just stays where it is
             const mine = () => shownKey === key;
             if (s.station) {
-                if (s.held === false) Sprites.get('items', cleanId((me.tools[skill] || {}).id || 'cheese_' + s.tool), 320).catch(() => null).then((art) => { if (mine()) it.show(station(s.station, art), true); }); else it.show(bush[skill] || (bush[skill] = station(s.station)), true);
+                if (s.held === false)
+                    Sprites.get('items', cleanId((me.tools[skill] || {}).id || 'cheese_' + s.tool), 320).catch(() => null).then((art) => {
+                        if (mine()) { flask = art && { art, lv: 0, halo: null }; it.show(station(s.station, art), true); }
+                    });
+                else it.show(bush[skill] || (bush[skill] = station(s.station)), true);
                 if (item)
                     Sprites.get('items', cleanId(item), 256).catch(() => null).then((art) => {
                         if (mine() && art) {
@@ -14240,10 +13143,10 @@
         let scape = null; // the place as it is painted now
         function scenery() {
             const d = Math.min(window.devicePixelRatio || 1, 2), at = Slices.forWork(skill, (lately || {}).id),
-                key = cfg.scenery === false ? 'plain' : [at.name, at.kin, seats.w, seats.h, d, Math.round(seats.mid), Math.round(seats.own), seats.small].join();
+                key = cfg.scenery === 'simple' ? 'plain' : [cfg.scenery, at.name, at.kin, seats.w, seats.h, d, Math.round(seats.mid), Math.round(seats.own), seats.small].join();
             if (key === painted && !Slices.stale(scape)) return;
             painted = key; root.dataset.place = key === 'plain' ? 'plain' : skill;
-            scape = key === 'plain' ? null : Slices.paint(ui.sky, ui.land, Object.assign({ w: seats.w, h: seats.h, d, small: seats.small, ground: FEET, me: seats.own, it: seats.mid }, at));
+            scape = key === 'plain' ? null : Slices.paint(ui.sky, ui.land, Object.assign({ w: seats.w, h: seats.h, d, small: seats.small, ground: FEET, me: seats.own, it: seats.mid, full: cfg.scenery === 'full' }, at));
             const o = scape && scape.outside; ui.out.replaceChildren(...(o ? o.strips.map((x) => x[0]) : [])); ui.out.hidden = !o;
             if (o) { Object.assign(ui.out.style, { left: seats.w / 2 + o.x * o.u + 'px', top: o.y * o.u + 'px', width: o.w * o.u + 'px', height: o.h * o.u + 'px' }); Slices.drift(o, performance.now()); }
         }
@@ -14281,6 +13184,25 @@
             if (p < 1) it.put(piece.art, X, y, s, Object.assign({}, o, { tint: raw }, along ? { from: f } : { to: f })); if (p > 0) it.put(piece.art, X, y, s, Object.assign({}, o, { tint: G }, along ? { to: f } : { from: f }));
             if (p > 0.02 && p < 0.98) it.put(piece.art, X, y, s, Object.assign({}, o, { from: Math.max(0, f - 0.016), to: Math.min(1, f + 0.016), tint: [1, 1, 1, 0.85] }));
         }
+        /**
+         * The light of a thing that is not in anybody's hand. x, y, s: its middle and its size, under: where in the queue what lies behind it goes. Behind it glows and burns what its level gives,
+         * then fn draws the thing, and on it comes the light within and a gleam now and then
+         */
+        function lit(h, art, x, y, s, now, under, fn) {
+            const power = glowPower(), shiny = power * Shine.breath(h, now, 0), [i, q, j, f1] = Shine.turns(h, now), wide = 1 + SPARE / 25, m = it.m, d = it.dpr, k = s / 50;
+            const lay = (img, z, show, o) => { if (show > 0.01) it.put(img, x, y, s * z, Object.assign({ show }, o)); }, spot = ([u, v]) => { const X = x + (u - 25) * k, Y = y + (v - 25) * k; return [(m[0] * X + m[2] * Y + m[4]) * d, (m[1] * X + m[3] * Y + m[5]) * d]; };
+            const n = Ink.under(under, () => {
+                lay(h.frames[i], wide, shiny * q); lay(h.frames[j], wide, shiny * f1); lay(h.frames[i], wide, shiny * Shine.beat(h, now, 0)); Shine.behind(h, spot, Math.hypot(m[0], m[1]) * d * 0.8, now, now, power);
+            });
+            it.lights = [[h, spot, d]]; Ink.under(under + n, () => { if (h.lines) { lay(h.lines[i], wide, power * q); lay(h.lines[j], wide, power * f1); } }); if (fn) fn(under + n);
+            lay(h.rims[i], 1, Shine.inner(h) * shiny); const g = Shine.gleam(h, now), to = g * 1.3 - 0.15;
+            if (g >= 0) for (const [a, b, fade] of [[to - 0.16, to, [0, 1]], [to, to + 0.16, [1, 0]]]) if (a > 0 && b < 1) lay(art, 1, clamp(0.4 + 0.45 * h.tier.k), { side: true, from: a, to: b, fade, tint: [1, 1, 1, Shine.GLEAM] });
+        }
+        /** A tool that stands on its table shines by its level just as one in the hand does */
+        function stands(now) {
+            const t = me.tools[skill], S = bed().still; if (!flask || !S || !t || !(t.lv > 0) || cfg.glow === 'off') return;
+            if (flask.lv !== t.lv) { flask.lv = t.lv; flask.halo = lightOf(flask.art, t.lv, S[2]); } if (flask.halo) lit(flask.halo, flask.art, S[0], S[1], S[2], now, it.first);
+        }
         const RAW = [0.6, 0.42, 0.25, 0.93], FADE = [0, 1], PIECES = {
             /** Every blow leaves the cut a little deeper */
             woodcutting(now) {
@@ -14309,6 +13231,7 @@
             tailoring(now) { growing(now, doing() ? progress(now) : 1, [0.8, 0.77, 0.93, 0.9], true); },
             brewing(now) { const [x, y] = at(), on = !!doing(), p = on ? progress(now) : 1, k = birth(now); if (k > 0) it.put(piece.art, x, y + (big() * (1 - k)) / 2, big() * k, { tint: on ? [0.75, 0.79, 0.93, 0.62 * (1 - smooth(clamp(p * 1.15)))] : null }); },
             alchemy(now) {
+                stands(now);
                 const on = !!doing(), p = progress(now), [x, y0] = at(), y = y0 + Math.sin(now * 0.0026) * 1.6, k = birth(now),
                     melt = on ? smooth(ramp(p, 0.25, 1)) * 0.9 : 0;
                 if (k > 0)
@@ -14322,18 +13245,9 @@
                     s = big(), lv = level || 0, halo = cfg.glow === 'off' ? null : haloFor(lv), e = ends && now - ended < ends.ms ? ends : null,
                     f = e ? (now - ended) / e.ms : 1,
                     shiver = (e && e.bad ? Math.sin(now * 0.09) * 3.2 * (1 - f) : 0) + (on ? Math.sin(now * 0.07) * 0.32 * p * p : 0);
-                const lay = (img, k, show, o) => { if (show > 0.01) it.put(img, x + shiver, y, s * k, Object.assign({ show }, o)); }, shiny = halo ? glowPower() * Shine.breath(halo, now, 0) : 0, [i, q, j, f1] = halo ? Shine.turns(halo, now) : [], wide = 1 + SPARE / 25;
-                if (halo) {
-                    const more = shiny * Shine.beat(halo, now, 0); lay(halo.frames[i], wide, shiny * q); lay(halo.frames[j], wide, shiny * f1); lay(halo.frames[i], wide, more);
-                    const m = it.m, d = it.dpr, k = s / 50, spot = ([u, v]) => { const px = x + shiver + (u - 25) * k, py = y + (v - 25) * k; return [(m[0] * px + m[2] * py + m[4]) * d, (m[1] * px + m[3] * py + m[5]) * d]; };
-                    Shine.behind(halo, spot, Math.hypot(m[0], m[1]) * d * 0.8, now, now, glowPower()); it.lights = [[halo, spot, d]];
-                }
-                me1.below = Ink.here; if (halo && halo.lines) { lay(halo.lines[i], wide, glowPower() * q); lay(halo.lines[j], wide, glowPower() * f1); } // the light of the tool stays under the piece
-                it.put(piece.art, x + shiver, y, s, { tint: glare(now) || (on ? [1, 1, 1, clamp(p * p * 0.42) * (0.8 + 0.2 * Math.sin(now * 0.03))] : null) });
-                if (halo) {
-                    lay(halo.rims[i], 1, Shine.inner(halo) * shiny); const g = Shine.gleam(halo, now), to = g * 1.3 - 0.15;
-                    if (g >= 0) for (const [a, b, fade] of [[to - 0.16, to, [0, 1]], [to, to + 0.16, [1, 0]]]) if (a > 0 && b < 1) lay(piece.art, 1, clamp(0.4 + 0.45 * halo.tier.k), { side: true, from: a, to: b, fade, tint: [1, 1, 1, Shine.GLEAM] });
-                }
+                const piece1 = () => it.put(piece.art, x + shiver, y, s, { tint: glare(now) || (on ? [1, 1, 1, clamp(p * p * 0.42) * (0.8 + 0.2 * Math.sin(now * 0.03))] : null) });
+                // the light of the tool stays under the piece, and under the narrow line round it
+                if (halo) lit(halo, piece.art, x + shiver, y, s, now, Ink.here, (at) => { me1.below = at; piece1(); }); else { me1.below = Ink.here; piece1(); }
             },
             foraging(now) {
                 if (piece && piece.arts)
@@ -14513,7 +13427,7 @@
                 it.press.v += 0.5;
                 it.wob.v += 60;
                 const p = me1.origin();
-                spit(4, p, { dir: -2.3, arc: 0.9, r: [2, 8], v: [30, 76], ms: [360, 620], s: [2, 3.4], shape: 'star', cols: COLORS.milk, drag: 3 });
+                spit(3, p, { dir: -2.3, arc: 0.8, r: [1, 5], v: [26, 60], g: 260, ms: [300, 480], s: [1.4, 2.4], shape: 'chip', cols: COLORS.hay, drag: 1.4 }); // what the brush combs out falls down; nothing white rises off a cow
                 if (Math.random() < 0.3)
                     spit(1, K.spot(it, -0.2, 0.08), {
                         dir: -Math.PI / 2, arc: 0.4, v: [26, 40], ms: [900, 1200], s: [4, 5.4], shape: 'heart', cols: COLORS.rose, drag: 0.6, sway: 4,
@@ -14987,7 +13901,7 @@
         }
         // how the worker takes it
         const STAYS = { cooking: [PAN, 3], cheesesmithing: [TONGS, 2], crafting: [[29.6, 66, -62], 7], tailoring: [[44, 67, 0], 7] }; // a hand that has its work to hold does not go up as well: where it stays, and how high the leap may be
-        const back = (t, k) => (t === 1 && skill === 'enhancing' ? CYCLES.enhancing.keys[0][1] : k); // both hands are on it again only where they can reach it: the body turns to its work first, or it would be pulled in to the chin
+        const back = (t, k) => (t === 1 && skill === 'enhancing' ? CYCLES.enhancing.keys[0][1] : k); // it ends in the pose the work goes on from
         const cheer = () => me1.gesture(JOY.map(([t, k]) => {
             k = back(t, k);
             if (skill === 'brewing' && k.wd !== undefined) k = W(k, { wd: -6 }); // nobody tips a full pot over
@@ -15206,7 +14120,7 @@
             });
             hill(60, 3.4, 0.6, G1);
         }
-        function front(c, now) { if (!it.live || !me1.live) return; if (skill === 'milking' && cfg.scenery !== false) meadow(c, now); if (OVER[skill]) { c.save(); OVER[skill](c, now); c.restore(); } }
+        function front(c, now) { if (!it.live || !me1.live) return; if (skill === 'milking' && cfg.scenery !== 'simple') meadow(c, now); if (OVER[skill]) { c.save(); OVER[skill](c, now); c.restore(); } }
 
         // ── the server's words ──
         /** Somebody else is playing now */
@@ -15347,7 +14261,7 @@
     const Arena = (() => {
         let area = null, el = null, sky = null, land = null, scape = null, painted = '', laid = '', view = null, spots = new Map();
         const running = () => { const a = Work.fight(); return a ? tail(a) : ''; };
-        const wanted = () => cfg.field !== false && cfg.hud;
+        const wanted = () => cfg.scenery !== 'simple' && cfg.hud;
         function build(host) {
             const flat = (cls) => { const e = document.createElement('canvas'); e.className = cls; return e; }; sky = flat('mwan-sky'); land = flat('mwan-land');
             el = UI.box('mwan-field', sky, land); el.setAttribute('aria-hidden', 'true'); host.append(el); painted = laid = '';
@@ -15390,8 +14304,8 @@
             if (area !== host || !el || el.parentNode !== host) { leave(); area = host; build(host); host.dataset.mwanField = ''; }
             const w = area.clientWidth, h = area.clientHeight; if (w < 40 || h < 40) return true;
             const em = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16, rail = cfg.rail && w > HUD.NARROW && h > 250 ? 44 * em : 4, at = Slices.forFight(running(), battle.monsters.map((u) => u.hrid)), d = Math.min((window.devicePixelRatio || 1), Stage.lite ? 1.25 : 2);
-            const look = [at.name, at.kin, at.hard, w, h, d].join(); if (look !== painted || Slices.stale(scape)) {
-                painted = look; const o = Object.assign({ w, h, d, arena: true, top: clamp((rail + h * 0.17) / h, 0.2, 0.34), foot: 0.88 }, at); scape = Slices.paint(sky, land, o); view = Slices.frame(o); laid = '';
+            const look = [at.name, at.kin, at.hard, w, h, d, cfg.scenery].join(); if (look !== painted || Slices.stale(scape)) {
+                painted = look; const o = Object.assign({ w, h, d, arena: true, top: clamp((rail + h * 0.17) / h, 0.2, 0.34), foot: 0.88, full: cfg.scenery === 'full' }, at); scape = Slices.paint(sky, land, o); view = Slices.frame(o); laid = '';
             }
             const key = [w, h, rail, ...units.map((u) => (u.name || u.hrid) + u.style + sturdy(u) + (u.card ? 1 : 0))].join(); if (key !== laid || units.some((u) => u.card && !spots.has(u))) {
                 laid = key; spots = form(w, h, units, rail);
@@ -15672,7 +14586,11 @@
                 if (!working) {
                     if (r.h < r.w - 1) { r.x += (r.w - r.h) / 2; r.w = r.h; }
                     if (u.isPlayer) seatIn(r, 1.06, 0.018);
-                    else { const s = a.shape; a.zoom = Math.min(1.16 * (a.stout || 1), Arena.on && s ? Math.max(0.9, (s.bottom - Arena.TUCK * 100 + 4) / Math.max(30, s.bottom - s.top)) : 9); r.y += r.h * 0.004; } // on the field no head goes up behind its own plate
+                    else { // no head goes up behind its own plate, or behind the bars of its card
+                        const s = a.shape, tall = s && Math.max(30, s.bottom - s.top);
+                        const room = !s ? 9 : Arena.on ? Math.max(0.9, (s.bottom - Arena.TUCK * 100 + 4) / tall) : u.brim ? Math.max(0.7, (s.bottom - (u.brim * 100) / r.w - 3) / tall) : 9;
+                        a.zoom = Math.min(1.16 * (a.stout || 1), room); r.y += r.h * 0.004;
+                    }
                     const s = u.side || (u.side = el.closest('[class*="BattlePanel_playersArea"],[class*="BattlePanel_monstersArea"]'));
                     if (Arena.on) { /* nobody can be scrolled out of sight */ } else if (s && s.isConnected) {
                         const q = rect(s); if (r.x + r.w < q.x || r.x > q.x + q.w || r.y + r.h < q.y || r.y > q.y + q.h) { a.seat = null; continue; }
@@ -16311,7 +15229,7 @@
             ['status', T('Status animations', '状态动画'), T('Burning, frozen, stunned and the like, on the body', '在身上显示燃烧、冰冻、眩晕等状态'), null, true],
         ]],
         [T('Interface', '界面'), [
-            ['field', T('Battle view', '战斗视图'), T('In formation on the planet, or the cards in rows', '在星球上列阵，或以卡片排列'), [[true, T('Planet', '星球')], [false, T('Cards', '卡片')]], true],
+            ['scenery', T('Scenery', '场景背景'), T('Simple: cards, no background. Advanced: a tidy little world. Full: with all its details', '简洁：卡片，无背景。进阶：整洁的小世界。完整：包含全部细节'), [['simple', T('Simple', '简洁')], ['advanced', T('Advanced', '进阶')], ['full', T('Full', '完整')]], true],
             ['hud', T('Unit cards', '单位卡片'), T('The new cards, or the ones the game came with', '使用新卡片或游戏原版卡片'), [[true, T('New', '新版')], [false, T('Classic', '原版')]]],
             ['rail', T('Turn order', '行动顺序'), T('Who acts next, along the top of the battle where there is room', '空间足够时在战斗上方显示下一个行动者'), null, true],
             ['numbers', T('Damage numbers', '伤害数字'), T('Numbers that land with the blow', '随打击出现的数字')],
@@ -16320,16 +15238,15 @@
         ]],
         [T('Skill pages', '技能页面'), [
             ['work', T('Animated scene', '动画场景'), T('Your character at work above the list of actions', '在动作列表上方显示角色工作')],
-            ['scenery', T('Scenery', '场景背景'), T('The place behind your character', '角色身后的场景')],
             ['drops', T('Loot tray', '收获栏'), T('What the action has brought in, item by item', '逐项显示本次动作的收获')],
             ['gains', T('Loot pop-ups', '收获提示'), T('Numbers and rare finds that pop up', '弹出的数量与稀有收获')],
         ]],
     ];
     const roomy = () => { const e = $('[class*="GamePage_mainPanel"]'); return !e || e.clientWidth > HUD.NARROW; };
     /** Rows that have no effect as things are set now, or as wide as the page is */
-    const NEEDS = { trails: 'fx', hits: 'fx', bits: 'fx', power: 'fx', chips: 'hud', field: 'hud', scenery: 'work', drops: 'work', gains: 'work', rail: roomy };
+    const NEEDS = { trails: 'fx', hits: 'fx', bits: 'fx', power: 'fx', chips: 'hud', drops: 'work', gains: 'work', rail: roomy };
     /** What such a row is waiting for, where it is not plain to see */
-    const WHY = { rail: T('Needs a wider screen', '需要更宽的屏幕'), chips: T('Needs the new cards', '需要使用新卡片'), field: T('Needs the new cards', '需要使用新卡片') };
+    const WHY = { rail: T('Needs a wider screen', '需要更宽的屏幕'), chips: T('Needs the new cards', '需要使用新卡片') };
     const inert = (key) => { const n = NEEDS[key]; return !cfg.on || (n ? (n.call ? !n() : !cfg[n]) : false); };
     const GEAR_STATUS = {
         hidden: T('Hides their gear: shown with a plain weapon', '已隐藏装备：显示普通武器'),
@@ -16573,6 +15490,6 @@
             return suit(name, wc) === name && !(mv.t === 'shoot' && !/bow|sling/.test(wc || ''))
                 && !(mv.t === 'melee' && FRONT.test(wc || '') && name !== 'bash');
         },
-        dev: { gripOn, WCLASS, weaponClass, Puppet, Beast, Ink, Stage, HUD, Sprites, Whole, ABILITIES, INFLICTS, WINGS, unwing }
+        dev: { gripOn, WCLASS, weaponClass, Puppet, Beast, Ink, Stage, HUD, Sprites, Whole, Timber, ABILITIES, INFLICTS, WINGS, unwing }
     };
 })();

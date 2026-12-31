@@ -42,7 +42,7 @@ In Mobile View, pages slide in from the side of the icon you tapped. Swipe sidew
 
 [Milky Way Animated](app/src/main/assets/bundled/milky-way-animated.user.js) is built in and on by default. Watch your character fight in their costume, with their own weapon, and work with their own tools on skill pages. Fighters stop attacking when the last enemy falls.
 
-To change the animations, open **Settings** in the game and choose the **Milky Way Animated** tab. The phone version starts at 30 frames per second. You can change that, tone down effects or keep the game's original cards.
+To change the animations, open **Settings** in the game and choose the **Milky Way Animated** tab. The phone version starts at 30 frames per second. You can change that, tone down effects or keep the game's original cards. **Scenery** has three steps: **Simple** shows cards without a background, **Advanced** a calm place with little in it (the default) and **Full** everything there is to see.
 
 In **App settings**, choose whether to show effects when you level up or find a rare item. Under **Vibration**, **Taps and rewards** starts on and **Fights** starts off.
 
