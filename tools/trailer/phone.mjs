@@ -82,7 +82,7 @@ async function app() {
     await sleep(5500); // each portrait is drawn a few seconds after its character has come up
     for (const i of [1, 2, 3, 0]) {
         await g.send('Page.addScriptToEvaluateOnNewDocument', { source: startScripts({ inApp: true, patch: as(i) })[0] });
-        if (!i) await g.send('Page.addScriptToEvaluateOnNewDocument', { source: `${PAGE}\nV.seed(3);\n${director({})}` });
+        if (!i) await g.send('Page.addScriptToEvaluateOnNewDocument', { source: `${PAGE}\nV.seed(3);\n${director({ zone: 'infernal_abyss' })}` });
         await g.reload(); await sleep(6000);
     }
     return g;

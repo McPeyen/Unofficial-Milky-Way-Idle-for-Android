@@ -8,7 +8,7 @@ import { compose, stills } from './compose.mjs';
 import { SCENES } from './scenes.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '../..'), OUT = path.join(HERE, 'out'), SHOTS = path.join(OUT, 'shots');
-const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--(only|stills|no-emulator)(?:=(.+))?$/.exec(a); if (!m) { console.error('Not understood: ' + a + '. There are --only=<shots>, --only=cut, --no-emulator, --stills=<seconds>'); process.exit(2); } return [m[1], m[2] ?? true]; }));
+const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--(only|stills|no-emulator|no-cut)(?:=(.+))?$/.exec(a); if (!m) { console.error('Not understood: ' + a + '. There are --only=<shots>, --only=cut, --no-emulator, --no-cut, --stills=<seconds>'); process.exit(2); } return [m[1], m[2] ?? true]; }));
 const PHONE = ['home', 'float', 'scripts'], only = args.only && String(args.only).split(','), wanted = (name) => !only || only.includes(name);
 for (const n of only || []) if (n !== 'cut' && !SCENES[n] && !PHONE.includes(n)) { console.error(`No such shot: ${n}. There are ${[...Object.keys(SCENES), ...PHONE].join(', ')}`); process.exit(2); }
 const began = Date.now(), tell = (text) => console.log(`${String(Math.round((Date.now() - began) / 1000)).padStart(4)} s  ${text}`);
@@ -31,6 +31,7 @@ await Promise.all([0, 1, 2].map(async () => {
     while (todo.length) { const name = todo.shift(); try { await SCENES[name](SHOTS); } catch { tell(name + ' once more'); await SCENES[name](SHOTS); } tell('bench: ' + name); }
 }));
 await shutdown();
+if (args['no-cut']) process.exit();
 const file = await compose();
 tell(`${file}, ${(fs.statSync(file).size / 1e6).toFixed(1)} MB`);
 process.exit();

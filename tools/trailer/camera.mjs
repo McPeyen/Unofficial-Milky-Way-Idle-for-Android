@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { open } from '../bench/bench.mjs';
-import { battle, character } from './world.mjs';
+import { battle, character, client } from './world.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CLOCK = fs.readFileSync(path.join(HERE, 'clock.js'), 'utf8');
@@ -15,9 +15,11 @@ export const PHONE = [393, 778], LAND = [852, 393];
 const TEN = new Date().setHours(10, 10, 0, 0);
 
 /** What the server plays differently from the bench: our cast, and fights that begin when we want */
-export const director = ({ hp, now } = {}) => `(()=>{if(window.top!==window||!window.__bench)return;const f=__bench.fight,B=${JSON.stringify(battle({ hp, now }))};
+export const director = ({ zone = 'dragon_planet', hp, now } = {}) => `(()=>{if(window.top!==window||!window.__bench)return;
+const push=WebSocket.prototype.push,GAME=${JSON.stringify(JSON.stringify(client()))};WebSocket.prototype.push=function(t){return push.call(this,/^.{0,20}init_client_data/.test(t)?GAME:t)};
+const f=__bench.fight,B=${JSON.stringify(battle({ zone, hp, now }))};
 f.start=function({live=true,keep=false}={}){clearTimeout(this.pause);this.stop();const first=__bench.me.characterActions[0];
-if(!keep&&!/combat/.test(first.actionHrid))__bench.setActions([{...first,id:900,actionHrid:'/actions/combat/gobo_planet',hasMaxCount:false,maxCount:0,currentCount:3,primaryItemHash:''},...__bench.me.characterActions.slice(1)]);
+if(!keep&&!/combat/.test(first.actionHrid))__bench.setActions([{...first,id:900,actionHrid:'/actions/combat/${zone}',hasMaxCount:false,maxCount:0,currentCount:3,primaryItemHash:''},...__bench.me.characterActions.slice(1)]);
 const m=structuredClone(B);m.battleId=++this.id;m.combatStartTime=new Date().toISOString();this.sides={p:m.players,m:m.monsters};let n=0;
 for(const u of[...m.players,...m.monsters]){u.step=0;u.at=0;this.next(u);u.at=Date.now()+500+(n++*517)%2300}
 __bench.say(m);if(live)this.on=setInterval(()=>this.tick(),50)};})()`;
@@ -25,9 +27,9 @@ __bench.say(m);if(live)this.on=setInterval(()=>this.tick(),50)};})()`;
 /** An animation setting the player finds under Settings, Milky Way Animated: here the smooth and lively one */
 const ANIMATED = { fps: 0, power: 'normal', scenery: 'full' };
 
-export async function stage({ view = PHONE, page = '', config = {}, scripts = ['milky-way-animated'], action, levels, hp, dpr = 3, storage = {}, seed = 7, before = '' } = {}) {
+export async function stage({ view = PHONE, page = '', config = {}, scripts = ['milky-way-animated'], action, levels, zone, hp, dpr = 3, storage = {}, seed = 7, before = '' } = {}) {
     const g = await open({ view, page, config, scripts, dpr, patch: character({ action, levels, now: TEN }), first: `window.__start=${TEN};
-${CLOCK}\nV.seed(${seed});\n${director({ hp, now: TEN })}\n${before}`, storage: { milky_way_animated_settings: JSON.stringify(ANIMATED), ...storage } });
+${CLOCK}\nV.seed(${seed});\n${director({ zone, hp, now: TEN })}\n${before}`, storage: { milky_way_animated_settings: JSON.stringify(ANIMATED), ...storage } });
     await g.ev(`document.head.append(Object.assign(document.createElement('style'),{textContent:'*{caret-color:transparent!important}::-webkit-scrollbar{display:none!important}'}))`);
     return g;
 }
@@ -38,16 +40,18 @@ const touch = (g, type, at) => g.send('Input.dispatchTouchEvent', { type, touchP
 /**
  * Films ms milliseconds into dir. cues: { at, run: async (g) => … or a string for the page } in the time of the film.
  * fingers: { at, tap: point } or { at, from, to, ms, ease, hold }, points as [x, y] or selectors.
+ * Cues before 0 fall into the lead, which is played but not filmed.
  * shot.json gets the finger of every picture, for the dot that stage.html draws.
  */
 export async function film(g, dir, { ms, cues = [], fingers = [], lead = 0 }) {
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
     await g.ev('V.halt()');
-    for (let t = 0; t < lead; t += STEP) { await g.ev(`V.step(${STEP})`); await g.ev('V.drawn()'); }
-    const todo = [...cues].sort((a, b) => a.at - b.at), hands = fingers.map((f) => ({ ...f, state: 0 })), dots = [], count = Math.round((ms / 1000) * FPS);
+    const todo = [...cues].sort((a, b) => a.at - b.at), due = async (now) => { while (todo.length && todo[0].at <= now) { const { run } = todo.shift(); if (typeof run === 'string') await g.ev(`{${run}};0`); else await run(g); } };
+    for (let t = -lead; t < 0; t += STEP) { await due(t); await g.ev(`V.step(${STEP});V.drawn(1)`); }
+    const hands = fingers.map((f) => ({ ...f, state: 0 })), dots = [], count = Math.round((ms / 1000) * FPS);
     for (let i = 0; i < count; i++) {
         const now = i * STEP;
-        while (todo.length && todo[0].at <= now) { const { run } = todo.shift(); if (typeof run === 'string') await g.ev(`{${run}};0`); else await run(g); }
+        await due(now);
         let dot = null;
         for (const h of hands) {
             const t = now - h.at, long = h.tap ? 90 : (h.hold || 0) + h.ms + (h.rest || 0);
