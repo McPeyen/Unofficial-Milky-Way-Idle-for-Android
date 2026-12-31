@@ -1,8 +1,8 @@
 # What's new in the Android app
 
-## Version 0.70, 31 December 2026
+## Version 1.0, 31 December 2026
 
-The first release since 0.60 in March. It includes Milky Way Animated 0.13.0.
+The first release since 0.60 in March. It includes Milky Way Animated 0.13.1. It is a new app with a new signature: it installs beside 0.60, and scripts and settings do not move over.
 
 ### New
 

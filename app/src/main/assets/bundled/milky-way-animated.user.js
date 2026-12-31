@@ -1,10 +1,8 @@
 // ==UserScript==
 // @name         Milky Way Animated
 // @namespace    milky-way-animated
-// @version      0.13.0
-// @description  Your character, in its costume and with its own weapon and tools in hand, acts out every attack, ability and skill. Every skill and
-// battle has its own small world in space. Turn order, damage numbers and effects, each with its own switch in Settings. Display only: it never sends
-// anything to the game server.
+// @version      0.13.1
+// @description  Watch your character fight and work in Milky Way Idle, with their own gear, on small worlds that float in space. Display only: it never sends anything to the game server.
 // @author       McPeyen
 // @license      MIT
 // @match        https://www.milkywayidle.com/*
@@ -43,7 +41,7 @@
     'use strict';
     if (window.MilkyWayAnimated) return;
 
-    const VERSION = '0.13.0';
+    const VERSION = '0.13.1';
     const BUILD = 'app'; // build.mjs writes 'app' here for the Android app
     const PHONE = BUILD === 'app';
     const TAG = '[Milky Way Animated]';

@@ -1,5 +1,7 @@
 # Before a release
 
+Raise `versionCode` and `versionName` in `app/build.gradle.kts` and add the text to `docs/changelog.md` and `fastlane`. After the checks below, sign the build with `powershell -ExecutionPolicy Bypass -File tools\sign-release.ps1` and attach `app-release.apk` to the release on GitHub.
+
 Run these from the app repo after bundling Milky Way Animated. Use Node 24.
 
 ```sh

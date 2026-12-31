@@ -1,8 +1,0 @@
-- Keep the game's layout or try Mobile View with a bottom bar
-- Back closes open panels before you leave the app
-- Milky Way Animated shows fights and skills
-- Effects and vibration for level-ups and rare finds
-- Open a character from the Characters widget or a shortcut
-- New themes, start screen and App settings
-- Install scripts from Greasy Fork inside the app or add a .js file
-- More scripts work with the new script engine

@@ -11,8 +11,8 @@ android {
         applicationId = "com.mcpeyen.unofficialmilkywayidle"
         minSdk = 28
         targetSdk = 35
-        versionCode = 70
-        versionName = "0.70"
+        versionCode = 100
+        versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -25,6 +25,8 @@ android {
             versionNameSuffix = "-dev"
         }
         release {
+            // 1.0 has a new signing key. Under the old id Android would refuse to install it over 0.60; as an app of its own it goes beside it
+            applicationIdSuffix = ".app"
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
