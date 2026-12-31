@@ -73,7 +73,7 @@ Open **Scripts** from your avatar, or from **More** in Mobile View. Choose **Add
 
 Switch scripts on or off, change their order or remove them. Reload when prompted to apply changes. Commands added by scripts are in the avatar menu, or under **More** in Mobile View. Links to other sites can open inside the app when an enabled script runs there too.
 
-The app checks linked scripts for updates after the game loads if a check is due. You can also choose **Check for updates** in **Scripts**. For a local script, choose **Replace from a .js file**. Milky Way Animated updates with the APK.
+The app checks linked scripts for updates after the game loads if a check is due. You can also choose **Check for updates** in **Scripts**. For a local script, choose **Replace from a .js file**. Milky Way Animated comes with the app and takes later versions from [Greasy Fork](https://greasyfork.org/en/scripts/614091-milky-way-animated) in the same way.
 
 If the game takes too long to load, choose **Start without scripts**. That start also uses Classic View, whatever you have chosen. Open **Scripts** and disable the problem script. Choose **Reload game** from your avatar menu to run the remaining scripts again.
 
@@ -81,7 +81,7 @@ If the game takes too long to load, choose **Start without scripts**. That start
 
 You sign in directly with the game. The app keeps settings, scripts and character details on your phone. Android can back up scripts and app settings. The backup excludes WebView data.
 
-**Only install scripts you trust.** They can read and change the game page, including account details, and make network requests. Installing or updating a linked script contacts its source and may download libraries. Milky Way Animated reads incoming game messages and loads public artwork. It sends no commands to the game.
+**Only install scripts you trust.** They can read and change the game page, including account details, and make network requests. Installing or updating a linked script contacts its source and may download libraries. The app asks Greasy Fork for a later version of Milky Way Animated about twice a day while you use it. Milky Way Animated reads incoming game messages and loads public artwork. It sends no commands to the game.
 
 ## Build
 

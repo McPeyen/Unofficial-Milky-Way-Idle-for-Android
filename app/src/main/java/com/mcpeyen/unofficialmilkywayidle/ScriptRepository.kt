@@ -13,7 +13,7 @@ data class ScriptInfo(
     val isEnabled: Boolean,
     /** Written or pasted by the user, so there is nothing to update from */
     val isCustom: Boolean,
-    /** Ships inside the APK and is refreshed by app updates. Can be switched off but not removed. */
+    /** Ships inside the APK and takes later versions from [url]. Can be switched off but not removed. */
     val isBundled: Boolean,
     val lastUpdated: Long,
     /** Why the last update or load failed, or null when healthy */

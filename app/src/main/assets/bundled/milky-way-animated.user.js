@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Milky Way Animated
 // @namespace    milky-way-animated
-// @version      0.14.0
+// @version      0.14.1
 // @description  Watch your character fight and work in Milky Way Idle, with their own gear, on small worlds that float in space. Display only: it never sends anything to the game server.
 // @author       McPeyen
 // @license      MIT
@@ -41,9 +41,9 @@
     'use strict';
     if (window.MilkyWayAnimated) return;
 
-    const VERSION = '0.14.0';
+    const VERSION = '0.14.1';
     const BUILD = 'app'; // build.mjs writes 'app' here for the Android app
-    const PHONE = BUILD === 'app';
+    const PHONE = BUILD === 'app' || !!window.__mwiApp; // the app takes new versions from Greasy Fork, where there is only the desktop build
     const TAG = '[Milky Way Animated]';
     const isZH = (() => { try { return (localStorage.getItem('i18nextLng') || '').toLowerCase().startsWith('zh'); } catch (e) { return false; } })();
     const T = (en, zh) => (isZH ? zh : en);

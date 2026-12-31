@@ -21,7 +21,7 @@ The game marks messages that follow a scripted click as automated. Only the play
 
 | Question | Decision |
 |---|---|
-| Milky Way Animated | One private repo, two builds. The desktop script is on [Greasy Fork](https://greasyfork.org/en/scripts/614091-milky-way-animated) since 31 December 2026. The owner uploads new versions after testing. The Android build has phone defaults and a frame rate setting |
+| Milky Way Animated | One private repo, two builds. The desktop script is on [Greasy Fork](https://greasyfork.org/en/scripts/614091-milky-way-animated) since 31 December 2026. The owner uploads new versions after testing. The app has a copy inside, on by default, and takes later versions from Greasy Fork. The desktop file recognises the app. The Android build has phone defaults and a frame rate setting |
 | Redesign | We own the frame (header, navigation, chat, pop-ups, landscape, motion). The game's pages inside it only get colours, spacing and touch fixes |
 | Landscape | Theatre mode |
 | Extras | Vibration, floating window, Characters widget, character shortcuts, gestures and motion |

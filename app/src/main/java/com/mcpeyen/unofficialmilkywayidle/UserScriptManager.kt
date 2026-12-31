@@ -27,6 +27,7 @@ class UserScriptManager internal constructor(
         private const val TOOLASHA = "toolasha.js"
         private const val TOOLASHA_URL = "https://greasyfork.org/en/scripts/562662-toolasha/code/script.user.js"
         private const val BUNDLE = "bundled-milky-way-animated.js"
+        private const val BUNDLE_URL = "https://greasyfork.org/en/scripts/614091-milky-way-animated/code/script.user.js"
         private const val REPAIR_INTERVAL = 60 * 60 * 1000L
         private val interval = TimeUnit.HOURS.toMillis(12)
         private var instance: UserScriptManager? = null
@@ -60,7 +61,8 @@ class UserScriptManager internal constructor(
 
     private lateinit var entries: List<ScriptEntry>
     private val removedEntries = mutableMapOf<String, ScriptEntry>()
-    private var asset: String? = null
+    /** The built-in script as it runs: the copy inside the app, or a newer one from Greasy Fork */
+    private var builtIn: String? = null
 
     private suspend fun <T> locked(block: () -> T): T = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -70,7 +72,7 @@ class UserScriptManager internal constructor(
     }
 
     private fun read(info: ScriptInfo): String? {
-        if (info.isBundled) return asset
+        if (info.isBundled) return builtIn
         return files.script(info.filename).takeIf { it.isFile }?.readText()
     }
 
@@ -84,7 +86,7 @@ class UserScriptManager internal constructor(
             null
         }
         val toolasha = ScriptEntry(ScriptInfo(TOOLASHA, "Toolasha", TOOLASHA_URL, "", false, false, false, 0, null))
-        val initial = stored ?: (listOf(toolasha) + files.installed().filter { it.name != TOOLASHA }.map(::recovered))
+        val initial = stored ?: (listOf(toolasha) + files.installed().filter { it.name != TOOLASHA && it.name != BUNDLE }.map(::recovered))
         for (entry in initial) {
             val backup = files.script(entry.id + ".previous")
             if (backup.isFile) {
@@ -93,20 +95,22 @@ class UserScriptManager internal constructor(
                 else backup.installAs(target)
             }
         }
-        asset = try {
+        val asset = try {
             bundled()
         } catch (_: IOException) {
             null
         }
-        val meta = asset?.let { runCatching { ScriptMetadata.parse(it) }.getOrNull() }
         val old = initial.find { it.info.isBundled } // whatever it was called in an older version
+        val newer = newerThan(asset, old)
+        builtIn = newer ?: asset
+        val meta = builtIn?.let { runCatching { ScriptMetadata.parse(it) }.getOrNull() }
         val bundle = ScriptEntry(
             ScriptInfo(
-                BUNDLE, meta?.name.orEmpty().ifBlank { "Milky Way Animated" }, "", meta?.version.orEmpty(),
-                old?.info?.isEnabled ?: true, false, true, 0,
-                if (asset == null) ScriptResult.Reason.STORAGE.name else null
+                BUNDLE, meta?.name.orEmpty().ifBlank { "Milky Way Animated" }, BUNDLE_URL, meta?.version.orEmpty(),
+                old?.info?.isEnabled ?: true, false, true, if (newer != null) old?.info?.lastUpdated ?: 0 else 0,
+                if (builtIn == null) ScriptResult.Reason.STORAGE.name else null
             ),
-            pins = old?.pins.orEmpty()
+            checked = old?.checked ?: 0, pins = old?.pins.orEmpty(), hash = if (newer != null) old?.hash.orEmpty() else ""
         )
         val seeded = if (old == null) initial + bundle else initial.map { if (it === old) bundle else it }
         val imported = mutableMapOf<String, String>()
@@ -128,6 +132,15 @@ class UserScriptManager internal constructor(
         if (ready != stored) config.write(ready)
         files.prune(ready.map { it.pins })
         entries = ready
+    }
+
+    /** The built-in script as it came from Greasy Fork, until an app update brings the same version or a later one */
+    private fun newerThan(asset: String?, entry: ScriptEntry?): String? {
+        val file = files.script(BUNDLE)
+        val text = file.takeIf { it.isFile && digest(it.readBytes()) == entry?.hash }?.readText()
+        if (text != null && (asset == null || files.isNewer(text, asset))) return text
+        file.delete()
+        return null
     }
 
     /** Which scripts were switched on is lost with the list, so recovered ones start off. */
@@ -278,7 +291,7 @@ class UserScriptManager internal constructor(
             val old = entry?.info
             // Switching it on, or looking for its libraries again
             val sameCode = old != null && text == null && url == null && !updating
-            if (!sameCode && old?.isBundled == true) throw IOException("Bundled script is read-only")
+            if (!sameCode && !updating && old?.isBundled == true) throw IOException("Bundled script is read-only")
             if (updating && entry?.remote != true) throw IOException("No update URL")
             val base = when {
                 text != null -> ""
@@ -291,6 +304,7 @@ class UserScriptManager internal constructor(
             val fetched = when {
                 text != null -> text.also { temp.writeText(it) }
                 url != null -> files.fetch(base, temp)
+                updating && old?.isBundled == true && before.content != null -> files.updateBuiltIn(before.content, temp)
                 updating -> files.update(checkNotNull(old), before.content, temp)
                 before.content != null -> before.content
                 entry?.remote == true -> files.fetch(base, temp)
@@ -305,13 +319,14 @@ class UserScriptManager internal constructor(
             val pins = files.fetchDependencies(meta, base, before.available)
             val now = System.currentTimeMillis()
             val twin = if (filename == null && url != null) locked { entries.find { sameScript(it, base, meta) } } else null
+            if (twin?.info?.isBundled == true) return@withContext install(twin.id, enabled = enabled, updating = true)
             if (twin != null) return@withContext install(twin.id, name ?: twin.info.name, url = url, enabled = enabled)
             val id = filename ?: UUID.randomUUID().toString() + ".js"
             val info = ScriptInfo(
                 id, name?.trim().orEmpty().ifBlank { old?.name ?: meta.name.ifBlank { "Untitled script" } },
                 base, meta.version, enabled ?: old?.isEnabled ?: true,
                 text != null || (url == null && old?.isCustom == true), old?.isBundled == true,
-                if (sameCode && before.content != null) old?.lastUpdated ?: 0 else now, null
+                if (before.content != null && (sameCode || old?.isBundled == true && before.content == body)) old?.lastUpdated ?: 0 else now, null
             )
             val changed = before.content != body || entry?.pins != pins || before.missingDependency
             val next = ScriptEntry(info, if (sameCode && before.content != null) entry?.checked ?: 0 else now,
@@ -325,8 +340,10 @@ class UserScriptManager internal constructor(
                 }
                 val list = if (current == null) entries + next else entries.map { if (it === current) next else it }
                 val effective = info.isEnabled && (changed || old == null || old.name != info.name || old.url != base)
-                if (before.content != body) replace(temp, files.script(id)) { save(list, effective) }
-                else save(list, effective)
+                if (before.content != body) replace(temp, files.script(id)) {
+                    save(list, effective)
+                    if (info.isBundled) builtIn = body
+                } else save(list, effective)
                 if (changed) report(id, null)
             }
             ScriptResult.Ok(info, changed)
@@ -341,7 +358,8 @@ class UserScriptManager internal constructor(
                     locked {
                         if (find(entry.id) === entry) {
                             val failed = entry.copy(
-                                info = entry.info.copy(lastError = reason.name),
+                                // The built-in script works with or without its update
+                                info = if (entry.info.isBundled) entry.info else entry.info.copy(lastError = reason.name),
                                 checked = if (updating && reason != ScriptResult.Reason.OFFLINE) System.currentTimeMillis() else entry.checked
                             )
                             save(entries.map { if (it === entry) failed else it })
@@ -361,6 +379,7 @@ class UserScriptManager internal constructor(
         if (entry.info.url == url) return true
         val number = ScriptUrls.greasyForkNumber(url)
         if (number != null && number == ScriptUrls.greasyForkNumber(entry.info.url)) return true
+        if (entry.info.isBundled) return false // the same script from elsewhere is a test version, and stays one of its own
         if (meta.name.isBlank() || meta.namespace.isBlank()) return false
         val own = runCatching { read(entry.info)?.let(ScriptMetadata::parse) }.getOrNull() ?: return false
         return own.name == meta.name && own.namespace == meta.namespace

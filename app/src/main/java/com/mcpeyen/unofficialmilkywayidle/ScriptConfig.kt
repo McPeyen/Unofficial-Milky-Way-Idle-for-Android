@@ -14,7 +14,7 @@ internal data class ScriptEntry(
     val hash: String = "",
 ) {
     val id get() = info.filename
-    val remote get() = !info.isCustom && !info.isBundled && info.url.isNotBlank()
+    val remote get() = !info.isCustom && info.url.isNotBlank()
 
     fun json() = JSONObject().apply {
         put("filename", id)

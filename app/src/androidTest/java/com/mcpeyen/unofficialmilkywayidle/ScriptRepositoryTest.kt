@@ -28,7 +28,10 @@ class ScriptRepositoryTest {
     private val root = File(app.cacheDir, "scripts-" + UUID.randomUUID()).apply { mkdirs() }
     private val legacy = File(root, "webviewgm")
     private var bundle: String? = "// ==UserScript==\n// @name Milky Way Animated\n// ==/UserScript==\nwindow.v = 1"
-    private val responses = mutableMapOf<String, String>()
+    private val builtIn = "bundled-milky-way-animated.js"
+    private val builtInCheck = ScriptFiles.BUILT_IN + ".meta.js"
+    private val builtInFile = ScriptFiles.BUILT_IN + ".user.js"
+    private val responses = mutableMapOf(builtInCheck to "// ==UserScript==\n// @name Milky Way Animated\n// ==/UserScript==")
     private val calls = CopyOnWriteArrayList<String>()
     private val url = "https://scripts.test/main"
     private var onFetch: (String) -> Unit = {}
@@ -121,8 +124,10 @@ class ScriptRepositoryTest {
         assertEquals("bundled-milky-way-animated.js", builtin.filename)
         assertEquals(bundle, repo.content(builtin.filename))
         assertNull(repo.remove(builtin.filename))
-        assertTrue(repo.updateAll(true).isEmpty())
         assertTrue(calls.isEmpty())
+        assertEquals(setOf(builtin.filename), repo.updateAll(true).keys)
+        assertEquals(listOf(builtInCheck), calls)
+        calls.clear()
         assertNull(repo.content(tool.filename))
         responses[tool.url] = "window.tool = 1"
         repo.setEnabled(tool.filename, true)
@@ -347,7 +352,7 @@ class ScriptRepositoryTest {
         repo.setEnabled("bundled-milky-way-animated.js", false)
         assertTrue(repo.sources().isEmpty())
         val revision = repo.revision.value
-        assertTrue(repo.updateAll(false).values.single() is ScriptResult.Failed)
+        assertTrue(repo.updateAll(false).getValue("own.js") is ScriptResult.Failed)
         assertEquals(revision, repo.revision.value)
         assertTrue("Not again right away", repo.updateAll(false).isEmpty())
         responses[library] = "function foo() {}"
@@ -369,7 +374,7 @@ class ScriptRepositoryTest {
         responses[library] = "function foo() {}"
         onFetch = { runBlocking { repo.setEnabled("own.js", false) } }
         repo.updateAll(false)
-        assertEquals(listOf(library), calls)
+        assertEquals(listOf(library), calls - builtInCheck)
         assertFalse(repo.all().single { it.filename == "own.js" }.isEnabled)
     }
 
@@ -405,6 +410,83 @@ class ScriptRepositoryTest {
         assertTrue("Choosing a link yourself always counts", (repo.replaceWithUrl(id, "Tool", url) as ScriptResult.Ok).changed)
     }
 
+    private fun animated(version: String, code: String) =
+        "// ==UserScript==\n// @name Milky Way Animated\n// @namespace milky-way-animated\n// @version $version\n// ==/UserScript==\n$code"
+
+    private fun publish(version: String, code: String) {
+        responses[builtInCheck] = animated(version, "")
+        responses[builtInFile] = animated(version, code)
+    }
+
+    private suspend fun animatedInfo() = repo.all().single { it.isBundled }
+
+    @Test
+    fun theBuiltInScriptTakesLaterVersionsUntilTheAppHasThem() = runBlocking {
+        bundle = animated("1.0", "own")
+        publish("1.0", "for computers")
+        assertFalse((repo.updateAll(false).getValue(builtIn) as ScriptResult.Ok).changed)
+        assertEquals(bundle, repo.content(builtIn))
+        assertEquals("Nothing says it was updated", 0L, animatedInfo().lastUpdated)
+        restart()
+        assertTrue("Not again right away", repo.updateAll(false).isEmpty())
+
+        val revision = repo.revision.value
+        publish("1.1", "later")
+        assertTrue((repo.updateAll(true).getValue(builtIn) as ScriptResult.Ok).changed)
+        assertEquals(revision + 1, repo.revision.value)
+        assertEquals(animated("1.1", "later"), repo.sources().single().content)
+        calls.clear()
+        responses.clear()
+        restart()
+        assertEquals(animated("1.1", "later"), repo.sources().single().content)
+        assertEquals("1.1", animatedInfo().version)
+        assertTrue(animatedInfo().isEnabled && animatedInfo().lastUpdated > 0)
+        assertTrue(calls.isEmpty())
+        assertTrue(repo.update(builtIn) is ScriptResult.Failed)
+        assertNull("It still works", animatedInfo().lastError)
+
+        repo.setEnabled(builtIn, false)
+        bundle = animated("1.1", "own")
+        restart()
+        assertEquals(bundle, repo.content(builtIn))
+        assertFalse(animatedInfo().isEnabled)
+        assertEquals(0L, animatedInfo().lastUpdated)
+        assertFalse(File(root, "scripts/$builtIn").exists())
+    }
+
+    @Test
+    fun aDamagedUpdateOfTheBuiltInScriptIsNotUsed() = runBlocking {
+        bundle = animated("1.0", "own")
+        publish("1.1", "later")
+        repo.updateAll(false)
+        File(root, "scripts/$builtIn").writeText(animated("1.1", "lat"))
+        restart()
+        assertEquals(bundle, repo.content(builtIn))
+        assertEquals("1.0", animatedInfo().version)
+        assertTrue((repo.update(builtIn) as ScriptResult.Ok).changed)
+        File(root, "scripts_config.json").writeText("{")
+        restart()
+        assertEquals(listOf("toolasha.js", builtIn), repo.all().map { it.filename })
+        assertEquals(bundle, repo.content(builtIn))
+    }
+
+    @Test
+    fun installingItFromGreasyForkUpdatesTheBuiltInScript() = runBlocking {
+        bundle = animated("1.0", "own")
+        publish("1.1", "later")
+        repo.setEnabled(builtIn, false)
+        val page = "https://greasyfork.org/en/scripts/614091-milky-way-animated/code/script.user.js"
+        val elsewhere = "https://scripts.test/animated"
+        responses[page] = animated("1.1", "later")
+        responses[elsewhere] = animated("1.2", "test")
+        assertEquals(builtIn, (repo.addFromUrl(page, "Mine") as ScriptResult.Ok).script.filename)
+        assertEquals(2, repo.all().size)
+        assertTrue(animatedInfo().isEnabled)
+        assertEquals(animated("1.1", "later"), repo.content(builtIn))
+        assertNotEquals("A test version stays one of its own", builtIn, (repo.addFromUrl(elsewhere) as ScriptResult.Ok).script.filename)
+        assertEquals(animated("1.1", "later"), repo.content(builtIn))
+    }
+
     @Test
     fun aRunningScriptKeepsTheSitesItWasStartedWith() {
         fun reaching(site: String) = ScriptMetadata.parse("// ==UserScript==\n// @connect $site\n// ==/UserScript==\n1")
@@ -432,7 +514,7 @@ class ScriptRepositoryTest {
         responses[url] = body
         val id = (repo.addFromUrl(url) as ScriptResult.Ok).script.filename
         val revision = repo.revision.value
-        assertTrue(repo.updateAll(false).isEmpty())
+        assertFalse(id in repo.updateAll(false))
         assertFalse((repo.updateAll(true).getValue(id) as ScriptResult.Ok).changed)
         responses.remove(url)
         assertEquals(ScriptResult.Reason.OFFLINE, (repo.update(id) as ScriptResult.Failed).reason)

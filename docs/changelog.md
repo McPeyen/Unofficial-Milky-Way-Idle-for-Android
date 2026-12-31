@@ -2,7 +2,7 @@
 
 ## Next version
 
-Milky Way Animated 0.14.0.
+Milky Way Animated 0.14.1. From this version on it updates itself from Greasy Fork, so you no longer wait for a new app. It still comes with the app, on by default, and works without a connection to Greasy Fork.
 
 * See dragons gather their breath and breathe fire, ice or leaves at one of you. Dragonbreath looked like a plain attack before.
 * See lights in the sky over everyone Meteor Shower is about to hit, and then the meteors.

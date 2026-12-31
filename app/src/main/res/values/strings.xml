@@ -116,7 +116,7 @@
     <string name="editor_code_hint">Write or paste your script here</string>
     <string name="editor_note_new">Leave the name empty to use the one in the script.</string>
     <string name="editor_note_link">The code comes from the link and is replaced with every update, so it can\'t be edited here.</string>
-    <string name="editor_note_bundled">This script is built into the app and can\'t be changed.</string>
+    <string name="editor_note_bundled">This script comes with the app and updates itself, so it can\'t be edited here.</string>
     <string name="editor_note_cut">It is long, so only the first part is shown.</string>
     <string name="editor_note_large">This script is too large to edit here, so only the first part is shown. To change it, close this and choose \"Replace from a .js file\".</string>
     <string name="editor_paste_large">That is too long to paste here. Add it as a .js file instead.</string>

@@ -101,6 +101,11 @@ private fun verifies(bytes: ByteArray, checks: List<MatchResult>): Boolean = che
 }
 
 internal class ScriptFiles(root: File, private val downloader: ScriptDownloader) {
+    companion object {
+        /** Greasy Fork goes by the number and takes any name behind it */
+        const val BUILT_IN = "https://update.greasyfork.org/scripts/614091/milky-way-animated"
+    }
+
     private val scripts = File(root, "scripts")
     private val cache = File(root, "script_dependencies")
     private val downloads = Semaphore(4)
@@ -143,6 +148,22 @@ internal class ScriptFiles(root: File, private val downloader: ScriptDownloader)
         if (!headerOnly) return result
         if (info.url != check) return fetch(info.url, temp)
         throw ScriptFailure(ScriptResult.Reason.NOT_A_SCRIPT, "Update contained only metadata")
+    }
+
+    /**
+     * The built-in script is two megabytes, so its version is looked up first. Only a later one replaces it: on Greasy Fork
+     * the same number can belong to a file that differs from ours.
+     */
+    fun updateBuiltIn(current: String, temp: File): String {
+        if (!isNewer(fetch("$BUILT_IN.meta.js", temp), current)) return current
+        val body = fetch("$BUILT_IN.user.js", temp)
+        return if (isNewer(body, current)) body else current
+    }
+
+    /** Is this the same script in a later version? */
+    fun isNewer(text: String, than: String): Boolean {
+        val (one, other) = runCatching { ScriptMetadata.parse(text) to ScriptMetadata.parse(than) }.getOrNull() ?: return false
+        return one.namespace == other.namespace && ScriptVersion.isOlder(other.version, one.version)
     }
 
     // Pin each URL to its exact bytes. A failed multi-file update cannot change a live library.

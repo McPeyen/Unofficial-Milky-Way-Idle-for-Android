@@ -17,9 +17,8 @@ private val GREASYFORK_PAGE = Regex(
     RegexOption.IGNORE_CASE
 )
 
-/** Bundled scripts are refreshed by app updates, so only linked ones can be updated by hand */
 val ScriptInfo.canUpdate: Boolean
-    get() = url.isNotEmpty() && !isBundled
+    get() = url.isNotEmpty()
 
 /** Turns what the user typed into a download link, or null when it is not a usable link */
 fun scriptUrlOf(input: String): String? {
@@ -52,8 +51,8 @@ fun ScriptInfo.statusLine(context: Context, runError: String? = null): String = 
     !lastError.isNullOrBlank() -> ScriptResult.Reason.entries.find { it.name == lastError }
         ?.let { context.getString(it.explanation()) } ?: lastError
     runError != null -> context.getString(R.string.status_run_error, runError)
-    isBundled && version.isNotEmpty() -> context.getString(R.string.status_bundled_version, version)
-    isBundled -> context.getString(R.string.status_bundled)
+    isBundled && lastUpdated == 0L && version.isNotEmpty() -> context.getString(R.string.status_bundled_version, version)
+    isBundled && lastUpdated == 0L -> context.getString(R.string.status_bundled)
     version.isNotEmpty() && lastUpdated > 0 ->
         context.getString(R.string.status_version_updated, version, context.timeSince(lastUpdated))
     version.isNotEmpty() -> context.getString(R.string.status_version, version)

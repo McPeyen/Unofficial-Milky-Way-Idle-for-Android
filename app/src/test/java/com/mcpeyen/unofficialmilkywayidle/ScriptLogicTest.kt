@@ -85,6 +85,44 @@ class ScriptLogicTest {
     }
 
     @Test
+    fun theBuiltInScriptIsDownloadedOnlyForALaterVersion() {
+        fun script(version: String, code: String, space: String = "ours") =
+            "// ==UserScript==\n// @namespace $space\n// @version $version\n// ==/UserScript==\n$code"
+        val meta = ScriptFiles.BUILT_IN + ".meta.js"
+        val full = ScriptFiles.BUILT_IN + ".user.js"
+        val root = Files.createTempDirectory("built-in").toFile()
+        try {
+            val responses = mutableMapOf<String, String>()
+            val calls = mutableListOf<String>()
+            val files = ScriptFiles(root) { url, temp ->
+                calls.add(url)
+                temp.writeText(responses.getValue(url))
+                null
+            }.apply { initialize() }
+            val own = script("0.14.1", "own")
+            fun update() = calls.clear().let { files.updateBuiltIn(own, files.temporary()) }
+
+            for (version in listOf("0.14.1", "0.13.1", "")) { // the same number can be a file for computers
+                responses[meta] = script(version, "")
+                assertEquals(own, update())
+                assertEquals(listOf(meta), calls)
+            }
+            responses[meta] = script("0.15.0", "")
+            responses[full] = script("0.15.0", "later")
+            assertEquals(responses[full], update())
+            assertEquals(listOf(meta, full), calls)
+            for (other in listOf(script("0.14.1", "not there yet"), script("0.15.0", "not ours", "theirs"))) {
+                responses[full] = other
+                assertEquals(own, update())
+            }
+            responses[full] = "<html>Too many requests</html>"
+            assertThrows(ScriptFailure::class.java) { update() }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun verifyHashesAndReuseOnlyVerifiedContent() = runBlocking {
         val root = Files.createTempDirectory("pins").toFile()
         val url = "https://example.test/lib?v=1"
