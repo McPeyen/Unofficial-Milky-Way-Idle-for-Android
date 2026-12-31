@@ -26,6 +26,7 @@
     <!-- Status line on a script card -->
     <string name="status_updating">Updating…</string>
     <string name="status_bundled">Built into the app</string>
+    <string name="status_bundled_version">Version %1$s, built into the app</string>
     <string name="status_own_script">Your own script</string>
     <string name="status_not_downloaded">Downloads when you switch it on</string>
     <string name="status_run_error">Problem in the game: %1$s</string>

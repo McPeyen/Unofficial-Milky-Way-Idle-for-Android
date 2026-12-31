@@ -52,6 +52,7 @@ fun ScriptInfo.statusLine(context: Context, runError: String? = null): String = 
     !lastError.isNullOrBlank() -> ScriptResult.Reason.entries.find { it.name == lastError }
         ?.let { context.getString(it.explanation()) } ?: lastError
     runError != null -> context.getString(R.string.status_run_error, runError)
+    isBundled && version.isNotEmpty() -> context.getString(R.string.status_bundled_version, version)
     isBundled -> context.getString(R.string.status_bundled)
     version.isNotEmpty() && lastUpdated > 0 ->
         context.getString(R.string.status_version_updated, version, context.timeSince(lastUpdated))
