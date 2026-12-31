@@ -6,19 +6,15 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
-import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
-import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.Message
 import android.os.PowerManager
 import android.os.SystemClock
@@ -28,7 +24,6 @@ import android.provider.Settings
 import android.util.Log
 import android.util.Rational
 import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -77,8 +72,6 @@ import java.io.IOException
 class MainActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
     private lateinit var scripts: ScriptRepository
-    internal lateinit var sounds: GameSounds
-        private set
     private val home get() = (application as McMilkyWayIdle).home
     private var gameShowing = false
     private var watchable = false
@@ -90,8 +83,6 @@ class MainActivity : AppCompatActivity() {
     private var opening = false
     private var updateNotice: Snackbar? = null
     private var updated = false
-    private var countedStart = false
-    private var soundOfferUntil = 0L
     private var viewAsked = false
     private lateinit var overlay: ShellOverlay
     private lateinit var root: FrameLayout
@@ -131,10 +122,9 @@ class MainActivity : AppCompatActivity() {
     // A field, because the preferences only hold on to it weakly
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            AppSettings.KEY_LAST_GAME, AppSettings.KEY_GAME_STARTS, AppSettings.KEY_SOUND_OFFERED, AppSettings.KEY_VIEW_OFFERED -> Unit
+            AppSettings.KEY_LAST_GAME, AppSettings.KEY_VIEW_OFFERED -> Unit
             else -> {
                 if (key == AppSettings.KEY_FLOATING) updateFloating()
-                if (key == AppSettings.KEY_SOUND) sounds.sync() else sounds.refresh()
                 applyBars()
                 configurePage()
             }
@@ -154,9 +144,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         settings = AppSettings(this)
-        volumeControlStream = AudioManager.STREAM_MUSIC
-        sounds = GameSounds(this, settings)
-        countedStart = savedInstanceState?.getBoolean(COUNTED_START) == true
         scripts = ScriptRepository.get(this)
         root = findViewById(R.id.root)
         container = findViewById(R.id.web_container)
@@ -230,54 +217,23 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !overlay.floating) { offerView(); offerSound(); showUpdate() }
+        if (hasFocus && !overlay.floating) { offerView(); showUpdate() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean(COUNTED_START, countedStart)
         outState.putBoolean(WITHOUT_SCRIPTS, withoutScripts)
         super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
         super.onResume()
-        contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
-        configurePage() // the volume and the launcher can have changed meanwhile
+        configurePage() // the launcher can have changed meanwhile
         opening = false
         updateFloating()
         showUpdate()
     }
 
-    override fun onPause() {
-        contentResolver.unregisterContentObserver(volumeObserver)
-        super.onPause()
-    }
-
-    private var soundBlocked = ""
-    private val volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) = reportVolume()
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val handled = super.dispatchKeyEvent(event)
-        // Android can take a while to save the new volume. Let it handle the key first.
-        when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE ->
-                root.postDelayed(::reportVolume, 100)
-        }
-        return handled
-    }
-
-    private fun reportVolume() {
-        val blocked = sounds.blocked
-        if (blocked != soundBlocked) configurePage(blocked)
-    }
-
-    private fun configurePage(blocked: String = sounds.blocked) {
-        soundBlocked = blocked
-        val config = pageConfig().put("soundBlocked", blocked)
-        js("window.__mwiApp&&window.__mwiApp.configure($config)")
-    }
+    private fun configurePage() = js("window.__mwiApp&&window.__mwiApp.configure(${pageConfig()})")
 
     override fun onDestroy() {
         settings.prefs.unregisterOnSharedPreferenceChangeListener(onSetting)
@@ -472,14 +428,12 @@ class MainActivity : AppCompatActivity() {
         watchable = false
         pageBar = null
         pageTheatre = false
-        soundOfferUntil = 0L
         viewAsked = false
-        sounds.forget()
         updateFloating()
         applyBars()
     }
 
-    internal fun onPageMessage(raw: String, origin: String, reply: (String) -> Unit) {
+    private fun onPageMessage(raw: String, origin: String, reply: (String) -> Unit) {
         val message = parsePageMessage(raw) ?: return
         when (message.optString("type")) {
             "start" -> {
@@ -498,7 +452,6 @@ class MainActivity : AppCompatActivity() {
                 applyBars()
                 if (gameShowing) {
                     offerView()
-                    offerSound()
                     updateScripts()
                 }
             }
@@ -513,23 +466,9 @@ class MainActivity : AppCompatActivity() {
             }
             "scripts" -> showScripts()
             "set" -> SettingChange.parse(message)?.applyTo(settings) // the page hears of it through onSetting
-            "soundTest" -> if (!overlay.floating) sounds.preview()
             "reload" -> { withoutScripts = false; load(reload = true) }
             "haptic" -> haptic(message.optString("kind"))
-            "sound" -> if (!overlay.floating) sounds.play(message.optString("id"), message.optDouble("gain", 1.0),
-                message.optDouble("pan", 0.0), message.optDouble("rate", 1.0))
-            "stream" -> sounds.stream(if (overlay.floating) "" else message.optString("id")) // its end counts everywhere
             "viewAnswer" -> (message.opt("mobile") as? Boolean)?.let { if (viewAsked && !settings.viewOffered) settings.mobileView = it }
-            "soundOffered" -> if (gameShowing && !overlay.floating && !settings.soundOffered && settings.gameStarts >= OFFER_AFTER) {
-                settings.soundOffered = true
-                soundOfferUntil = SystemClock.elapsedRealtime() + 20_000L
-            }
-            "soundAnswer" -> {
-                if (message.optBoolean("yes") && gameShowing && hasWindowFocus() && SystemClock.elapsedRealtime() < soundOfferUntil) {
-                    settings.sound = true
-                }
-                soundOfferUntil = 0L
-            }
             "characters" -> CharacterMessage.list(message)?.let { all -> home.change(isAll = true) { it.replace(origin, all) } }
             "character" -> CharacterMessage.character(message)?.let { one ->
                 home.change { it.update(origin, one, CharacterMessage.look(message), CharacterMessage.picture(message)) }
@@ -546,15 +485,6 @@ class MainActivity : AppCompatActivity() {
         if (!gameShowing || opening || overlay.floating || !hasWindowFocus() || settings.viewOffered || withoutScripts) return
         viewAsked = true
         js("window.__mwiApp&&window.__mwiApp.offerView()")
-    }
-
-    private fun offerSound() {
-        if (!gameShowing || opening || overlay.floating || !hasWindowFocus() || settings.soundOffered || settings.sound) return
-        if (!countedStart) {
-            countedStart = true
-            if (settings.gameStarts < OFFER_AFTER) settings.gameStarts++
-        }
-        if (settings.gameStarts >= OFFER_AFTER) js("window.__mwiApp&&window.__mwiApp.offerSound()")
     }
 
     private inner class PageClient : WebViewClient() {
@@ -789,12 +719,11 @@ class MainActivity : AppCompatActivity() {
         overlay.floating = on
         floatPage()
         if (on) {
-            sounds.stream("")
             container.updatePadding(0, 0, 0, 0)
             updateNotice?.takeIf { it.isShownOrQueued }?.let { updated = true; it.dismiss() }
         } else {
             updateFloating()
-            if (hasWindowFocus()) { offerView(); offerSound(); showUpdate() }
+            if (hasWindowFocus()) { offerView(); showUpdate() }
         }
         applyBars()
         ViewCompat.requestApplyInsets(root)
@@ -839,10 +768,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val ACTION_WITHOUT_SCRIPTS = "com.mcpeyen.unofficialmilkywayidle.WITHOUT_SCRIPTS"
         private const val TAG = "MainActivity"
-        private const val COUNTED_START = "counted_start"
         private const val WITHOUT_SCRIPTS = "without_scripts"
         private val COLOR = Regex("#[0-9a-f]{6}")
-        private const val OFFER_AFTER = 3
         private const val SLOW_AFTER = 15_000L
         private const val SNACKBAR_TIME = 10_000
         private const val RETRY_AFTER = 4_000L

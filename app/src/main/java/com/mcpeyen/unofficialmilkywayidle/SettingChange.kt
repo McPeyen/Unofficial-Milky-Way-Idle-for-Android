@@ -19,10 +19,6 @@ internal class SettingChange private constructor(val key: String, val value: Any
             "haptics" to AppSettings::haptics,
             "fightHaptics" to AppSettings::fightHaptics,
             "backToCharacters" to AppSettings::backToCharacters,
-            "sound" to AppSettings::sound,
-            "fight" to AppSettings::fight,
-            "skills" to AppSettings::skills,
-            "rewards" to AppSettings::rewards,
         )
 
         /** Null for an unknown key, and for a value of another type or out of range */
@@ -32,11 +28,8 @@ internal class SettingChange private constructor(val key: String, val value: Any
             SWITCHES[key]?.let { switch ->
                 return (value as? Boolean)?.let { isOn -> SettingChange(key, isOn) { switch.set(it, isOn) } }
             }
-            return when (key) {
-                "soundVolume" -> (value as? Int)?.takeIf { it in 0..100 }?.let { volume -> SettingChange(key, volume) { it.soundVolume = volume } }
-                "theme" -> Theme.entries.firstOrNull { it.id == value }?.let { theme -> SettingChange(key, theme) { it.theme = theme } }
-                else -> null
-            }
+            if (key != "theme") return null
+            return Theme.entries.firstOrNull { it.id == value }?.let { theme -> SettingChange(key, theme) { it.theme = theme } }
         }
     }
 }

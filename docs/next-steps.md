@@ -11,7 +11,7 @@ The app changes are on the local branch `mobile-overhaul`. Nothing has been rele
 | 1. Safe ground | Done. `tools/check-game.mjs`, self-defence and a separate repo for Milky Way Animated |
 | 2. Milky Way Animated finished | The ten repairs, last review (7.5 to 8.5) and repair pass are done. One command makes both builds. Fighters stop attacking after the last kill. The live game check and one hour of measurements are still due |
 | 3. The new frame | Classic View is the default. A card offers Mobile View once. Tested on an Android 14 emulator. The user's second test and checks with the real Toolasha and MWITools are still due |
-| 4. Feel | Motion, sound (27 effects) and vibration are in. Alchemy and enhancing are one constant magical stream. The volume and silent ringer fixes need a listening test. An hour of combat testing is still due |
+| 4. Feel | Motion and vibration are in. Sound was in too and was taken out on 31 December 2026, on the user's wish. An hour of combat testing is still due |
 | 5. Beyond the window | The Characters widget and shortcuts need phone tests. Check battery use after an hour away. The floating window works, but fights ran at only 15 frames per second in the last test |
 | 6. Beta and release | README, store text, changelog and tester checklist are written. Waiting for the user's approval before the push and pre-release |
 
@@ -24,11 +24,11 @@ The game marks messages that follow a scripted click as automated. Only the play
 | Milky Way Animated | One private repo, two builds. The desktop script is not on Greasy Fork yet. The owner will upload it after testing. The Android build has phone defaults and a frame rate setting |
 | Redesign | We own the frame (header, navigation, chat, pop-ups, landscape, motion). The game's pages inside it only get colours, spacing and touch fixes |
 | Landscape | Theatre mode |
-| Extras | Sound and vibration, floating window, Characters widget, character shortcuts, gestures and motion |
+| Extras | Vibration, floating window, Characters widget, character shortcuts, gestures and motion |
 | Quality bar for Milky Way Animated | Repair the ten known faults, one last round with all six reviewers, one repair pass for anything under 8 |
 | Layout | Classic View, the game's own layout, is the default. Mobile View is ours, with the bottom bar in place of the sidebar. A card offers it once |
 | App settings | The game's Settings page has an **App** tab and a **Milky Way Animated** tab |
-| Sound | Off by default. Offered once on a card. Follows the media volume even with the ringer off |
+| Sound | None. It did not fit well, so it was taken out on 31 December 2026, on the user's wish |
 | Release | One big release. The user tests an APK after every milestone, then a public beta for about a week |
 
 The app and script are display only. They send nothing to the game server and never play for the user. Nothing is pushed before the user has tested it.
@@ -37,14 +37,14 @@ The app and script are display only. They send nothing to the game server and ne
 
 **The app**
 - `mobile-overhaul` is 24 commits ahead of `main`, all committed, none pushed. The APK in `app/build` is from 00:04 on 30 December, older than most of them.
-- Everything visible is injected into the game's page, and that stays so: the fights, cards and pages only exist there. Native code is for what a page cannot do (sound, vibration, widget, shortcuts, floating window).
+- Everything visible is injected into the game's page, and that stays so: the fights, cards and pages only exist there. Native code is for what a page cannot do (vibration, widget, shortcuts, floating window).
 - We find the game's parts by class names. A game update can rename them, and nothing warns us today.
 - The game has no sound of its own.
 
 **Milky Way Animated**
 - At the time of the audit, the only copies of the source were in the handover archive and a temporary folder. There was no git history.
 - The app carries an older copy (551 KB) than the newest build (638 KB). `tools/bundle-milky-way-animated.mjs` patches five places in it for phones.
-- It takes its art from the game's page at run time and cuts it into limbs there. That is worth keeping: it follows the game's updates, and no copied game art ends up in a public repo. So "proper assets in the app" means sounds and our own effects, not the game's pictures.
+- It takes its art from the game's page at run time and cuts it into limbs there. That is worth keeping: it follows the game's updates, and no copied game art ends up in a public repo. So "proper assets in the app" means our own effects, not the game's pictures.
 - Greasy Fork allows 2 MB and forbids minified code. Size is fine. A few very long lines should be broken up before publishing.
 
 **Landscape** (measured on the Milky Way Animated test page with the game's real style sheet and our page code, not on a phone)
@@ -75,7 +75,7 @@ Each one ends with an APK for the user to test, and with commits on the local br
 ### 2. Milky Way Animated finished
 - The ten repairs in `docs/handover/README.md` in the script repo, vanishing fighters and tiny damage numbers first.
 - Move the five phone patches into the source as build options, then delete the patching from the bundle tool.
-- Let the script announce its moments (hit, crit, kill, skill finished, rare find) as page events. Sound, vibration and the floating window all listen to these.
+- Let the script announce its moments (hit, crit, kill, skill finished, rare find) as page events. Vibration and the floating window listen to these.
 - Test sizes to add: 851 x 360 and a floating window of about 400 x 225.
 - One review round, one repair pass. Then measure speed and memory over an hour, and look at it in the live game.
 
@@ -94,8 +94,6 @@ Each one ends with an APK for the user to test, and with commits on the local br
 ### 4. Feel
 - **Motion:** page transitions, sheets that follow the finger, swiping between the pages on the bar, items flying into the bag, numbers counting up. All off with the system's "remove animations".
 - **Vibration** on the script's moments: light on hits, stronger on crits and kills. Off by default in fights, because it runs for hours.
-- **Sound:** about 25 short sounds from `local-sounds`, played natively. It mixes with the player's music and follows the media volume (until 30 December it followed the ringer, and nobody heard anything). Volume and groups (fight, skills, rewards) in App settings, and the one-time offer.
-- Desktop gets sound later, if at all.
 
 **Done when** an hour of fighting stays smooth on the Mi 9T Pro and battery use is compared with effects off.
 
@@ -128,7 +126,6 @@ If this gets too long, cut in this order: widget, floating window, swiping betwe
 | A game update breaks the frame in the middle of it | The check and the self-defence from milestone 1 |
 | Heat and battery | 30 pictures a second stays the default in the app, and each milestone is measured |
 | Other scripts put their own things into the header | Test with Toolasha and MWITools in milestone 3, before anything is polished |
-| Licence of the sound model | The user owns the sounds. Commercial use needs a free registration with Stability AI, so decide first whether the app counts as commercial |
 
 ## Still open
 

@@ -95,8 +95,7 @@ let playing = null;
 const PALETTE = { level: ['#768ae2', '#a272e4', '#dde2f8', '#2fc4a7'], drop: ['#faa21e', '#ffe08a', '#fcc778', '#ffffff'] };
 
 function celebrate(event) {
-    if (document.hidden) return;
-    if (!config.celebrations) return feel({ kind: event.kind === 'drop' ? 'rare' : 'level' });
+    if (document.hidden || !config.celebrations) return;
     if (queue.length > 3) queue.splice(0, queue.length - 3);
     queue.push(event);
     if (!playing) play();
@@ -121,10 +120,7 @@ function play() {
     card.append(words);
     host.append(card);
     document.body.append(host);
-    if (!document.hidden) {
-        buzz(event.big ? 'big' : event.kind);
-        feel({ kind: event.kind === 'drop' ? 'rare' : 'level' });
-    }
+    if (!document.hidden) buzz(event.big ? 'big' : event.kind);
     if (!calm()) burst(host, event.big, cols);
     playing = setTimeout(() => { host.remove(); play(); }, 2800);
 }

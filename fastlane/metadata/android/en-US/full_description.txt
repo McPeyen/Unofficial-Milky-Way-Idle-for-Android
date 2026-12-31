@@ -12,7 +12,7 @@ Fights and skills
 
 Milky Way Animated is built in. Watch your character fight with their own weapon or work with their own tools. Fighters stop attacking when the last enemy falls. To change the animations and cards, open Settings and choose the Milky Way Animated tab.
 
-Choose effects for leveling up and finding rare items. Sound and fight vibration are off by default. Set the volume and choose sounds for fights, skills and rewards separately.
+Choose effects for leveling up and finding rare items. Fight vibration is off by default. Turn it on in Settings, under App.
 
 Characters on your home screen
 

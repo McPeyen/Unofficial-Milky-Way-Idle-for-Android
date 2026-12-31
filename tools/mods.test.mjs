@@ -101,15 +101,18 @@ test('a second finger returns the sheet to rest and free releases every window l
     s.free();
 });
 
-test('rewards sound without cards, except while hidden', (t) => {
-    const { app, sent, children, tick, document } = load(t);
-    app.configure({ sound: true, rewards: true, soundVolume: 60, celebrations: false });
+test('without celebrations there is no card and no vibration, and none of either while hidden', (t) => {
+    const { app, sent, children, tick, document } = load(t), felt = () => sent.filter((m) => m.type === 'haptic').length;
+    app.configure({ haptics: true, celebrations: false });
     app.preview('level'); app.preview('drop'); tick(20);
-    assert.deepEqual(sent.filter((m) => m.type === 'sound').map((m) => m.id), ['level', 'rare']);
-    assert.equal(children.length, 0);
+    assert.deepEqual([children.length, felt()], [0, 0]);
+    app.configure({ celebrations: true });
     document.hidden = true;
     app.preview('level'); tick(20);
-    assert.equal(sent.filter((m) => m.type === 'sound').length, 2);
+    assert.deepEqual([children.length, felt()], [0, 0]);
+    document.hidden = false;
+    app.preview('level'); tick(20);
+    assert.deepEqual([children.length, felt()], [1, 1]);
 });
 
 test('bench launch leaves unrelated old files in the temporary directory alone', async () => {

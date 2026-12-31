@@ -27,7 +27,7 @@
     function report() {
         if (!stage) return;
         let ok = false;
-        if (config.floating !== false && game() && !$('#mwa-sheet.open,#mwa-sound,#mwa-view') && !layers.length) {
+        if (config.floating !== false && game() && !$('#mwa-sheet.open,#mwa-view') && !layers.length) {
             try { ok = status().idle === false && !topLayer(); } catch (e) { /* wait for a working header */ }
         }
         if (ok !== reported) { reported = ok; post('watch', { ok }); }
@@ -112,7 +112,6 @@
         on() {
             scale();
             document.documentElement.classList.add('mwa-float');
-            stream(''); // so that it is asked for anew afterwards
             addEventListener('resize', scale);
             timer = setInterval(refresh, 500);
             watchEvery = 1000; // nothing can be pressed in there, and it gets the two slowest cores

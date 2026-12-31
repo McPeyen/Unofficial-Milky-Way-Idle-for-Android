@@ -52,12 +52,12 @@
         return svg;
     }
 
-    let isWanted = false, wasAsked = false, card = null, shownAt = Infinity, pressedAt = 0, quietSince = 0;
+    let isWanted = false, card = null, shownAt = Infinity, pressedAt = 0, quietSince = 0;
     /** Is there a difference on this screen? Without :has() Mobile View is no more than the bar, which is not what the card promises. */
     const isWorthIt = () => canFrame && (NARROW.matches || SIDEWAYS.matches);
     const isFree = () => stage === 'game' && !!$(cls('GamePage_gamePanel')) && !document.documentElement.classList.contains('mwa-float') && !openLayers().length;
-    /** Nor over the sound's card, a panel of a script, or while something is typed */
-    const isQuiet = () => !document.hidden && !offerCard && !document.documentElement.classList.contains('mwa-typing') && !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('#root');
+    /** Nor over a panel of a script, or while something is typed */
+    const isQuiet = () => !document.hidden && !document.documentElement.classList.contains('mwa-typing') && !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('#root');
     const isTooSoon = (when) => when - shownAt < TOO_SOON;
 
     function hide() { if (card) card.remove(); card = null; shownAt = Infinity; quietSince = 0; }
@@ -74,7 +74,6 @@
         return b;
     }
     function show() {
-        wasAsked = true;
         card = el('div'); card.id = 'mwa-view';
         const box = el('div', 'card'), title = el('div', 'title', T('Try the new Mobile View?', '试试新的手机视图？')), views = el('div', 'views');
         box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title.textContent);
@@ -103,8 +102,6 @@
         if (!quietSince) { quietSince = now; setTimeout(check, QUIET_FOR); } else if (now - quietSince >= QUIET_FOR - 20) show();
     });
     app.offerView = () => { isWanted = true; check(); };
-    /** For the sound's card. When this one has been up, the other waits for the next start. */
-    app.asksView = () => wasAsked || (isWanted && isWorthIt());
     watch(check);
     onConfig(check);
     addEventListener('resize', check);

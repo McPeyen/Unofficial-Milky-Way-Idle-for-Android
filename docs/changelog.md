@@ -13,7 +13,7 @@
 * Watch your character fight and work with Milky Way Animated, built in and on by default. To change the animations, open **Settings** and choose the **Milky Way Animated** tab. Under **Scenery**, pick **Simple** for plain cards, **Advanced** for a calm place around your fights and skills, or **Full** for everything there is to see.
 * Find the app's settings on the game's own Settings page, on the **App** tab.
 * Pick a theme and choose effects for levelling up and finding rare items.
-* Turn on sounds for fights, skills and rewards. Fight vibration has its own switch.
+* Turn on vibration for your own hits, critical hits, kills and falls in fights.
 * Tap a portrait on the **Characters** widget to open the game on that character. It shows up to four characters. Add it from your phone's widget list or under **Home screen** on the **App** tab.
 * Open a character once to add their shortcut. Visit the game's character page to add them all. Hold the app icon and drag a shortcut to your home screen.
 * Keep watching in a floating window on phones that support picture in picture. Otherwise, the game page stops when you leave the app, and its connection closes after a minute.
@@ -37,4 +37,3 @@
 * A failed script download leaves the installed copy in place.
 * Automatic updates keep disabled scripts switched off.
 * Large scripts open for viewing without freezing the editor.
-* Reward sounds work even when the full screen effects are off.

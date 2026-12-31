@@ -87,13 +87,13 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             await key('ArrowLeft'); await game(g, 'Account');
         }),
 
-        on('every control tells the app, and shows what the app answers', { page: 'milking', config: { sound: true } }, async (g) => {
+        on('every control tells the app, and shows what the app answers', { page: 'milking' }, async (g) => {
             await g.ev('__mwiApp.openSettings()'); await g.settle(400);
             /** The bar and the chat cover what is not scrolled up yet */
             const touch = async (sel) => { await g.ev(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:'center',behavior:'instant'})`); await g.tap(sel); };
             /** What was sent, without the buzz of a tap and the portrait that is drawn meanwhile */
             const sent = async (what) => { const from = g.native.length; await what(); await g.settle(100); return g.native.slice(from).filter((m) => !['haptic', 'bar', 'character'].includes(m.type)); };
-            const DEFAULTS = { floating: false, celebrations: true, fight: true, skills: true, rewards: true, haptics: true, fightHaptics: false, backToCharacters: false };
+            const DEFAULTS = { floating: false, celebrations: true, haptics: true, fightHaptics: false, backToCharacters: false };
             for (const [key, was] of Object.entries(DEFAULTS)) {
                 assert.equal(await g.ev(`document.querySelector('${control(key)}').checked`), was, key);
                 assert.deepEqual(await sent(() => touch(control(key))), [{ type: 'set', key, value: !was }]);
@@ -108,24 +108,6 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             await g.configure({ mobileView: false }); await ours(g); assert.equal(await g.box('#mwa-bar'), null);
             assert.deepEqual(await sent(() => touch('[name="mwa-mobileView"][value="true"]')), [{ type: 'set', key: 'mobileView', value: true }]);
             await g.configure({ mobileView: true }); assert.ok(await g.box('#mwa-bar'));
-
-            assert.deepEqual(await sent(() => touch(control('sound'))), [{ type: 'set', key: 'sound', value: false }]);
-            await g.configure({ sound: false });
-            assert.deepEqual(await g.ev(`['soundVolume','fight','skills','rewards'].map(k=>document.querySelector('[aria-labelledby="mwa-set-'+k+'"]').matches(':disabled'))`), [true, true, true, true]);
-            assert.deepEqual(await sent(() => touch(control('sound'))), [{ type: 'set', key: 'sound', value: true }, { type: 'soundTest' }]);
-            await g.configure({ sound: true });
-            const silent = () => g.ev(`[...document.querySelectorAll('#mwa-settings .warn')].some(e=>e.offsetHeight&&/media volume is at 0/.test(e.textContent))`);
-            assert.equal(await silent(), false); await g.configure({ soundBlocked: 'volume' }); assert.equal(await silent(), true); await g.configure({ soundBlocked: '' }); assert.equal(await silent(), false);
-
-            // One message and one sound when the finger lets go, and an older answer does not pull the slider back
-            const slider = control('soundVolume'), value = () => g.ev(`+document.querySelector('${slider}').value`);
-            await g.ev(`document.querySelector('${slider}').scrollIntoView({block:'center',behavior:'instant'})`);
-            const at = await g.box(slider), y = at.y + at.h / 2, x = (part) => at.x + 10 + (at.w - 20) * part;
-            assert.deepEqual(await sent(() => g.swipe([x(0.6), y], [x(0.25), y], { stay: true })), []);
-            const pulled = await value(); assert.ok(pulled < 35 && pulled > 15, String(pulled));
-            await g.configure({ haptics: true }); assert.equal(await value(), pulled);
-            assert.deepEqual(await sent(() => g.lift()), [{ type: 'set', key: 'soundVolume', value: pulled }, { type: 'soundTest' }]);
-            assert.equal(await page(g), 'settings', 'it is no swipe to the next page');
 
             assert.deepEqual(await sent(() => g.ev(`[...document.querySelectorAll('#mwa-settings button')].find(b=>b.textContent==='Manage scripts').click()`)), [{ type: 'scripts' }]);
             assert.deepEqual(await g.ev(`(()=>{const a=document.querySelector('#mwa-settings a');return[a.href,a.target]})()`), ['https://github.com/McPeyen/Unofficial-Milky-Way-Idle-for-Android', '_blank']);
@@ -176,7 +158,7 @@ test('the App tab', { concurrency: 3 }, async (t) => {
             assert.equal(await g.box('#mwa-bar'), null); assert.equal(await g.ev(`document.querySelector('[name="mwa-mobileView"]:checked').value`), 'true');
             assert.match(await g.ev(`document.getElementById('mwa-settings').innerText`), /Started without scripts/);
         }),
-        on('in Chinese', { page: 'milking', lang: 'zh', config: { sound: true, soundBlocked: 'volume' } }, async (g) => {
+        on('in Chinese', { page: 'milking', lang: 'zh' }, async (g) => {
             await g.ev('__mwiApp.openSettings()'); await g.settle(400);
             assert.equal((await look(g)).chosen.join(), '应用');
             const left = (await g.ev(`document.getElementById('mwa-settings').innerText`)).replace(/Milky Way Idle|GitHub|Android|0\.0-bench/g, '').match(/[A-Za-z]{2,}/g);

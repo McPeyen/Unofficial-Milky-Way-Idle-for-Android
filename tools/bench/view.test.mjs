@@ -87,19 +87,11 @@ bench('not in the floating window, and the app does not float while it asks', { 
     await sleep(300); await g.tap('#mwa-view button'); await g.settle(400); assert.equal(canFloat(), true);
 });
 
-bench('one question at a time: the sound waits for the next start', { view: 'phone', page: 'combat', scripts: ['milky-way-animated'], config: ASK }, async (g) => {
-    const sound = `!!document.getElementById('mwa-sound')`;
+bench('not over a panel of a script', { view: 'phone', page: 'combat', scripts: ['milky-way-animated'], config: ASK }, async (g) => {
     await g.until('!!window.MilkyWayAnimated', 5000);
-    await g.ev('__mwiApp.offerView();__mwiApp.offerSound()'); await g.until(isUp, 4000);
-    assert.equal(await g.ev(sound), false);
-    await sleep(600); await g.tap('#mwa-view button'); await sleep(1200);
-    assert.equal(await g.ev(sound), false); assert.ok(!g.native.some((m) => m.type === 'soundOffered'), 'so the app offers it again');
-});
-bench('where the views are the same the sound does not wait', { view: 'tablet', page: 'combat', scripts: ['milky-way-animated'], config: ASK }, async (g) => {
-    await g.until('!!window.MilkyWayAnimated', 5000);
-    await g.ev('__mwiApp.offerView();__mwiApp.offerSound()'); await g.until(`!!document.getElementById('mwa-sound')`, 3000);
-    await g.turn('phone'); await stays(g, 'over the sound\'s card');
-    await g.back(); await g.until(isUp, 4000);
+    await g.ev(`(()=>{const p=document.createElement('div');p.id='other';p.style.cssText='position:fixed;z-index:9;top:20%;left:10%;width:80%;height:60%';document.body.append(p)})()`);
+    await g.ev('__mwiApp.offerView()'); await stays(g, 'over the panel');
+    await g.ev(`document.getElementById('other').remove()`); await g.until(isUp, 4000);
 });
 
 for (const [view, lang] of [['phone', 'en'], ['small', 'en'], ['small', 'zh'], ['land', 'en'], ['land', 'zh'], [[640, 330], 'en'], [[320, 560], 'en']]) bench(`it fits: ${view}, ${lang}`, { view, lang, config: ASK }, async (g) => {

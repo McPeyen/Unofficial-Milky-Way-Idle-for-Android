@@ -20,14 +20,10 @@
         ${our}p{margin:.5rem 0}
         ${our}b{font-weight:500}
         ${our}small{display:block;color:var(--color-space-300,#98a7e9);font-size:.75rem;line-height:1.35}
-        ${our}fieldset{min-width:0;margin:0;padding:0;border:0;transition:opacity .15s}
-        ${our}fieldset:disabled{opacity:.45}
-        ${our}.warn{color:var(--color-orange-550,#ee9a1d)}
 
         ${our}label{position:relative;display:flex;align-items:center;box-sizing:border-box;gap:.75rem;min-height:3rem;padding:.375rem 0;cursor:pointer}
         ${our}label>span{flex:1;min-width:0;overflow-wrap:anywhere}
         ${our}input{-webkit-appearance:none;appearance:none;position:relative;flex:none;box-sizing:border-box;margin:0;cursor:pointer}
-        ${our}:disabled,${our}:disabled label{cursor:auto}
         ${our}:focus{outline:none}
         ${our}:focus-visible{outline:2px solid var(--color-space-300,#98a7e9);outline-offset:2px}
 
@@ -48,12 +44,6 @@
         ${our}.views input:checked{border:.375rem solid var(--color-space-400,#768ae2);background:#fff}
         ${our}.views input:checked::before{border-color:var(--color-space-400,#768ae2)}
 
-        ${our}.volume{flex-wrap:wrap;gap:0;padding-bottom:0}
-        ${our}.volume output{color:var(--color-space-300,#98a7e9);font-variant-numeric:tabular-nums}
-        ${our}[type="range"]{flex:1 1 100%;width:100%;height:2.5rem;background:none;touch-action:pan-y}
-        ${our}[type="range"]::-webkit-slider-runnable-track{height:.375rem;border-radius:1rem;background:linear-gradient(to right,var(--color-space-400,#768ae2) var(--at),var(--color-midnight-300,#393a5b) var(--at))}
-        ${our}[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:1.25rem;height:1.25rem;margin-top:-.4375rem;border-radius:50%;background:var(--color-space-100,#dde2f8)}
-
         ${our}button{display:flex;align-items:center;justify-content:center;width:auto;min-width:min(100%,14rem);height:auto;min-height:2.75rem;margin:.625rem auto;padding:.375rem 1rem;font-size:inherit;line-height:1.25;white-space:normal}
         ${our}a{display:flex;align-items:center;justify-content:center;min-height:2.75rem;color:var(--color-space-300,#98a7e9);text-align:center}
     `);
@@ -73,10 +63,10 @@
         label.append(words, control);
         return label;
     }
-    function toggle(key, title, more, then) {
+    function toggle(key, title, more) {
         const input = el('input');
         input.type = 'checkbox'; input.setAttribute('role', 'switch');
-        input.addEventListener('change', guard(() => { set(key, input.checked); if (then) then(input.checked); }));
+        input.addEventListener('change', guard(() => set(key, input.checked)));
         updates.push(() => { input.checked = !!config[key]; });
         return row(key, input, title, more);
     }
@@ -130,26 +120,6 @@
             toggle('celebrations', T('Level-up and rare drop effects', '升级与稀有掉落特效'), T('Shows a full-screen effect when something special happens.', '发生特别的事情时显示全屏特效。')));
     }
 
-    function sound() {
-        const silent = text('p', T('Your phone\'s media volume is at 0.', '手机的媒体音量为 0。'), 'warn');
-        silent.setAttribute('role', 'status');
-        const volume = el('input'), percent = el('output'), line = row('soundVolume', volume, T('Volume', '音量')), parts = el('fieldset');
-        let isPulled = false; // what the app answers meanwhile is older than the finger
-        const show = () => { percent.textContent = volume.value + '%'; volume.setAttribute('aria-valuetext', percent.textContent); volume.style.setProperty('--at', percent.textContent); };
-        volume.type = 'range'; volume.min = 0; volume.max = 100; volume.step = 1;
-        line.className = 'volume'; volume.before(percent);
-        volume.addEventListener('input', guard(() => { isPulled = true; show(); }));
-        volume.addEventListener('change', guard(() => { isPulled = false; show(); set('soundVolume', +volume.value); post('soundTest'); }));
-        parts.append(line, toggle('fight', T('Fight sounds', '战斗音效')), toggle('skills', T('Skill sounds', '技能音效')),
-            toggle('rewards', T('Reward sounds', '奖励音效'), T('Level-ups and rare finds.', '升级和稀有发现。')));
-        updates.push(() => {
-            silent.hidden = config.soundBlocked !== 'volume';
-            parts.disabled = !config.sound;
-            if (!isPulled) { volume.value = config.soundVolume; show(); }
-        });
-        return section(T('Sound', '声音'), toggle('sound', T('Sound effects', '音效'), T('Plays alongside your music and follows the media volume.', '可与你的音乐同时播放，跟随媒体音量。'), (isOn) => { if (isOn) post('soundTest'); }), silent, parts);
-    }
-
     const vibration = () => section(T('Vibration', '振动'),
         toggle('haptics', T('Taps and rewards', '点击与奖励'), T('Vibrate on taps, level-ups and rare finds.', '点击、升级和稀有发现时振动。')),
         toggle('fightHaptics', T('Fights', '战斗'), T('Vibrate when you hit, land a critical hit, make a kill or go down.', '命中、暴击、击杀或倒下时振动。')));
@@ -182,7 +152,7 @@
         tab.addEventListener('click', guard(() => show(true)));
         panel = el('div'); panel.id = 'mwa-settings';
         panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', tab.id);
-        panel.append(look(), sound(), vibration(), back(), home(), section(T('Scripts', '脚本'), button(T('Manage scripts', '管理脚本'), () => post('scripts'))), about());
+        panel.append(look(), vibration(), back(), home(), section(T('Scripts', '脚本'), button(T('Manage scripts', '管理脚本'), () => post('scripts'))), about());
     }
     /** Only one tab may call itself the chosen one. The others get it back before anybody else hears of the tap. */
     function veil() { for (const other of $$(`${LIST}>[aria-selected="true"]`)) if (other !== tab) { other.setAttribute('aria-selected', 'false'); veiled.push(other); } }

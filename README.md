@@ -16,7 +16,7 @@ The features below describe the next release. Check the notes on GitHub to see w
 
 The app opens in **Classic View**, the game's own layout with its sidebar. The first time, a card offers **Mobile View**. Tap the one you want. You can change this in **Settings**, under **App**, and the page follows at once. On a tablet or an unfolded phone, both views use the game's own layout.
 
-Themes, sound, vibration, Milky Way Animated, scripts and the floating window work in both views. Back closes open panels before you leave the game. To see your characters before you leave, turn on **Back goes to character select** under **App**. Choose Game, Black, Nebula, Ember or Jade under **App**.
+Themes, vibration, Milky Way Animated, scripts and the floating window work in both views. Back closes open panels before you leave the game. To see your characters before you leave, turn on **Back goes to character select** under **App**. Choose Game, Black, Nebula, Ember or Jade under **App**.
 
 ### Mobile View controls
 
@@ -38,15 +38,13 @@ In Mobile View, item menus and dialogs come up from the bottom, within reach of 
 
 In Mobile View, pages slide in from the side of the icon you tapped. Swipe sideways to move between your pinned pages. New items fly into the bag. Android's **Remove animations** setting switches all of this off. A swipe skips pages that ask the game's server for something, such as the guild. Tap those.
 
-## Milky Way Animated, sound and vibration
+## Milky Way Animated and vibration
 
 [Milky Way Animated](app/src/main/assets/bundled/milky-way-animated.user.js) is built in and on by default. Watch your character fight in their costume, with their own weapon, and work with their own tools on skill pages. Fighters stop attacking when the last enemy falls.
 
 To change the animations, open **Settings** in the game and choose the **Milky Way Animated** tab. The phone version starts at 30 frames per second. You can change that, tone down effects or keep the game's original cards. **Scenery** has three steps: **Simple** shows cards without a background, **Advanced** a calm place with little in it (the default) and **Full** everything there is to see.
 
 In **App settings**, choose whether to show effects when you level up or find a rare item. Under **Vibration**, **Taps and rewards** starts on and **Fights** starts off.
-
-**Sound effects** also start off. The app offers them once. You can set the volume and choose fight, skill and reward sounds separately. Sounds play alongside music and follow the media volume, even when the ringer is off.
 
 ## Characters on your home screen
 

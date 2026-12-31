@@ -55,37 +55,6 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_BACK_TO_CHARACTERS, false)
         set(value) = prefs.edit { putBoolean(KEY_BACK_TO_CHARACTERS, value) }
 
-    var sound: Boolean
-        get() = prefs.getBoolean(KEY_SOUND, false)
-        set(value) = prefs.edit {
-            putBoolean(KEY_SOUND, value)
-            if (value) putBoolean(KEY_SOUND_OFFERED, true)
-        }
-
-    var soundVolume: Int
-        get() = prefs.getInt(KEY_SOUND_VOLUME, 80).coerceIn(0, 100)
-        set(value) = prefs.edit { putInt(KEY_SOUND_VOLUME, value.coerceIn(0, 100)) }
-
-    var fight: Boolean
-        get() = prefs.getBoolean(KEY_SOUND_FIGHT, true)
-        set(value) = prefs.edit { putBoolean(KEY_SOUND_FIGHT, value) }
-
-    var skills: Boolean
-        get() = prefs.getBoolean(KEY_SOUND_SKILLS, true)
-        set(value) = prefs.edit { putBoolean(KEY_SOUND_SKILLS, value) }
-
-    var rewards: Boolean
-        get() = prefs.getBoolean(KEY_SOUND_REWARDS, true)
-        set(value) = prefs.edit { putBoolean(KEY_SOUND_REWARDS, value) }
-
-    var gameStarts: Int
-        get() = prefs.getInt(KEY_GAME_STARTS, 0)
-        set(value) = prefs.edit { putInt(KEY_GAME_STARTS, value) }
-
-    var soundOffered: Boolean
-        get() = prefs.getBoolean(KEY_SOUND_OFFERED, false)
-        set(value) = prefs.edit { putBoolean(KEY_SOUND_OFFERED, value) }
-
     /** The character that was playing, so the app opens straight into the game. The game itself checks the sign-in. */
     var lastGame: String?
         get() = GameSite.addressOf(prefs.getString(KEY_LAST_GAME, null))
@@ -104,11 +73,6 @@ class AppSettings(context: Context) {
         .put("haptics", haptics)
         .put("fightHaptics", fightHaptics)
         .put("backToCharacters", backToCharacters)
-        .put("sound", sound)
-        .put("soundVolume", soundVolume)
-        .put("fight", fight)
-        .put("skills", skills)
-        .put("rewards", rewards)
         .put("theme", theme.id)
         .put("canFloat", supportsFloating)
         .put("canAddWidget", canAddWidget)
@@ -129,15 +93,8 @@ class AppSettings(context: Context) {
         const val KEY_FLOATING = "floating"
         const val KEY_CELEBRATIONS = "celebrations"
         const val KEY_HAPTICS = "haptics"
-        const val KEY_SOUND = "sound"
-        const val KEY_SOUND_OFFERED = "sound_offered"
-        const val KEY_GAME_STARTS = "game_starts"
         private const val KEY_FIGHT_HAPTICS = "fight_haptics"
         private const val KEY_BACK_TO_CHARACTERS = "back_to_characters"
-        private const val KEY_SOUND_VOLUME = "sound_volume"
-        private const val KEY_SOUND_FIGHT = "sound_fight"
-        private const val KEY_SOUND_SKILLS = "sound_skills"
-        private const val KEY_SOUND_REWARDS = "sound_rewards"
         const val KEY_THEME = "theme"
         const val KEY_LAST_GAME = "last_game"
     }

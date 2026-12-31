@@ -1,7 +1,6 @@
 package com.mcpeyen.unofficialmilkywayidle
 
 import android.app.Activity
-import android.app.PictureInPictureParams
 import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -12,7 +11,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,21 +43,6 @@ class GameScreenTest {
             screen.onActivity { it.startWithoutScripts() }
             screen.recreate()
             screen.onActivity { assertTrue(it.withoutScripts) }
-        }
-    }
-
-    /** Or it would go on for ever once the window is large again, although the work has ended meanwhile */
-    @Test fun theFloatingWindowEndsTheEndlessSound() {
-        ActivityScenario.launch(MainActivity::class.java).use { screen ->
-            fun ask(id: String) = screen.onActivity { it.onPageMessage("""{"type":"stream","id":"$id"}""", GameSite.HOME) {} }
-            Thread.sleep(3_000) // the page has failed by now, and nothing resets the sound any more
-            ask("alchemy")
-            assertEquals("alchemy", screen.get { sounds.wanted })
-            screen.onActivity { it.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
-            until { screen.get { isInPictureInPictureMode } }
-            until { screen.get { sounds.wanted } == "" }
-            ask("enhancing")
-            assertEquals("", screen.get { sounds.wanted })
         }
     }
 
